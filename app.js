@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.14.0';
+const APP_VERSAO = '3.15.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2593,7 +2593,11 @@ async function finSincronizar(manual) {
       const { sha, env } = await finLerNuvem();
       let remoto = null;
       if (env) {
-        if (env.salt !== b64deBytes(_finSalt)) throw new Error('o cofre da nuvem foi criado com outra senha');
+        if (env.salt !== b64deBytes(_finSalt)) { // este aparelho estava com um cofre separado: guarda-o e passa a usar o principal
+          await DB.put('fin-antigo', await finCifrar(FIN)); await DB.put('fin', env);
+          _finSync.rodando = false; finBloquear('Este aparelho estava com um financeiro separado. Abra de novo com a senha do financeiro principal: os lançamentos deste aparelho serão unidos ao principal.');
+          return;
+        }
         remoto = await finDecifrar(env, _finKey);
       }
       const antes = finCanon(FIN); FIN = finMesclar(FIN, remoto);
@@ -2622,24 +2626,30 @@ function finBloquear(motivo) {
 function finTocar() { if (finAberto()) _finUlt = agora(); }
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, finTocar, { passive: true }));
 setInterval(() => { if (finAberto() && agora() - _finUlt > FIN_BLOQ_MS) finBloquear('Financeiro bloqueado após 5 minutos sem uso.'); }, 15000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && finAberto() && agora() - _finUlt > FIN_BLOQ_MS) finBloquear('Financeiro bloqueado após 5 minutos sem uso.'); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && finAberto() && agora() - _finUlt > FIN_BLOQ_MS) finBloquear('Financeiro bloqueado após 5 minutos sem uso.'); else if (document.visibilityState === 'visible' && finAberto()) finSincronizar(false); });
+// com o financeiro aberto, puxa o que os outros lançaram a cada minuto (todos veem a mesma coisa)
+setInterval(() => { if (finAberto() && document.visibilityState === 'visible') finSincronizar(false); }, 60000);
 
 async function telaCofre(app) {
   let local = await DB.get('fin'), nuvem = null, erroNuvem = '';
-  if (!local && finTemNuvem() && navigator.onLine) { try { nuvem = (await finLerNuvem()).env; } catch (e) { erroNuvem = e.message; } }
-  const existe = !!(local || nuvem); telaCofre._env = local || nuvem;
+  // sempre consulta a nuvem: o cofre principal é o da nuvem, para todos verem exatamente a mesma coisa
+  if (finTemNuvem() && navigator.onLine) { try { nuvem = (await finLerNuvem()).env; } catch (e) { erroNuvem = e.message; } }
+  telaCofre._separado = !!(local && nuvem && local.salt !== nuvem.salt) ? local : null; // cofre separado neste aparelho
+  telaCofre._local = local && nuvem && local.salt === nuvem.salt ? local : null; // cópia deste aparelho (pode ter algo ainda não enviado)
+  const existe = !!(local || nuvem), semLigacao = !existe && !finTemNuvem(); telaCofre._env = nuvem || local;
   app.innerHTML = topo({ titulo: 'Financeiro', sub: 'Área protegida', voltar: '/' }) + `
   <div class="wrap"><div class="cofre">
     <div class="cofre-ic">${ICO.cadeado}</div>
-    <h2>${existe ? 'Financeiro protegido' : 'Criar o cofre do financeiro'}</h2>
-    <p class="muted">${existe ? 'Digite a senha do financeiro para abrir. Ela não fica salva em lugar nenhum: os dados só são abertos na sua tela.' : 'Os dados do financeiro serão criptografados com uma senha que só você e o financeiro sabem. Nem o GitHub, nem a Brio, nem o suporte conseguem ler sem ela.'}</p>
-    ${existe ? `<label class="f">Senha do financeiro</label><input class="i" id="fs-1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')finAbrir()">
+    <h2>${existe ? 'Financeiro protegido' : semLigacao ? 'Ligar este aparelho ao financeiro' : 'Criar o cofre do financeiro'}</h2>
+    <p class="muted">${existe ? 'Digite a senha do financeiro para abrir. Ela não fica salva em lugar nenhum: os dados só são abertos na sua tela.' : semLigacao ? 'O financeiro da Brio fica na nuvem, criptografado. Para este aparelho ver exatamente o mesmo que o escritório (empreiteiros, medições, centros de custo e lançamentos), cadastre o <b>token do financeiro</b> em Ajustes e volte aqui. Depois é só digitar a senha do financeiro.' : 'Os dados do financeiro serão criptografados com uma senha que só você e o financeiro sabem. Nem o GitHub, nem a Brio, nem o suporte conseguem ler sem ela.'}</p>
+    ${existe && !finTemNuvem() ? `<div class="aviso" style="margin:10px 0;border-color:var(--can)"><b>Este aparelho não está ligado ao financeiro principal.</b> O que aparecer aqui pode ser diferente do que o escritório vê. Cadastre o <b>token do financeiro</b> em <a href="#/config">Ajustes</a> e abra de novo.</div>` : ''}
+    ${erroNuvem && existe ? `<p class="muted" style="color:var(--can)">Não consegui consultar o financeiro principal: ${esc(erroNuvem)}.</p>` : ''}
+    ${semLigacao ? `<div class="acts"><button class="btn gold" onclick="ir('/config')">Abrir Ajustes</button></div>` : existe ? `<label class="f">Senha do financeiro</label><input class="i" id="fs-1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')finAbrir()">
       <div class="acts"><button class="btn gold" onclick="finAbrir()">${ICO.cadeado} Abrir financeiro</button></div>`
     : `<label class="f">Crie a senha (mínimo 10 caracteres)</label><input class="i" id="fs-1" type="password" autocomplete="new-password">
       <label class="f">Repita a senha</label><input class="i" id="fs-2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')finCriar()">
       <div class="aviso" style="margin-top:12px"><b>Importante:</b> se a senha for esquecida, os dados do financeiro não podem ser recuperados por ninguém. Anote-a em papel e guarde em local seguro.</div>
       <div class="acts"><button class="btn gold" onclick="finCriar()">Criar cofre e abrir</button></div>
-      ${finTemNuvem() ? '' : '<p class="muted">Sem o token do financeiro (em Ajustes), o cofre fica só neste aparelho até ele ser cadastrado.</p>'}
       ${erroNuvem ? `<p class="muted" style="color:var(--can)">Não consegui consultar a nuvem: ${esc(erroNuvem)}. Se o financeiro já foi criado em outro aparelho, corrija o token antes de criar um cofre novo.</p>` : ''}`}
     <p class="muted cofre-pe">Criptografia AES-256 · bloqueio automático após 5 minutos sem uso</p>
   </div></div>`;
@@ -2652,7 +2662,15 @@ async function finAbrir() {
   try {
     const salt = bytesDeB64(env.salt), key = await finDerivar(senha, salt), dados = await finDecifrar(env, key);
     _finKey = key; _finSalt = salt; FIN = { ...finNovo(), ...dados }; _finErros = 0; _finUlt = agora();
-    if (!(await DB.get('fin'))) await DB.put('fin', env);
+    if (telaCofre._local) { try { FIN = finMesclar(FIN, { ...finNovo(), ...(await finDecifrar(telaCofre._local, key)) }); } catch (e) { } }
+    // une ao principal o que havia num cofre separado deste aparelho (se abrir com a mesma senha)
+    let uniu = false;
+    for (const sep of [telaCofre._separado, await DB.get('fin-antigo')].filter(Boolean)) {
+      if (sep.salt === env.salt) continue;
+      try { const k2 = await finDerivar(senha, bytesDeB64(sep.salt)); FIN = finMesclar(FIN, { ...finNovo(), ...(await finDecifrar(sep, k2)) }); uniu = true; } catch (e) { /* senha diferente: o cofre separado fica guardado como 'fin-antigo' */ if (sep === telaCofre._separado) await DB.put('fin-antigo', sep); continue; }
+    }
+    if (uniu) { await DB.put('fin-antigo', null); finSalvar(); toast('Os lançamentos deste aparelho foram unidos ao financeiro principal.', 4500); }
+    if (!(await DB.get('fin')) || (await DB.get('fin')).salt !== env.salt) await DB.put('fin', await finCifrar(FIN));
     render(); finSincronizar(false);
   } catch (e) {
     _finErros++; if (_finErros >= 5) { _finEspera = agora() + 30000; _finErros = 0; }
@@ -2663,6 +2681,9 @@ async function finCriar() {
   const a = $('#fs-1').value, b = $('#fs-2').value;
   if (a.length < 10) return toast('Use pelo menos 10 caracteres (dica: uma frase curta).', 3500);
   if (a !== b) return toast('As duas senhas não são iguais.');
+  // o financeiro da Brio já existe: nunca criar um cofre separado num aparelho sem ligação com o principal
+  if (!finTemNuvem() || !navigator.onLine) return toast('Antes, cadastre o token do financeiro em Ajustes (com internet). Assim este aparelho abre o mesmo financeiro do escritório, em vez de criar um separado.', 6000);
+  try { if ((await finLerNuvem()).env) { toast('O financeiro já existe na nuvem. Recarregando para abrir com a senha do financeiro…', 4000); return render(); } } catch (e) { return toast('Não consegui consultar o financeiro principal: ' + e.message, 5000); }
   if (!confirm('Confirma a criação do cofre? Guarde a senha: sem ela os dados não podem ser recuperados.')) return;
   _finSalt = crypto.getRandomValues(new Uint8Array(16)); _finKey = await finDerivar(a, _finSalt); FIN = finNovo(); _finUlt = agora();
   await DB.put('fin', await finCifrar(FIN)); toast('Cofre do financeiro criado.'); render(); finSincronizar(false);
@@ -2793,7 +2814,13 @@ function finAbas(at) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
   return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('dre', '/fin/dre', 'Resultados (DRE)')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
 }
-const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
+const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAvisoSync()}${finAbas(at)}`;
+// aviso bem visível quando este aparelho não está vendo o mesmo financeiro do escritório
+function finAvisoSync() {
+  if (!finTemNuvem()) return `<div class="aviso" style="margin:0 0 12px;border-color:var(--can)"><b>Atenção: este aparelho NÃO está sincronizado com o financeiro principal.</b> Empreiteiros, medições, centros de custo e lançamentos daqui podem estar diferentes do escritório. Cadastre o token do financeiro em <a href="#/config">Ajustes</a>.</div>`;
+  if (_finSync.erro) return `<div class="aviso" style="margin:0 0 12px;border-color:var(--can)"><b>O financeiro não sincronizou:</b> ${esc(_finSync.erro)}. O que está na tela pode estar desatualizado. <a href="javascript:finSincronizar(true)">Tentar de novo</a></div>`;
+  return '';
+}
 
 /* importação de cadastros: o PC publica dados/importar-cadastros.json no repositório privado (só quando a Clara
    prepara um lote); com o cofre aberto, o app junta no cofre uma vez por lote, sem duplicar (CPF/CNPJ ou nome) */
