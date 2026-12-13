@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.9.0';
+const APP_VERSAO = '3.9.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1203,6 +1203,7 @@ async function telaPesq(app, uid) {
 }
 async function pesqBuscar() { toast('Buscando respostas…'); const n = await pesqColetar(true); if (n.length) salvar(); toast(n.length ? `${n.length} resposta(s) nova(s).` : 'Nenhuma resposta nova.'); render(); }
 async function telaPesqGeral(app) {
+  if (ehAdmin() && !S.pesq) await pesqCfg(); // cria o canal já na 1ª visita, para o aviso poder ser assinado antes do primeiro envio
   const us = unidadesOrdenadas(), resp = us.filter(u => u.pesq && u.pesq.resp), ns = resp.map(u => +u.pesq.resp.nps).filter(n => n >= 0);
   const prom = ns.filter(n => n >= 9).length, det = ns.filter(n => n <= 6).length, nps = ns.length ? Math.round((prom - det) / ns.length * 100) : null;
   const med = k => { const vs = resp.map(u => +((u.pesq.resp.notas || {})[k])).filter(v => v > 0); return vs.length ? vs.reduce((a, v) => a + v, 0) / vs.length : null; };
