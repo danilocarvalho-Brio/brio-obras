@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.17.0';
+const APP_VERSAO = '3.17.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1553,6 +1553,7 @@ async function telaConfig(app) {
   const fotos = (await DB.fotosTodas()).filter(f => !f.del); const pend = fotos.filter(f => !f.synced && f.blob).length;
   app.innerHTML = topo({ titulo: 'Configurações', sub: `Versão ${APP_VERSAO}`, voltar: '/' }) + `
   <div class="wrap">
+    <div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:180px"><b>Versão do app: ${APP_VERSAO}</b><div class="muted">Se a Clara avisou de uma atualização e ela não apareceu, toque ao lado.</div></div><button class="btn" onclick="buscarAtualizacao()">${ICO.sync} Buscar atualização</button></div>
     <div class="card"><h2 class="sec" style="margin-top:0">Sincronização com o PC (GitHub privado)</h2>
       <p class="muted">Com internet, o app envia sozinho dados e fotos ao repositório privado e recebe atualizações (ex.: unidades novas). Na rua, sem sinal, tudo fica salvo no ${NOME_AP} e sobe ao reconectar.</p>
       <div class="row2"><div><label class="f">Usuário do GitHub</label><input class="i" id="c-owner" value="${esc(GH_OWNER)}" readonly style="background:#f3f2ef"></div>
@@ -2619,6 +2620,17 @@ const tema = () => localStorage.getItem('brio-tema') || 'exec';
 function aplicarTema() { document.documentElement.dataset.tema = tema(); }
 function setTema(k) { localStorage.setItem('brio-tema', k); aplicarTema(); render(); toast(k === 'exec' ? 'Visual executivo aplicado.' : 'Visual clássico aplicado.'); }
 aplicarTema();
+async function buscarAtualizacao() { // v3.17.1: busca a versão publicada; os dados do aparelho não são apagados (só os arquivos do app)
+  if (!navigator.onLine) return toast('Sem internet agora. Tente com Wi-Fi ou dados móveis.');
+  toast('Buscando atualização…', 2500);
+  try {
+    const txt = await (await fetch('app.js?fresco=' + Date.now(), { cache: 'no-store' })).text(), m = txt.match(/APP_VERSAO = '([^']+)'/), nova = m ? m[1] : '';
+    if (nova && nova === APP_VERSAO) return toast(`Você já está na versão mais nova (${APP_VERSAO}).`, 3500);
+    if ('serviceWorker' in navigator) { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); }
+    if (window.caches) { for (const k of await caches.keys()) await caches.delete(k); }
+    toast(`Atualizando para a versão ${nova || 'nova'}…`, 2500); setTimeout(() => location.reload(), 800);
+  } catch (e) { toast('Não consegui buscar a atualização: ' + e.message, 4500); }
+}
 async function salvarTokenFin() {
   const v = $('#c-tokfin').value.replace(/\s+/g, '');
   if (v && !/^(github_pat_|ghp_)\w+$/.test(v)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
@@ -5022,7 +5034,9 @@ async function iniciar() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAgendar(1500); });
   setInterval(() => { if ((S.alterado || 0) > (CFG.ultimaSync || 0)) syncAgendar(100); }, 120000);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(e => console.warn(e)); let _rec = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (_rec || location.hash.startsWith('#/rel/')) return; _rec = true; location.reload(); }); }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(e => console.warn(e));
+    // v3.17.1: o iPhone retoma o app do segundo plano sem recarregar; procura versão nova sempre que o app volta para a tela
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); }); let _rec = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (_rec || location.hash.startsWith('#/rel/')) return; _rec = true; location.reload(); }); }
   await render();
   syncAgendar(1200);
 }
