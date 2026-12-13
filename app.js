@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.0.0';
+const APP_VERSAO = '2.1.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1435,7 +1435,7 @@ function mesclar(local, remoto) {
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
   return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos),
-    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu };
+    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso };
 }
 
 /* ================= SINCRONIZAÇÃO (GitHub) ================= */
@@ -1551,6 +1551,7 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
+  await avisarReembolsos();
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
   if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
@@ -1651,7 +1652,7 @@ async function syncAcomp(a) {
         }
         mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos });
       }
-      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '' }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
+      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)),
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
@@ -1662,6 +1663,18 @@ async function syncAcomp(a) {
       _eqInfo[a.id] = { ok: false, ts: agora(), erro: e.message }; throw e;
     }
   }
+}
+
+/* ---------- aviso no celular (app ntfy) quando a equipe envia reembolso: só depois que o pedido já está na nuvem ----------
+   O canal (tópico) fica nos dados privados, não no código público. A mensagem não leva valores. */
+async function avisarReembolsos() {
+  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top) return;
+  const novos = rbs().filter(r => r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
+  try {
+    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de reembolso para aprovação.`,
+      headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin' } });
+    if (r.ok) { novos.forEach(x => { x.avisado = true; }); await DB.put('state', S); log('Financeiro avisado do novo pedido.'); }
+  } catch (e) { log('Aviso ao financeiro não enviado agora (vai na próxima sincronização).'); }
 }
 
 /* ================= TELA: INÍCIO (administração) ================= */
@@ -1870,6 +1883,9 @@ async function telaEquipe(app) {
       <div class="eqobras">${us.map(u => `<label><input type="checkbox" ${(a.unidades || []).includes(u.id) ? 'checked' : ''} onchange="eqUnidade('${esc(a.id)}','${esc(u.id)}',this.checked)"> ${esc(u.nome)}</label>`).join('')}</div>
       <p class="muted">Reembolsos: ${minhas.filter(r => r.status === 'pend').length} aguardando (${brl(soma(minhas.filter(r => r.status === 'pend')))}) · ${brl(soma(minhas.filter(r => r.status === 'apr')))} a pagar · ${brl(soma(minhas.filter(r => r.status === 'pago')))} pago</p>
     </div>`; }).join('') || '<div class="card muted">Ninguém cadastrado ainda.</div>'}
+    <div class="card"><h2 class="sec" style="margin-top:0">Aviso de novo reembolso no celular</h2>
+      ${S.aviso && S.aviso.topico ? `<ol class="passos"><li>Instale o app <b>ntfy</b> (App Store, gratuito).</li><li>Abra, toque em <b>+</b> e digite o tópico <b>${esc(S.aviso.topico)}</b> (servidor padrão ntfy.sh). Toque em <b>Subscribe</b>.</li><li>Permita as notificações quando o iPhone perguntar.</li></ol>
+      <p class="muted">Só você e o financeiro devem assinar esse tópico: não o repasse a ninguém. O aviso chega quando o pedido já está na nuvem e não mostra valores. Tocar no aviso abre o Financeiro.</p>` : '<p class="muted">Ainda não configurado.</p>'}</div>
     <div class="card"><h2 class="sec" style="margin-top:0">Como a pessoa instala</h2>
       <ol class="passos"><li>No iPhone dela, abrir <b>danilocarvalho-brio.github.io/brio-obras</b> no <b>Safari</b>.</li><li>Compartilhar → <b>Adicionar à Tela de Início</b>.</li><li>Abrir o app pelo ícone, ir em <b>Ajustes</b>, colar o <b>token dela</b> e tocar em <b>Sincronizar agora</b>.</li></ol>
       <p class="muted">O token de cada pessoa só abre o repositório dela: ela vê apenas as obras marcadas acima e os próprios reembolsos. Nada do financeiro nem das outras obras vai para o aparelho dela.</p></div>
