@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.3.0';
+const APP_VERSAO = '3.4.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2027,11 +2027,11 @@ async function finLerNuvem() {
 }
 function finMesclar(a, b) {
   if (!b) return a; if (!a) return b;
-  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), boletos: mesclarLista(a.boletos, b.boletos), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) } };
+  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), boletos: mesclarLista(a.boletos, b.boletos), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) }, importados: [...new Set([...(a.importados || []), ...(b.importados || [])])] };
   if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
   return m;
 }
-const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), ordId(f.receb || []), ordId(f.boletos || []), JSON.stringify(f.avisos || {}), f.metas, f.metasUpd || 0]);
+const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), ordId(f.receb || []), ordId(f.boletos || []), JSON.stringify(f.avisos || {}), f.metas, f.metasUpd || 0, [...(f.importados || [])].sort()]);
 async function finSincronizar(manual) {
   if (!finAberto() || !finTemNuvem() || !navigator.onLine || _finSync.rodando) return;
   _finSync.rodando = true; _finSync.erro = ''; finSelo();
@@ -2242,11 +2242,32 @@ function finAbas(at) {
 }
 const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
 
+/* importação de cadastros: o PC publica dados/importar-cadastros.json no repositório privado (só quando a Clara
+   prepara um lote); com o cofre aberto, o app junta no cofre uma vez por lote, sem duplicar (CPF/CNPJ ou nome) */
+async function finImportarCadastros() {
+  if (!finAberto() || !ghOk()) return;
+  let j; try { j = (await ghLerJson('dados/importar-cadastros.json')).dados; } catch (e) { return; }
+  if (!j || !j.lote || !Array.isArray(j.pessoas) || !finAberto()) return;
+  try { await finSincronizar(); } catch (e) { } // traz antes o que outro aparelho já importou (evita duplicar)
+  if (!finAberto()) return;
+  FIN.importados = FIN.importados || []; if (FIN.importados.includes(j.lote)) return;
+  let novos = 0, comp = 0;
+  j.pessoas.forEach(x => {
+    if (!x || !x.nome) return;
+    const ex = pessoaPorDoc(x.doc) || pessoaPorNome(x.nome);
+    if (ex) { let m = false; ['doc', 'email', 'tel', 'pix', 'esp'].forEach(k => { if (!ex[k] && x[k]) { ex[k] = k === 'doc' ? fmtDoc(x[k]) : x[k]; m = true; } }); if (m) { ex.upd = agora(); comp++; } return; }
+    FIN.pessoas = FIN.pessoas || [];
+    FIN.pessoas.push({ id: novoId(), tipo: x.tipo === 'emp' ? 'emp' : 'forn', nome: String(x.nome).trim(), doc: fmtDoc(x.doc), email: x.email || '', tel: x.tel || '', pix: x.pix || '', esp: x.esp || '', obs: x.obs || '', criado: agora(), upd: agora() });
+    novos++;
+  });
+  FIN.importados.push(j.lote); finSalvar();
+  if (novos || comp) { toast(`${novos} cadastro(s) importado(s)${comp ? ` · ${comp} completado(s)` : ''}.`, 4000); render(); }
+}
 let _finAvAg = false;
 async function finRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
   _finUlt = agora();
-  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); }
+  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); setTimeout(finImportarCadastros, 1200); }
   if (parts[1] === 'lanc') await telaFinLanc(app);
   else if (parts[1] === 'contas') await telaFinContas(app);
   else if (parts[1] === 'obras') await telaFinObras(app);
@@ -2478,9 +2499,28 @@ const pessoaPorNome = nome => { const n = String(nome || '').trim().toLowerCase(
 const pessoaPorDoc = doc => { const d = String(doc || '').replace(/\D/g, ''); return d ? finPessoas().find(p => String(p.doc || '').replace(/\D/g, '') === d) : null; };
 function lcDica() {
   const el = $('#lc-dica'); if (!el) return; const nome = $('#lc-forn').value.trim(), p = pessoaPorNome(nome), oid = $('#lc-obra').value;
-  if (!p) { el.innerHTML = nome ? `<span class="muted">${_lcNota && _lcNota.prestDoc ? 'Fornecedor novo: será cadastrado com o CNPJ da nota.' : 'Não está no cadastro: o lançamento fica só com o nome digitado.'}</span>` : ''; return; }
+  const nv = $('#lc-novo');
+  if (!p) {
+    if (!nome && nv) nv.innerHTML = '';
+    if (_lcNota && _lcNota.prestDoc) { el.innerHTML = nome ? '<span class="muted">Fornecedor novo: será cadastrado com o CNPJ da nota.</span>' : ''; return; }
+    el.innerHTML = !nome ? '<span class="muted">Escolha um fornecedor do cadastro (toque no campo para ver a lista) ou digite o nome de um novo.</span>'
+      : nv && nv.innerHTML ? `<span class="muted">Novo cadastro: <b>${esc(nome)}</b> será salvo junto com o lançamento.</span>`
+      : `<span class="muted">Não está no cadastro.</span> <button type="button" class="lnk" onclick="lcNovoForn()">+ Cadastrar “${esc(nome)}”</button>`;
+    return;
+  }
+  if (nv) nv.innerHTML = '';
   const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
   el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
+}
+function lcNovoForn() { // cadastro rápido sem sair do lançamento: salvo junto com o gasto
+  const nv = $('#lc-novo'); if (!nv) return;
+  nv.innerHTML = `<div class="fbox lcnovo"><b>Novo cadastro</b>
+    <div class="row2"><div><label class="f">Tipo</label><select class="i" id="lc-nf-tipo">${Object.entries(PES_T).map(([k, l]) => `<option value="${k}" ${k === 'forn' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label class="f">CPF / CNPJ</label><input class="i" id="lc-nf-doc" data-mask="doc" inputmode="numeric" placeholder="00.000.000/0000-00"></div></div>
+    <div class="row2"><div><label class="f">Telefone</label><input class="i" id="lc-nf-tel" data-mask="tel" inputmode="tel" placeholder="(21) 99999-9999"></div>
+      <div><label class="f">E-mail</label><input class="i" id="lc-nf-mail" type="email" autocapitalize="off" placeholder="opcional"></div></div>
+    <button type="button" class="lnk" onclick="$('#lc-novo').innerHTML='';lcDica()">Cancelar cadastro</button></div>`;
+  lcDica(); const d = $('#lc-nf-doc'); if (d) d.focus();
 }
 function lcSit(pago) { _lcPago = pago; $$('.lcp .chip').forEach((b, i) => b.classList.toggle('on', i === (pago ? 0 : 1))); }
 function lcBoleto(v) {
@@ -2508,7 +2548,7 @@ function modalLanc(id, oid, pre = {}) {
     <label class="f">Descrição</label><input class="i" id="lc-desc" value="${esc(l.desc || '')}" placeholder="Ex.: Tinta acrílica 18 L · 2ª medição pintura · aluguel do escritório">
     <div class="row2"><div><label class="f">Fornecedor / empreiteiro</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl" oninput="lcDica()" placeholder="Digite para buscar no cadastro"><datalist id="lc-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
       <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
-    <div class="lcd" id="lc-dica"></div>
+    <div class="lcd" id="lc-dica"></div><div id="lc-novo"></div>
     <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="lcSit(true)">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="lcSit(false)">A pagar</button></div>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id || nt ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
   setTimeout(() => { lcDica(); const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
@@ -2518,6 +2558,7 @@ function salvarLanc(id, outro) {
   if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo.'); if (!(valor > 0)) return toast('Informe o valor.');
   const venc = '', bol = '';
   let forn = $('#lc-forn').value.trim(), p = pessoaPorNome(forn);
+  if (!p && forn && $('#lc-nf-tipo')) { p = { id: novoId(), tipo: $('#lc-nf-tipo').value, nome: forn, doc: fmtDoc($('#lc-nf-doc').value), tel: $('#lc-nf-tel').value.trim(), email: $('#lc-nf-mail').value.trim(), pix: '', esp: '', obs: 'Cadastrado ao lançar um gasto', criado: agora(), upd: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
   if (!p && _lcNota && forn && _lcNota.prestDoc) { p = { id: novoId(), tipo: 'forn', nome: forn, doc: fmtDoc(_lcNota.prestDoc), pix: '', tel: '', esp: '', obs: 'Cadastrado a partir de nota fiscal', criado: agora(), upd: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
   const base = { data, oid, linha: _lcLinha, desc: $('#lc-desc').value.trim(), forn: p ? p.nome : forn, pid: p ? p.id : '', doc: $('#lc-doc').value.trim(), pago: _lcPago, bol, upd: agora() };
   const dups = null;
@@ -2589,11 +2630,11 @@ function cardPessoa(p) {
   const r = p.tipo === 'emp' ? resumoEmp(p.id) : null, gasto = soma(finLancs().filter(l => l.pid === p.id));
   return `<div class="obc pes" onclick="${p.tipo === 'emp' ? `ir('/fin/emp/${p.id}')` : `modalPessoa('${p.id}')`}">
     <div class="obh"><span class="cod">${PES_T[p.tipo].toUpperCase()}</span>${p.esp ? `<span class="muted" style="font-size:12.5px">${esc(p.esp)}</span>` : ''}</div>
-    <b>${esc(p.nome)}</b><small>${esc(p.doc || 'sem CPF/CNPJ')}${p.tel ? ` · ${esc(p.tel)}` : ''}</small>${pixHtml(p)}
+    <b>${esc(p.nome)}</b><small>${esc(p.doc ? fmtDoc(p.doc) : 'sem CPF/CNPJ')}${p.tel ? ` · ${esc(MASCARAS.tel(p.tel))}` : ''}</small>${p.email ? `<small class="pmail">${esc(p.email)}</small>` : ''}${pixHtml(p)}
     ${r ? `<div class="obn"><div><small>Contratado</small><b>${brlK(r.V)}</b></div><div><small>Pago</small><b>${brlK(r.P)}</b></div><div><small>A receber</small><b>${brlK(r.S)}</b></div></div>${r.V ? `<div class="cons"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div>` : ''}` : `<div class="obn"><div><small>Total lançado</small><b>${brlK(gasto)}</b></div></div>`}</div>`;
 }
 async function telaFinCad(app) {
-  const tab = UI.cadTab || 'emp', q = (UI.cadQ || '').toLowerCase(), vis = finPessoas(tab).filter(p => !q || `${p.nome} ${p.doc} ${p.pix} ${p.esp}`.toLowerCase().includes(q));
+  const tab = UI.cadTab || 'emp', q = (UI.cadQ || '').toLowerCase(), vis = finPessoas(tab).filter(p => !q || `${p.nome} ${p.doc} ${String(p.doc || '').replace(/\D/g, '')} ${p.pix} ${p.esp} ${p.email || ''} ${p.tel || ''}`.toLowerCase().includes(q));
   app.innerHTML = finTopo('Empreiteiros e fornecedores', 'Cadastro com CPF/CNPJ e PIX', 'cad', `<button class="ico txt-opc" onclick="modalPessoa(null,'${tab}')" title="Novo cadastro">${ICO.plus}<span>${tab === 'emp' ? 'Novo empreiteiro' : 'Novo fornecedor'}</span></button>`) + `
     <div class="chips">${[['emp', `Empreiteiros (${finPessoas('emp').length})`], ['forn', `Fornecedores (${finPessoas('forn').length})`]].map(([k, l]) => `<button class="chip ${tab === k ? 'on' : ''}" onclick="UI.cadTab='${k}';render()">${l}</button>`).join('')}
       <input class="i cadq" placeholder="Buscar nome, CNPJ, PIX…" value="${esc(UI.cadQ || '')}" onchange="UI.cadQ=this.value;render()"></div>
@@ -2608,7 +2649,8 @@ function modalPessoa(id, tipo) {
     <div class="row2"><div><label class="f">CPF / CNPJ</label><input class="i" id="mp-doc" data-mask="doc" value="${esc(p.doc ? MASCARAS.doc(p.doc) : '')}" inputmode="numeric" placeholder="00.000.000/0000-00" onblur="this.value=fmtDoc(this.value)"></div>
       <div><label class="f">Chave PIX</label><input class="i" id="mp-pix" value="${esc(p.pix || '')}" autocapitalize="off" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></div></div>
     <div class="row2"><div><label class="f">Telefone (opcional)</label><input class="i" id="mp-tel" data-mask="tel" value="${esc(p.tel ? MASCARAS.tel(p.tel) : '')}" inputmode="tel" placeholder="(21) 99999-9999"></div>
-      <div><label class="f">Especialidade / ramo (opcional)</label><input class="i" id="mp-esp" value="${esc(p.esp || '')}" placeholder="Ex.: pintura, elétrica, material"></div></div>
+      <div><label class="f">E-mail (opcional)</label><input class="i" id="mp-mail" type="email" autocapitalize="off" value="${esc(p.email || '')}" placeholder="contato@empresa.com.br"></div></div>
+    <label class="f">Especialidade / ramo (opcional)</label><input class="i" id="mp-esp" value="${esc(p.esp || '')}" placeholder="Ex.: pintura, elétrica, material">
     <label class="f">Observações</label><textarea class="i" id="mp-obs" style="min-height:56px">${esc(p.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirPessoa('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarPessoa('${id || ''}')">Salvar</button></div></div>`);
 }
@@ -2617,7 +2659,7 @@ function salvarPessoa(id) {
   const on = $('.mpt .chip.on'), tipo = on ? on.dataset.k : 'forn';
   if (finPessoas().some(x => x.id !== id && x.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe um cadastro com esse nome.');
   let p = id ? finPessoa(id) : null; if (!p) { p = { id: novoId(), criado: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
-  Object.assign(p, { tipo, nome, doc: fmtDoc($('#mp-doc').value), pix: $('#mp-pix').value.trim(), tel: $('#mp-tel').value.trim(), esp: $('#mp-esp').value.trim(), obs: $('#mp-obs').value.trim(), upd: agora() });
+  Object.assign(p, { tipo, nome, doc: fmtDoc($('#mp-doc').value), pix: $('#mp-pix').value.trim(), tel: $('#mp-tel').value.trim(), email: $('#mp-mail').value.trim(), esp: $('#mp-esp').value.trim(), obs: $('#mp-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`${PES_T[tipo]} salvo.`); render();
 }
 function excluirPessoa(id) {
