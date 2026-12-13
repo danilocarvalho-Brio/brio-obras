@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.5.0';
+const APP_VERSAO = '3.5.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2116,7 +2116,7 @@ async function finCriar() {
 }
 function finSalvar() {
   if (!finAberto()) return; FIN.alterado = agora(); clearTimeout(_finSalvarT);
-  _finSalvarT = setTimeout(async () => { if (!finAberto()) return; await DB.put('fin', await finCifrar(FIN)); setTimeout(() => finSincronizar(false), 1500); }, 200);
+  _finSalvarT = setTimeout(async () => { if (!finAberto()) return; await DB.put('fin', await finCifrar(FIN)); setTimeout(() => finSincronizar(false), 1500); setTimeout(finAgendarAvisos, 2500); }, 200);
 }
 async function finTrocarSenha() {
   const atual = prompt('Senha atual do financeiro:'); if (atual === null) return;
