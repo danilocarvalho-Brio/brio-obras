@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.8.0';
+const APP_VERSAO = '3.9.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -220,41 +220,92 @@ function modeloChecklist(p) {
   regras.forEach(([, lst]) => lst.forEach(t => { if (!itens.includes(t)) itens.splice(itens.length - 2, 0, t); }));
   return itens.map(t => ({ id: novoId(), txt: t, res: '', nota: '' }));
 }
-/* ---------------- vistoria final da UNIDADE (acabamento e problemas resolvidos) ---------------- */
+/* ---------------- vistoria final da UNIDADE: checklist curto de ACABAMENTO, montado pelo escopo da intervenção ----------------
+   Lê a descrição e a etapa de cada projeto e o objeto da proposta (catálogo) e inclui só as disciplinas presentes
+   (pintura, piso, forro, paredes, esquadrias, elétrica, hidráulica, ar-condicionado, cobertura, marcenaria…),
+   com 2 ou 3 itens de conferência cada. Administração, seguro, mobilização e demolição não geram itens. */
+const VIST_DISC = [
+  ['pint', 'Pintura', /pintur|reforma geral|reforma completa|intervenção total|tinta|textura|grafiato|massa corrida|verniz|esmalte|selador|epóxi|epoxi/i, [
+    'Pintura uniforme, sem manchas, escorridos ou marcas de rolo',
+    'Recortes retos em tetos, rodapés, tomadas e esquadrias; sem respingos em pisos e vidros',
+    'Retoques feitos depois da recolocação de peças e mobiliário']],
+  ['piso', 'Piso e rodapé', /\bpisos?\b|porcelanat|cerâmic|ceramic|vinílic|vinilic|laminad|carpete|rodapé|rodape|soleira|granito|contrapiso|emborrachad|grama sintética/i, [
+    'Piso nivelado, sem peças ocas, trincadas ou lascadas',
+    'Rejuntes e juntas uniformes e limpos; rodapés e soleiras firmes',
+    'Arremates e transições com outros pisos bem acabados']],
+  ['forro', 'Forro e teto', /forro|sanca|tabica|rebaixamento|placa de gesso|gesso acartonado.{0,20}(teto|forro)/i, [
+    'Forro alinhado e nivelado, sem fissuras nas juntas',
+    'Sancas, tabicas e alçapões bem acabados',
+    'Luminárias, grelhas e sensores alinhados no forro']],
+  ['par', 'Paredes e revestimentos', /drywall|alvenaria|reboco|emboço|chapisco|divisória|divisoria|azulejo|pastilha|revestimento (cerâmic|ceramic|de parede)|painel ripado|parede (nova|de drywall|de gesso)/i, [
+    'Paredes aprumadas e lisas, sem fissuras ou ondulações aparentes',
+    'Cantos, quinas e arremates retos e protegidos']],
+  ['esq', 'Portas, janelas e vidros', /\bportas?\b|janela|esquadri|vidro|fechadur|caixilho|\bvão\b|veneziana|persiana|tela mosquiteira/i, [
+    'Portas e janelas abrindo, fechando e trancando sem esforço',
+    'Batentes, guarnições e ferragens firmes e bem acabados',
+    'Vidros limpos e sem riscos; chaves entregues e identificadas']],
+  ['ele', 'Instalações elétricas e iluminação', /elétric|eletric|tomada|interruptor|iluminaç|ilumina|luminári|lumina|\bLED\b|disjunt|quadro (elétrico|de distribui|geral)|ponto(s)? de (energia|força)|cabeamento|dados|\bsom\b|CFTV|alarme|incêndio|sprinkler/i, [
+    'Tomadas, interruptores e luminárias funcionando, com espelhos e acabamentos alinhados',
+    'Circuitos testados e quadro elétrico identificado',
+    'Pontos de dados, som e segurança testados (quando houver)']],
+  ['hid', 'Instalações hidráulicas, louças e metais', /hidráulic|hidraulic|louça|louca|metais|torneira|bacia|vaso sanit|\bpias?\b|cuba|esgoto|\bralos?\b|bebedouro|chuveiro|registro (de gaveta|de pressão)|caixa d|água fria|agua fria/i, [
+    'Louças e metais firmes, sem vazamento e com vedação de silicone',
+    'Torneiras, descargas e ralos testados, escoando sem empoçar']],
+  ['clim', 'Ar-condicionado e exaustão', /ar[- ]condicionado|split|climatiz|exaust|\bdreno|condensador|evaporador/i, [
+    'Ar-condicionado testado, gelando, com dreno sem gotejar',
+    'Passagens de tubulação e suportes com acabamento']],
+  ['cob', 'Cobertura e impermeabilização', /impermeab|cobertura|telhad|telha|calha|rufo|infiltra|goteira|estanque|manta/i, [
+    'Teste com água sem infiltração ou goteira',
+    'Calhas, rufos e ralos limpos e escoando']],
+  ['marc', 'Marcenaria e mobiliário', /marcenar|armário|armario|bancada|prateleira|mobiliário|mobiliario|móve(l|is)|move(l|is) planejad|nicho|estante/i, [
+    'Móveis e bancadas fixos, nivelados e com portas e gavetas reguladas',
+    'Bordas e fixações bem acabadas, sem farpas ou parafusos aparentes']],
+  ['serr', 'Serralheria e estruturas metálicas', /metálic|metalic|serralher|gradil|\bgrades?\b|toldo|cantoneira|corrimão|corrimao|guarda-corpo|policarbonato|mão francesa|alambrado/i, [
+    'Peças metálicas firmes e alinhadas, com soldas lixadas e pintura anticorrosiva',
+    'Sem rebarbas, cantos vivos ou parafusos soltos nas áreas de circulação']],
+  ['cv', 'Comunicação visual e películas', /comunicação visual|comunicacao visual|adesiv|plotag|sinalizaç|letreiro|película|pelicula|placa (de sinaliza|indicativa)/i, [
+    'Comunicação visual, adesivos e películas alinhados e sem bolhas']],
+  ['ext', 'Áreas externas', /fachada|\bmuro|portão|portao|quadra|playground|parquinho|área externa|area externa|jardim/i, [
+    'Áreas externas com acabamento limpo, sem respingos nem sobras de material']],
+];
+const VIST_FINAL = ['Limpeza fina concluída; entulho e sobras de material retirados', 'Mobiliário, equipamentos e comunicação visual recolocados nos lugares', 'Fotos do "depois" registradas'];
+const VIST_IGNORA = /^(administra|EPI|EPC|seguro|mobiliza|desmobiliza|canteiro|caçamba|cacamba|ART\b|demoliç|demolic|projeto executivo|as built|gerenciamento|limpeza)/i; // só quando o texto COMEÇA assim
+const vistLimpo = t => String(t || '').replace(/^[\d.\s·-]+/, '');
 const VIST_GRUPOS = {
-  acab: 'Acabamento geral da unidade',
+  ...Object.fromEntries(VIST_DISC.map(([k, t]) => [k, t])),
   prob: 'Problemas resolvidos (vazamentos, infiltrações, reparos)',
-  proj: 'Entrega de cada projeto',
+  entrega: 'Entrega da unidade',
+  acab: 'Acabamento geral da unidade', proj: 'Entrega de cada projeto', // modelos antigos (v1)
   extra: 'Itens adicionais',
 };
-const VIST_ACAB = [
-  'Pintura sem manchas, falhas ou marcas de rolo; retoques feitos nas áreas trabalhadas',
-  'Pisos, rodapés e soleiras limpos, sem danos ou peças soltas',
-  'Paredes e tetos sem trincas, manchas de umidade ou marcas de obra',
-  'Forros e luminárias sem peças soltas ou manchadas',
-  'Portas, janelas e fechaduras funcionando; chaves entregues e identificadas',
-  'Vidros, esquadrias, louças e metais limpos',
-  'Iluminação e tomadas das áreas trabalhadas funcionando',
-  'Ar-condicionado das áreas trabalhadas ligado e testado',
-  'Sem goteira, infiltração ou vazamento aparente após teste com água / chuva',
-  'Ralos, calhas e drenos desobstruídos',
-  'Mobiliário e equipamentos recolocados nos lugares',
-  'Comunicação visual, quadros e sinalização recolocados',
-  'Entulho, sobras de material e caçambas retirados',
-  'Limpeza fina concluída — ambientes prontos para uso da escola',
-  'Fotos do "depois" registradas em todos os projetos',
-];
 const RE_PROBLEMA = /vazament|infiltra|goteira|esgoto|ferrugem|corros|drenagem|escoamento|umidade|trinca|fissura|reparo|corretiva|furo|estanqueidade|rachad|entupi|ralos/i;
+const VIST_MOD = 2;
+function vistEscopo(u) { // textos que descrevem a intervenção
+  const ps = (u.projetos || []).filter(p => p.status !== 'can');
+  // a etapa (nome do grupo, ex.: "PISO E VEDAÇÕES") só entra quando a descrição do projeto não indica a disciplina
+  const tx = ps.map(p => VIST_IGNORA.test(vistLimpo(p.desc)) ? '' : VIST_DISC.some(d => d[2].test(p.desc || '')) || VIST_IGNORA.test(vistLimpo(p.etapa)) ? p.desc || '' : `${p.desc || ''} ${p.etapa || ''}`);
+  if (u.objeto) tx.push(u.objeto); // objeto da proposta, quando gravado na obra
+  return tx.join(' \n ').replace(/(pintura|epóxi|epoxi)((?: \S+){0,2}) (pisos?)\b/gi, '$1$2 pisopintado'); // pintura de piso não é troca de piso
+}
 function modeloVistoria(u) {
-  const it = VIST_ACAB.map(t => ({ id: novoId(), grupo: 'acab', txt: t, res: '', nota: '' }));
-  u.projetos.filter(p => p.status !== 'can').forEach(p => {
-    if (RE_PROBLEMA.test(p.desc)) it.push({ id: novoId(), grupo: 'prob', pid: p.id, txt: `${p.item} · ${p.desc} — problema resolvido e testado, sem recorrência`, res: '', nota: '' });
-  });
-  if (ehCrono(u)) [...new Set(u.projetos.filter(p => p.status !== 'can' && +p.valor > 0).map(p => p.etapa))].forEach(et => it.push({ id: novoId(), grupo: 'proj', txt: `${et} — serviços entregues com acabamento conferido`, res: '', nota: '' }));
-  else u.projetos.filter(p => p.status !== 'can').forEach(p => it.push({ id: novoId(), grupo: 'proj', pid: p.id, txt: `${p.item} · ${p.desc} — entregue com acabamento conferido`, res: '', nota: '' }));
+  const esc0 = vistEscopo(u), it = [];
+  VIST_DISC.forEach(([k, , re, lst]) => { if (re.test(esc0)) lst.forEach(t => it.push({ id: novoId(), grupo: k, txt: t, res: '', nota: '' })); });
+  (u.projetos || []).filter(p => p.status !== 'can' && RE_PROBLEMA.test(p.desc || '')).forEach(p =>
+    it.push({ id: novoId(), grupo: 'prob', pid: p.id, txt: `${p.desc} — resolvido e testado, sem recorrência`, res: '', nota: '' }));
+  VIST_FINAL.forEach(t => it.push({ id: novoId(), grupo: 'entrega', txt: t, res: '', nota: '' }));
   return it;
 }
-function garantirVistoria(u) { if (!u.vistoria || !Array.isArray(u.vistoria.itens)) u.vistoria = { itens: modeloVistoria(u), por: '', acompUnidade: '', data: '' }; }
+// cria ao cadastrar a obra; enquanto ninguém respondeu, acompanha os projetos e a proposta (mantém os itens adicionados à mão)
+function garantirVistoria(u) {
+  const v = u.vistoria;
+  if (!v || !Array.isArray(v.itens)) { u.vistoria = { itens: modeloVistoria(u), por: '', acompUnidade: '', data: '', mod: VIST_MOD }; return true; }
+  if (!v.itens.some(i => i.res)) {
+    const novos = modeloVistoria(u), extras = v.itens.filter(i => i.grupo === 'extra');
+    const igual = JSON.stringify(novos.map(i => i.txt)) === JSON.stringify(v.itens.filter(i => i.grupo !== 'extra').map(i => i.txt));
+    if (!igual || (v.mod || 1) < VIST_MOD) { v.itens = [...novos, ...extras]; v.mod = VIST_MOD; return true; }
+  }
+  return false;
+}
 function vistStatus(u) {
   const it = (u.vistoria && u.vistoria.itens) || []; const resp = it.filter(i => i.res).length; const nc = it.filter(i => i.res === 'nc').length;
   return { n: it.length, resp, nc, ok: it.length > 0 && resp === it.length && nc === 0 };
@@ -350,6 +401,8 @@ async function render() {
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
+    else if (parts[0] === 'pq' && parts[1]) await telaPesqRecebida(app, parts[1]);
+    else if (parts[0] === 'pesq') await (parts[1] ? telaPesq(app, parts[1]) : telaPesqGeral(app));
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
     else if (parts[0] === 'rdo') await (parts[2] ? telaRdo(app, parts[1], parts[2]) : parts[1] ? telaRdoLista(app, parts[1]) : telaRdoGeral(app));
@@ -454,6 +507,7 @@ async function telaUnidade(app, uid) {
   const u = unidade(uid); if (!u) return ir('/');
   const fotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del);
   const nf = {}; fotos.forEach(f => { nf[f.projetoId] = (nf[f.projetoId] || 0) + 1; });
+  if (garantirVistoria(u)) { tocar(u); salvar(); }
   const r = resumo(u.projetos); const vs = vistStatus(u);
   const hoje = isoDia(), temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, hoje), sitU = situacao(kc.desvio);
   const filtro = UI.filtroStatus;
@@ -511,7 +565,7 @@ async function telaUnidade(app, uid) {
     <div class="chkbox">
       <a class="card" href="#/vist/${encodeURIComponent(uid)}">
         <b>Vistoria final da unidade</b>
-        <div class="muted">Acabamento geral, problemas resolvidos (vazamentos, infiltrações…) e entrega de cada projeto</div>
+        <div class="muted">Conferência de acabamento e instalações do que foi executado (pintura, piso, forro, elétrica…), montada pelo escopo da obra</div>
         <div class="bar" style="margin:10px 0 6px"><span style="width:${vs.n ? vs.resp / vs.n * 100 : 0}%"></span></div>
         <span class="${vs.ok ? 'ok-badge' : vs.nc ? 'nc-badge' : 'muted'}">${vs.ok ? '✓ Aprovada' : vs.nc ? `${vs.nc} não conforme(s)` : `${vs.resp}/${vs.n} itens verificados`}</span> <b style="float:right;color:var(--gold)">Abrir ›</b>
       </a>
@@ -521,6 +575,7 @@ async function telaUnidade(app, uid) {
         <div class="bar" style="margin:10px 0 6px"><span style="width:${r.ativos ? r.chkOk / r.ativos * 100 : 0}%"></span></div>
         <span class="muted">${r.chkOk}/${r.ativos} projetos com verificação aprovada</span>
       </div>
+      ${pesqCard(u)}
     </div>
     <h2 class="sec">Projetos</h2>
     <div class="chips">${[['todos', 'Todos'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button class="chip ${filtro === k ? 'on' : ''}" onclick="UI.filtroStatus='${k}';render()">${l}</button>`).join('')}</div>
@@ -862,7 +917,7 @@ function curvaS(u, ref, W = 760, H = 240) {
 /* ================= TELA: CRONOGRAMA DA UNIDADE ================= */
 async function telaCrono(app, uid) {
   const u = unidade(uid); if (!u) return ir('/');
-  if (!u.vistoria) { garantirVistoria(u); await DB.put('state', S); }
+  if (garantirVistoria(u)) { tocar(u); await DB.put('state', S); }
   telaCrono.ctx = uid;
   const fotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del);
   const nf = {}; fotos.forEach(f => { nf[f.projetoId] = (nf[f.projetoId] || 0) + 1; });
@@ -924,6 +979,7 @@ async function telaCrono(app, uid) {
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn" onclick="ir('/vist/${encodeURIComponent(uid)}')">✓ Vistoria final (${vs.resp}/${vs.n})</button>
+          <button class="btn" onclick="ir('/pesq/${encodeURIComponent(uid)}')">★ Pesquisa de satisfação${u.pesq && u.pesq.resp ? ` (${nota1(pesqNota(u.pesq.resp))})` : ''}</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
           <button class="btn lt" onclick="modalProjeto('${esc(uid)}')">${ICO.plus} Atividade</button>
         </div>
@@ -964,7 +1020,7 @@ function togTodos() {
 /* ================= TELA: VISTORIA FINAL DA UNIDADE ================= */
 async function telaVistoria(app, uid) {
   const u = unidade(uid); if (!u) return ir('/');
-  if (!u.vistoria) { garantirVistoria(u); await DB.put('state', S); }
+  if (garantirVistoria(u)) { tocar(u); await DB.put('state', S); }
   telaVistoria.ctx = uid;
   const v = u.vistoria, st = vistStatus(u);
   const grupos = Object.entries(VIST_GRUPOS).map(([g, titulo]) => {
@@ -975,7 +1031,7 @@ async function telaVistoria(app, uid) {
       ${its.map(i => vistHtml(i, uid)).join('') || '<p class="muted">Acrescente abaixo os itens específicos desta unidade.</p>'}
       ${g === 'extra' ? `<div class="pctrow" style="margin-top:10px"><input class="i" id="novo-vist" placeholder="Adicionar item à vistoria…" onkeydown="if(event.key==='Enter')addVist()"><button class="btn sm" onclick="addVist()">${ICO.plus}</button></div>` : ''}</div>`;
   }).join('');
-  app.innerHTML = topo({ titulo: `Vistoria final · ${u.nome}`, sub: 'Checklist da unidade: acabamento e problemas resolvidos', voltar: `/u/${encodeURIComponent(uid)}` }) + `
+  app.innerHTML = topo({ titulo: `Vistoria final · ${u.nome}`, sub: 'Conferência de acabamento e instalações, montada pelo escopo da obra', voltar: `/u/${encodeURIComponent(uid)}` }) + `
   <div class="wrap">
     <div class="card">
       <div class="chkhead"><b style="color:var(--navy);font-size:18px">${st.resp}/${st.n} itens verificados</b><button class="btn sm lt" onclick="recarregarVistoria()">Atualizar com os projetos</button></div>
@@ -1015,6 +1071,172 @@ function recarregarVistoria() {
   tocar(u); salvar(); render(); toast('Vistoria atualizada com os projetos atuais (respostas mantidas).');
 }
 
+/* ================= PESQUISA DE SATISFAÇÃO (NPS) =================
+   O cliente responde numa página pública (pesquisa.html), sem login e sem instalar nada: o link vai pelo WhatsApp.
+   A resposta sai do celular dele CIFRADA (ECDH P-256 + AES-GCM) para um tópico ntfy exclusivo de pesquisas; só o app
+   da administração tem a chave privada (S.pesq, no repositório privado). Quem assina o tópico recebe o aviso no celular;
+   tocar no aviso abre o app, que decifra e grava a resposta na obra. O app também busca no tópico a cada sincronização,
+   e a rotina do GitHub arquiva as mensagens em pesquisas/respostas.json (o ntfy guarda só por 12 h).
+   Só pode ser enviada com a obra concluída (todos os projetos ativos concluídos). */
+const PESQ_URL = 'https://danilocarvalho-brio.github.io/brio-obras/pesquisa.html';
+const PESQ_CRIT = { acab: 'Qualidade do acabamento', atend: 'Atendimento da equipe Brio', mo: 'Comportamento da mão de obra', limp: 'Limpeza e organização', prazo: 'Cumprimento do prazo' };
+const PESQ_CONF = { sim: 'Sim, totalmente', parc: 'Parcialmente', nao: 'Não' };
+const b64u = b => { const a = b instanceof Uint8Array ? b : new Uint8Array(b); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const ub64 = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0));
+const obraConcluida = u => { const a = ((u && u.projetos) || []).filter(p => p.status !== 'can'); return a.length > 0 && a.every(p => p.status === 'con'); };
+const pesqChave = () => ehAdmin() ? S.pesq : (S.eu && S.eu.pesq);
+const npsClasse = n => n == null ? null : n >= 9 ? { k: 'ok', t: 'Promotor', i: '✓' } : n >= 7 ? { k: 'at', t: 'Neutro', i: '•' } : { k: 'cr', t: 'Detrator', i: '!' };
+const pesqNota = r => { const vs = Object.keys(PESQ_CRIT).map(k => +((r && r.notas) || {})[k]).filter(v => v > 0); return vs.length ? vs.reduce((a, v) => a + v, 0) / vs.length * 2 : null; }; // média 1–5 → 0–10
+const nota1 = v => v == null ? '—' : v.toFixed(1).replace('.', ',');
+function pesqMesclar(a, b) { // dois aparelhos da administração podem ter criado chaves: a mais antiga manda, nenhuma se perde
+  if (!a || !b) return a || b; const [p, s] = (a.criado || 0) <= (b.criado || 0) ? [a, b] : [b, a];
+  const ch = [...(p.chaves || []), ...(s.chaves || [])].filter((c, i, l) => l.findIndex(x => x.pub === c.pub) === i);
+  return { ...p, chaves: ch, topicos: [...new Set([p.topico, s.topico, ...(p.topicos || []), ...(s.topicos || [])].filter(Boolean))] };
+}
+async function pesqCfg() {
+  if (S.pesq && S.pesq.pub) return S.pesq; if (!ehAdmin()) return null;
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+  const pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey)), priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const rnd = Array.from(crypto.getRandomValues(new Uint8Array(14)), x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('');
+  S.pesq = { pub, topico: 'brio-pesq-' + rnd, chaves: [{ pub, priv }], criado: agora() }; salvar(); syncAgendar(1500);
+  return S.pesq;
+}
+async function pesqLink(u, previa) {
+  const c = ehAdmin() ? await pesqCfg() : pesqChave(); if (!c) return null;
+  if (!u.pesq || !u.pesq.id) { u.pesq = { id: 'pq-' + novoId(), criada: agora(), por: quemSou(), envios: [] }; tocar(u); salvar(); }
+  const d = { s: u.pesq.id, o: u.nome, c: u.contratante || '', t: c.topico, k: c.pub, ...(previa ? { p: 1 } : {}) };
+  return PESQ_URL + '#' + b64u(new TextEncoder().encode(JSON.stringify(d)));
+}
+function pesqTexto(u, link) {
+  return [`Olá! Tudo bem?`, '', `Concluímos os serviços da *Brio Engenharia* na unidade *${u.nome}*. Sua opinião é muito importante para nós.`,
+    'São 7 perguntas rápidas, leva menos de 2 minutos:', '', link, '', 'Muito obrigado!', `${quemSou()} · Brio Engenharia`].join('\n');
+}
+async function pesqWhats(uid) {
+  const u = unidade(uid); if (!u || !obraConcluida(u)) return toast('A pesquisa só pode ser enviada com a obra concluída.');
+  const link = await pesqLink(u); if (!link) return toast('A pesquisa ainda não foi configurada pela administração. Sincronize e tente de novo.', 3500);
+  const tel = supTel(($('#pq-tel') || {}).value || '');
+  window.open(`https://wa.me/${tel}?text=${encodeURIComponent(pesqTexto(u, link))}`, '_blank');
+  u.pesq.envios = u.pesq.envios || []; u.pesq.envios.push({ ts: agora(), para: tel ? MASCARAS.tel(tel) : 'contato escolhido no WhatsApp', por: quemSou() });
+  u.pesq.enviada = u.pesq.enviada || agora(); tocar(u); salvar(); render();
+}
+async function pesqCopiar(uid) {
+  const u = unidade(uid); if (!u || !obraConcluida(u)) return toast('A pesquisa só pode ser enviada com a obra concluída.');
+  const link = await pesqLink(u); if (!link) return toast('A pesquisa ainda não foi configurada pela administração.');
+  const t = pesqTexto(u, link); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Mensagem com o link copiada.'), () => prompt('Copie a mensagem:', t));
+  u.pesq.enviada = u.pesq.enviada || agora(); tocar(u); salvar();
+}
+async function pesqPrevia(uid) { const u = unidade(uid); const link = await pesqLink(u, true); if (link) window.open(link, '_blank'); else toast('A pesquisa ainda não foi configurada pela administração.'); }
+
+/* ---------- recebimento ---------- */
+async function pesqDecifrar(pl) {
+  let m; try { m = JSON.parse(new TextDecoder().decode(ub64(pl))); } catch (e) { return null; }
+  for (const ch of ((S.pesq && S.pesq.chaves) || [])) {
+    try {
+      const priv = await crypto.subtle.importKey('jwk', ch.priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+      const eph = await crypto.subtle.importKey('raw', ub64(m.e), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+      const k = await crypto.subtle.deriveKey({ name: 'ECDH', public: eph }, priv, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(m.i) }, k, ub64(m.c))));
+    } catch (e) { }
+  }
+  return null;
+}
+const pesqPayload = click => { const x = String(click || '').match(/#\/pq\/([A-Za-z0-9_-]+)/); return x ? x[1] : null; };
+async function pesqGuardar(pls) { // devolve as obras que receberam resposta nova
+  const novas = [];
+  for (const pl of pls) {
+    const r = await pesqDecifrar(pl); if (!r || !r.s) continue;
+    const u = S.unidades.find(x => x.pesq && x.pesq.id === r.s); if (!u) continue;
+    if (u.pesq.resp && (u.pesq.resp.ts || 0) >= (r.ts || 0)) continue;
+    u.pesq.resp = r; u.pesq.respEm = r.ts || agora(); tocar(u); novas.push(u);
+  }
+  if (novas.length) { S.alterado = agora(); await DB.put('state', S); }
+  return novas;
+}
+let _pesqUlt = 0;
+async function pesqColetar(forcar) { // administração: busca respostas no ntfy (12 h) e no arquivo da rotina do GitHub
+  if (!ehAdmin() || !S.pesq || !navigator.onLine || (!forcar && agora() - _pesqUlt < 5 * 6e4)) return [];
+  _pesqUlt = agora(); const pls = new Set();
+  for (const t of [...new Set([S.pesq.topico, ...(S.pesq.topicos || [])])]) {
+    try { const tx = await fetch(`https://ntfy.sh/${encodeURIComponent(t)}/json?poll=1&since=all`).then(r => r.ok ? r.text() : '');
+      tx.split('\n').forEach(l => { try { const p = pesqPayload(JSON.parse(l).click); if (p) pls.add(p); } catch (e) { } }); } catch (e) { }
+  }
+  try { const a = (await ghLerJson('pesquisas/respostas.json')).dados; ((a && a.itens) || []).forEach(i => { const p = pesqPayload(i.click); if (p) pls.add(p); }); } catch (e) { }
+  return pesqGuardar([...pls]);
+}
+async function telaPesqRecebida(app, pl) { // aberto pelo aviso do ntfy
+  if (!ehAdmin()) { app.innerHTML = topo({ titulo: 'Pesquisa de satisfação', voltar: '/' }) + '<div class="wrap"><div class="card">Esta resposta só pode ser aberta no app da administração.</div></div>'; return; }
+  const ns = await pesqGuardar([pl]); const r = await pesqDecifrar(pl), u = r && S.unidades.find(x => x.pesq && x.pesq.id === r.s);
+  if (ns.length) { salvar(); toast('Resposta da pesquisa recebida.'); }
+  history.replaceState(null, '', u ? `#/pesq/${encodeURIComponent(u.id)}` : '#/pesq'); render();
+}
+
+/* ---------- telas ---------- */
+function pesqResultadoHtml(u) {
+  const r = u.pesq.resp, nt = pesqNota(r), cl = npsClasse(r.nps);
+  return `<div class="card pqres">
+    <div class="pqtop"><div class="pqn"><small>Nota de satisfação</small><b>${nota1(nt)}</b><span>de 10 · média das 5 avaliações</span></div>
+      <div class="pqn"><small>Recomendaria a Brio? (NPS)</small><b>${r.nps ?? '—'}</b><span class="fst fst-${cl ? cl.k : 'in'}"><i>${cl ? cl.i : '•'}</i>${cl ? cl.t : '—'}</span></div></div>
+    <div class="pqcrit">${Object.entries(PESQ_CRIT).map(([k, t]) => { const v = +((r.notas || {})[k]) || 0; return `<div class="pqc"><span>${t}</span><div class="pqst">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= v ? 'on' : ''}">★</i>`).join('')}</div><b>${v || '—'}/5</b></div>`; }).join('')}</div>
+    <div class="pqkv"><small>${/salta/i.test(u.contratante || '') ? 'Projetos entregues conforme a descrição da Infraestrutura da Salta' : 'Projetos entregues conforme o escopo combinado'}</small><b class="pqconf pq-${r.conf || ''}">${PESQ_CONF[r.conf] || '—'}</b>${r.confObs ? `<p>${esc(r.confObs)}</p>` : ''}</div>
+    ${r.com ? `<div class="pqkv"><small>Comentário do cliente</small><p>“${esc(r.com)}”</p></div>` : ''}
+    <p class="muted" style="margin:10px 0 0">Respondida em ${fmtTs(r.ts || u.pesq.respEm)}${r.nome ? ` por <b>${esc(r.nome)}</b>${r.cargo ? ` (${esc(r.cargo)})` : ''}` : ''}.</p>
+  </div>`;
+}
+async function telaPesq(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const ok = obraConcluida(u), ativos = (u.projetos || []).filter(p => p.status !== 'can'), con = ativos.filter(p => p.status === 'con').length, pq = u.pesq || {};
+  const semChave = !pesqChave() && !ehAdmin();
+  app.innerHTML = topo({ titulo: 'Pesquisa de satisfação', sub: u.nome, voltar: `/u/${encodeURIComponent(uid)}` }) + `
+  <div class="wrap rdoed">
+    ${pq.resp ? pesqResultadoHtml(u) : ''}
+    <div class="card"><h3 class="rdoh">${pq.resp ? 'Enviar de novo' : 'Enviar ao cliente'}</h3>
+      ${!ok ? `<div class="pqbloq"><b>Disponível quando a obra for concluída.</b><span>${con} de ${ativos.length} projeto(s) concluído(s). Assim que todos estiverem concluídos, o envio é liberado.</span></div>`
+        : semChave ? '<p class="muted">A administração ainda não ativou a pesquisa. Sincronize o app e tente de novo.</p>'
+        : `<p class="muted" style="margin-top:0">O cliente abre o link no celular, responde 7 perguntas rápidas (toques, sem cadastro) e envia. Você recebe um aviso e a resposta aparece aqui.${pq.resp ? ' Um novo envio substitui a resposta atual quando o cliente responder de novo.' : ''}</p>
+          <label class="f">WhatsApp do cliente (opcional)</label><input class="i" id="pq-tel" data-mask="tel" inputmode="tel" placeholder="(21) 99999-9999 · em branco: você escolhe o contato no WhatsApp">
+          <div class="acts"><button class="btn gold" onclick="pesqWhats('${esc(uid)}')">${ICO.share} Enviar pelo WhatsApp</button><button class="btn lt" onclick="pesqCopiar('${esc(uid)}')">Copiar mensagem</button></div>`}
+      ${(pq.envios || []).length ? `<div class="supenvs"><b>Enviada</b>${pq.envios.map(e => `<span>${fmtTs(e.ts)} · ${esc(e.para)} · ${esc(e.por || '')}</span>`).join('')}</div>` : ''}
+      ${pq.enviada && !pq.resp ? '<p class="muted" style="margin:10px 0 0">Aguardando a resposta do cliente.</p>' : ''}
+      <div class="acts" style="margin-top:10px"><button class="btn sm lt" onclick="pesqPrevia('${esc(uid)}')">Ver como o cliente vê</button>${ehAdmin() ? '<button class="btn sm lt" onclick="pesqBuscar()">Buscar respostas agora</button>' : ''}</div>
+    </div>
+  </div>`;
+}
+async function pesqBuscar() { toast('Buscando respostas…'); const n = await pesqColetar(true); if (n.length) salvar(); toast(n.length ? `${n.length} resposta(s) nova(s).` : 'Nenhuma resposta nova.'); render(); }
+async function telaPesqGeral(app) {
+  const us = unidadesOrdenadas(), resp = us.filter(u => u.pesq && u.pesq.resp), ns = resp.map(u => +u.pesq.resp.nps).filter(n => n >= 0);
+  const prom = ns.filter(n => n >= 9).length, det = ns.filter(n => n <= 6).length, nps = ns.length ? Math.round((prom - det) / ns.length * 100) : null;
+  const med = k => { const vs = resp.map(u => +((u.pesq.resp.notas || {})[k])).filter(v => v > 0); return vs.length ? vs.reduce((a, v) => a + v, 0) / vs.length : null; };
+  const notaG = resp.length ? resp.map(u => pesqNota(u.pesq.resp)).filter(v => v != null).reduce((a, v, _, l) => a + v / l.length, 0) : null;
+  const sit = u => u.pesq && u.pesq.resp ? 'resp' : u.pesq && u.pesq.enviada ? 'env' : obraConcluida(u) ? 'pronta' : 'and';
+  const ST = { resp: 'Respondida', env: 'Aguardando resposta', pronta: 'Pronta para enviar', and: 'Obra em andamento' };
+  app.innerHTML = topo({ titulo: 'Pesquisas de satisfação', sub: `${resp.length} resposta(s) · ${us.length} obra(s)`, voltar: '/' }) + `
+  <div class="wrap">
+    <div class="fk pqfk">
+      <div class="fkc fh"><small>NPS geral</small><b>${nps == null ? '—' : nps}</b><span>${ns.length ? `${prom} promotor(es) · ${ns.length - prom - det} neutro(s) · ${det} detrator(es)` : 'aparece com as primeiras respostas'}</span><em class="${nps == null ? '' : nps >= 50 ? 'ok' : 'nok'}">${nps == null ? '' : nps >= 75 ? '✓ Excelente' : nps >= 50 ? '✓ Muito bom' : nps >= 0 ? '! Razoável' : '! Crítico'}</em></div>
+      <div class="fkc"><small>Nota média de satisfação</small><b>${nota1(notaG)}</b><span>de 10</span></div>
+      ${Object.entries(PESQ_CRIT).slice(0, 3).map(([k, t]) => `<div class="fkc"><small>${t}</small><b>${med(k) == null ? '—' : nota1(med(k))}</b><span>de 5</span></div>`).join('')}
+    </div>
+    <p class="muted fnota">NPS = % de promotores (notas 9 e 10) − % de detratores (0 a 6). Acima de 50 é muito bom; acima de 75, excelente.</p>
+    <div class="card"><h3 class="rdoh">Obras</h3>
+      ${us.map(u => { const s = sit(u), r = u.pesq && u.pesq.resp, cl = r ? npsClasse(r.nps) : null; return `<a class="pqli" href="#/pesq/${encodeURIComponent(u.id)}"><div><b>${esc(u.nome)}</b><small class="pqs-t pqs-${s}">${ST[s]}${r ? ` · ${fmtTs(r.ts)}` : ''}</small></div>${r ? `<span class="pqnb">${nota1(pesqNota(r))}</span><span class="fst fst-${cl.k}"><i>${cl.i}</i>NPS ${r.nps}</span>` : ''}<em>›</em></a>`; }).join('')}
+    </div>
+    ${ehAdmin() && S.pesq ? `<div class="card"><h3 class="rdoh">Aviso no celular</h3><ol class="passos"><li>No app <b>ntfy</b>, toque em <b>+</b> e assine o tópico <b>${esc(S.pesq.topico)}</b>.</li><li>Quando um cliente responder, chega o aviso “pesquisa respondida”. Tocar nele abre a resposta aqui.</li></ol>
+      <p class="muted">Esse tópico é só das pesquisas (o link do cliente usa ele). As respostas vão cifradas: só este app consegue ler.</p><button class="btn sm lt" onclick="pesqBuscar()">Buscar respostas agora</button></div>` : ''}
+  </div>`;
+}
+
+function pesqCard(u) {
+  const pq = u.pesq || {}, r = pq.resp, ok = obraConcluida(u);
+  return `<a class="card" href="#/pesq/${encodeURIComponent(u.id)}"><b>Pesquisa de satisfação do cliente</b>
+    <div class="muted">${r ? `Nota ${nota1(pesqNota(r))} · NPS ${r.nps} (${npsClasse(r.nps).t.toLowerCase()})` : pq.enviada ? 'Enviada · aguardando a resposta do cliente' : ok ? 'Obra concluída: pronta para enviar pelo WhatsApp' : 'Liberada quando todos os projetos estiverem concluídos'}</div>
+    <span class="${r ? 'ok-badge' : 'muted'}" style="display:inline-block;margin-top:10px">${r ? '✓ Respondida' : pq.enviada ? 'Aguardando' : ok ? 'Enviar' : 'Bloqueada'}</span> <b style="float:right;color:var(--gold);margin-top:10px">Abrir ›</b></a>`;
+}
+function pesqResumo() {
+  const rs = S.unidades.filter(u => u.pesq && u.pesq.resp).map(u => +u.pesq.resp.nps), env = S.unidades.filter(u => u.pesq && u.pesq.enviada && !u.pesq.resp).length;
+  if (!rs.length) return `${env ? env + ' aguardando resposta · ' : ''}${S.unidades.filter(u => obraConcluida(u) && !(u.pesq && u.pesq.enviada)).length} obra(s) concluída(s) prontas para enviar`;
+  const nps = Math.round((rs.filter(n => n >= 9).length - rs.filter(n => n <= 6).length) / rs.length * 100);
+  return `NPS <b>${nps}</b> · ${rs.length} resposta(s)${env ? ` · ${env} aguardando` : ''}`;
+}
 /* ================= MODAIS: unidade / projeto ================= */
 let _onClose = null;
 function modal(html, onClose) { $('#modal-root').innerHTML = `<div class="mbg" onclick="if(event.target===this)fecharModal()">${html}</div>`; _onClose = onClose; }
@@ -1043,6 +1265,7 @@ function salvarUnidade(uid) {
   if (!u.marca) u.marca = 'Outras';
   const pj = $('#mu-projs');
   if (pj) pj.value.split('\n').map(s => s.trim()).filter(Boolean).forEach((d, i) => u.projetos.push(novoProjeto(u, d, '', `${i + 1}`)));
+  garantirVistoria(u);
   tocar(u); salvar(); fecharModal(); ir(`/u/${encodeURIComponent(u.id)}`); render();
 }
 function excluirUnidade(uid) {
@@ -1457,7 +1680,7 @@ function mesclar(local, remoto) {
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
   return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr),
-    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso };
+    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
 
 /* ================= SINCRONIZAÇÃO (GitHub) ================= */
@@ -1574,6 +1797,7 @@ async function syncCiclo() {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
   await avisarReembolsos(); await avisarSupr();
+  if (ehAdmin()) { if (!S.pesq && S.unidades.some(obraConcluida)) await pesqCfg(); try { if ((await pesqColetar()).length) { S.alterado = agora(); await DB.put('state', S); setTimeout(() => syncAgora(false), 2500); } } catch (e) { } }
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
   if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
@@ -1637,7 +1861,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -1691,7 +1915,7 @@ async function syncAcomp(a) {
         }
         mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr });
       }
-      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
+      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
@@ -1740,6 +1964,7 @@ async function telaInicio(app) {
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
       <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
+      <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
       <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
       <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
