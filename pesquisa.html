@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111143">
+<title>Pesquisa de satisfação · Brio Engenharia</title>
+<style>
+  :root { --navy: #111143; --gold: #B1822A; --gold2: #CC9A39; --tx: #1F2333; --mut: #6B6E80; --line: #E4E0D6; --bg: #F5F3EE; --ok: #2E7D4F; --cr: #B23B3B; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--tx); }
+  header { background: var(--navy); color: #fff; padding: 22px 20px 26px; border-bottom: 3px solid var(--gold); }
+  header img { height: 34px; display: block; margin-bottom: 16px; }
+  header h1 { margin: 0; font-size: 21px; line-height: 1.25; }
+  header p { margin: 6px 0 0; color: var(--gold2); font-size: 15px; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 14px 40px; }
+  .intro { font-size: 15px; line-height: 1.5; color: #3b3f52; margin: 4px 4px 14px; }
+  .q { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .q.falta { border-color: var(--cr); box-shadow: 0 0 0 2px rgba(178,59,59,.12); }
+  .q h2 { margin: 0 0 4px; font-size: 16px; color: var(--navy); line-height: 1.35; }
+  .q .ajuda { margin: 0 0 12px; font-size: 13px; color: var(--mut); }
+  .n { font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: .06em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+  .est { display: flex; gap: 6px; }
+  .est button { flex: 1; height: 52px; border: 1px solid var(--line); background: #faf9f6; border-radius: 10px; font-size: 26px; color: #d3cdbf; cursor: pointer; padding: 0; }
+  .est button.on { color: var(--gold2); border-color: var(--gold2); background: #fdf7ea; }
+  .rot { display: flex; justify-content: space-between; font-size: 12px; color: var(--mut); margin-top: 6px; }
+  .rot b { color: var(--navy); font-weight: 700; }
+  .ops { display: flex; flex-direction: column; gap: 8px; }
+  .ops button { text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #faf9f6; font-size: 15px; color: var(--tx); cursor: pointer; }
+  .ops button.on { border-color: var(--navy); background: var(--navy); color: #fff; font-weight: 600; }
+  .nps { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; }
+  .nps button { height: 46px; border: 1px solid var(--line); border-radius: 8px; background: #faf9f6; font-size: 15px; font-weight: 700; color: var(--navy); cursor: pointer; padding: 0; }
+  .nps button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+  textarea, input[type=text] { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 16px; font-family: inherit; color: var(--tx); background: #fff; }
+  textarea { min-height: 92px; resize: vertical; }
+  .lin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .env { width: 100%; height: 56px; border: 0; border-radius: 12px; background: var(--gold); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+  .env:disabled { opacity: .6; }
+  .erro { color: var(--cr); font-size: 14px; font-weight: 600; margin: 10px 4px 0; min-height: 18px; }
+  .fim { text-align: center; padding: 40px 20px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+  .fim .ic { width: 64px; height: 64px; border-radius: 50%; background: #dff3e6; color: var(--ok); font-size: 34px; line-height: 64px; margin: 0 auto 14px; }
+  .fim h2 { color: var(--navy); margin: 0 0 8px; }
+  .fim p { color: #3b3f52; line-height: 1.5; margin: 0 0 6px; }
+  .previa { background: #fbefd6; color: #8a5a00; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .rod { text-align: center; color: var(--mut); font-size: 12px; margin-top: 22px; }
+  .lnk { background: none; border: 0; color: var(--gold); font-weight: 700; font-size: 15px; cursor: pointer; margin-top: 10px; }
+  @media (max-width: 380px) { .nps { grid-template-columns: repeat(6, 1fr); } .est button { height: 48px; font-size: 24px; } }
+</style>
+</head>
+<body>
+<header><img src="logo-branco.png" alt="Brio Engenharia"><h1>Pesquisa de satisfação</h1><p id="obra"></p></header>
+<main id="m"></main>
+<script>
+'use strict';
+/* Página pública da pesquisa de satisfação. Não guarda nada: a resposta é cifrada aqui mesmo (ECDH P-256 + AES-GCM)
+   com a chave pública que vem no link e enviada ao tópico de pesquisas da Brio. Só o app da Brio consegue ler. */
+const APP = 'https://danilocarvalho-brio.github.io/brio-obras/';
+const CRIT = [['acab', 'Qualidade do acabamento', 'Pintura, piso, instalações e demais acabamentos entregues.'],
+  ['atend', 'Atendimento da equipe Brio', 'Comunicação, retorno às solicitações e cordialidade.'],
+  ['mo', 'Comportamento da mão de obra', 'Postura, respeito às regras da unidade e uso de uniforme e EPI.'],
+  ['limp', 'Limpeza e organização', 'Durante os serviços e na entrega dos ambientes.'],
+  ['prazo', 'Cumprimento do prazo', 'Os serviços terminaram dentro do combinado?']];
+const ROT = ['', 'Péssimo', 'Ruim', 'Regular', 'Bom', 'Excelente'];
+const b64u = a => { let s = ''; a = new Uint8Array(a); for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const ub64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const m = document.getElementById('m');
+let D = null; try { D = JSON.parse(new TextDecoder().decode(ub64(location.hash.slice(1)))); } catch (e) { }
+const R = { notas: {}, conf: '', confObs: '', nps: null, com: '', nome: '', cargo: '' };
+const salta = D && /salta/i.test(D.c || '');
+function render() {
+  if (!D || !D.s || !D.k || !D.t) { m.innerHTML = '<div class="fim"><h2>Link incompleto</h2><p>Abra o link exatamente como recebeu no WhatsApp. Se o problema continuar, fale com a Brio Engenharia.</p></div>'; return; }
+  document.getElementById('obra').textContent = D.o || '';
+  const ja = localStorage.getItem('brio-pq-' + D.s);
+  if (ja && !render.de_novo) { m.innerHTML = `<div class="fim"><div class="ic">✓</div><h2>Você já respondeu</h2><p>Obrigado! Sua avaliação foi enviada em ${esc(ja)}.</p><button class="lnk" onclick="render.de_novo=1;render()">Responder de novo</button></div>`; return; }
+  let n = 0;
+  m.innerHTML = `${D.p ? '<div class="previa">Pré-visualização: é assim que o cliente vê. O envio está desligado.</div>' : ''}
+    <p class="intro">Obrigado por confiar na Brio Engenharia. Responda com toques: leva menos de 2 minutos.</p>
+    ${CRIT.map(([k, t, a]) => `<div class="q" id="q-${k}"><span class="n">Pergunta ${++n} de 7</span><h2>${t}</h2><p class="ajuda">${a}</p>
+      <div class="est">${[1, 2, 3, 4, 5].map(i => `<button type="button" aria-label="${i} de 5 · ${ROT[i]}" class="${(R.notas[k] || 0) >= i ? 'on' : ''}" onclick="nota('${k}',${i})">★</button>`).join('')}</div>
+      <div class="rot"><span>Péssimo</span><b>${R.notas[k] ? ROT[R.notas[k]] : ''}</b><span>Excelente</span></div></div>`).join('')}
+    <div class="q" id="q-conf"><span class="n">Pergunta 6 de 7</span><h2>Os projetos foram entregues conforme ${salta ? 'a descrição da Infraestrutura da Salta' : 'o escopo combinado'}?</h2><p class="ajuda">Tudo o que foi pedido foi entregue?</p>
+      <div class="ops">${[['sim', 'Sim, totalmente'], ['parc', 'Parcialmente'], ['nao', 'Não']].map(([k, t]) => `<button type="button" class="${R.conf === k ? 'on' : ''}" onclick="conf('${k}')">${t}</button>`).join('')}</div>
+      ${R.conf && R.conf !== 'sim' ? `<p class="ajuda" style="margin:12px 0 6px">O que ficou diferente ou faltou?</p><textarea id="cobs" maxlength="400" oninput="R.confObs=this.value">${esc(R.confObs)}</textarea>` : ''}</div>
+    <div class="q" id="q-nps"><span class="n">Pergunta 7 de 7</span><h2>De 0 a 10, quanto você recomendaria a Brio Engenharia a um colega?</h2><p class="ajuda">0 = não recomendaria · 10 = recomendaria com certeza</p>
+      <div class="nps">${[...Array(11).keys()].map(i => `<button type="button" class="${R.nps === i ? 'on' : ''}" onclick="nps(${i})">${i}</button>`).join('')}</div></div>
+    <div class="q"><h2>Quer deixar um comentário? <span style="color:var(--mut);font-weight:400">(opcional)</span></h2><p class="ajuda">Elogio, sugestão ou algo que podemos melhorar.</p>
+      <textarea id="com" maxlength="600" oninput="R.com=this.value">${esc(R.com)}</textarea>
+      <div class="lin"><input type="text" id="nome" placeholder="Seu nome" maxlength="80" value="${esc(R.nome)}" oninput="R.nome=this.value"><input type="text" id="cargo" placeholder="Cargo / função" maxlength="60" value="${esc(R.cargo)}" oninput="R.cargo=this.value"></div></div>
+    <button class="env" id="env" onclick="enviar()">${D.p ? 'Enviar (desligado na pré-visualização)' : 'Enviar avaliação'}</button><div class="erro" id="erro"></div>
+    <p class="rod">Brio Engenharia · suas respostas vão direto para a Brio, com segurança.</p>`;
+}
+function manter(f) { const y = scrollY; f(); render(); scrollTo(0, y); }
+function nota(k, i) { manter(() => { R.notas[k] = i; }); }
+function conf(k) { manter(() => { R.conf = k; }); }
+function nps(i) { manter(() => { R.nps = i; }); }
+async function enviar() {
+  const err = document.getElementById('erro'), falta = [...CRIT.map(([k]) => R.notas[k] ? null : 'q-' + k), R.conf ? null : 'q-conf', R.nps == null ? 'q-nps' : null].filter(Boolean);
+  document.querySelectorAll('.q.falta').forEach(e => e.classList.remove('falta'));
+  if (falta.length) { falta.forEach(id => document.getElementById(id).classList.add('falta')); err.textContent = 'Responda as perguntas destacadas em vermelho.'; document.getElementById(falta[0]).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (D.p) { err.textContent = 'Pré-visualização: nada foi enviado.'; return; }
+  const b = document.getElementById('env'); b.disabled = true; b.textContent = 'Enviando…'; err.textContent = '';
+  try {
+    const dados = { s: D.s, ts: Date.now(), notas: R.notas, conf: R.conf, confObs: R.conf === 'sim' ? '' : R.confObs.trim(), nps: R.nps, com: R.com.trim(), nome: R.nome.trim(), cargo: R.cargo.trim() };
+    const pub = await crypto.subtle.importKey('raw', ub64(D.k), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+    const k = await crypto.subtle.deriveKey({ name: 'ECDH', public: pub }, eph.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(dados)));
+    const pl = b64u(new TextEncoder().encode(JSON.stringify({ v: 1, e: b64u(await crypto.subtle.exportKey('raw', eph.publicKey)), i: b64u(iv), c: b64u(ct) })));
+    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(D.t) + '?title=' + encodeURIComponent('Brio · pesquisa de satisfação respondida'), { method: 'POST', body: 'Uma pesquisa de satisfação foi respondida. Toque para ver no app Brio.',
+      headers: { Tags: 'star', Priority: 'high', Click: APP + '#/pq/' + pl } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    localStorage.setItem('brio-pq-' + D.s, new Date().toLocaleString('pt-BR'));
+    m.innerHTML = '<div class="fim"><div class="ic">✓</div><h2>Avaliação enviada!</h2><p>Muito obrigado pelo seu tempo.</p><p>Sua opinião ajuda a Brio Engenharia a melhorar a cada obra.</p></div>'; scrollTo(0, 0);
+  } catch (e) { b.disabled = false; b.textContent = 'Enviar avaliação'; err.textContent = 'Não foi possível enviar agora. Verifique a internet e tente de novo.'; }
+}
+render();
+</script>
+</body>
+</html>
