@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.2.0';
+const APP_VERSAO = '3.2.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1974,7 +1974,7 @@ const PES_T = { emp: 'Empreiteiro', forn: 'Fornecedor' };
 let FIN = null, _finKey = null, _finSalt = null, _finUlt = 0, _finSalvarT = null, _finErros = 0, _finEspera = 0;
 let _finSync = { rodando: false, erro: '', ult: 0 };
 const finAberto = () => !!(FIN && _finKey);
-const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], receb: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
+const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], receb: [], boletos: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
 const pctBR = (v, d = 1) => v == null || !isFinite(v) ? '—' : `${v.toFixed(d).replace('.', ',')}%`;
 const ppBR = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} p.p.`;
 const brl0 = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -2013,11 +2013,11 @@ async function finLerNuvem() {
 }
 function finMesclar(a, b) {
   if (!b) return a; if (!a) return b;
-  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) } };
+  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), boletos: mesclarLista(a.boletos, b.boletos), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) } };
   if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
   return m;
 }
-const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), ordId(f.receb || []), JSON.stringify(f.avisos || {}), f.metas, f.metasUpd || 0]);
+const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), ordId(f.receb || []), ordId(f.boletos || []), JSON.stringify(f.avisos || {}), f.metas, f.metasUpd || 0]);
 async function finSincronizar(manual) {
   if (!finAberto() || !finTemNuvem() || !navigator.onLine || _finSync.rodando) return;
   _finSync.rodando = true; _finSync.erro = ''; finSelo();
@@ -2388,7 +2388,7 @@ function lcDica() {
   const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
   el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
 }
-function lcSit(pago) { _lcPago = pago; $$('.lcp .chip').forEach((b, i) => b.classList.toggle('on', i === (pago ? 0 : 1))); $('#lc-ap').hidden = pago; }
+function lcSit(pago) { _lcPago = pago; $$('.lcp .chip').forEach((b, i) => b.classList.toggle('on', i === (pago ? 0 : 1))); }
 function lcBoleto(v) {
   const b = lerBoleto(v), el = $('#lc-bdica'); if (!el) return;
   if (!String(v || '').replace(/\D/g, '')) { el.textContent = ''; return; }
@@ -2405,7 +2405,7 @@ function modalLanc(id, oid, pre = {}) {
   _lcLinha = l.linha; _lcPago = l.pago !== false;
   const est = finEst(), obs = obrasProj().filter(o => o.status !== 'can' || o.id === l.oid);
   const nomes = [...new Set([...finPessoas().map(p => p.nome), ...finLancs().map(x => x.forn)].filter(Boolean))].slice(0, 200);
-  modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : pre.boleto ? 'Lançar boleto' : nt ? 'Nota recebida' : 'Lançar gasto'}</h3>
+  modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : nt ? 'Nota recebida' : 'Lançar gasto'}</h3>
     ${nt ? `<div class="lido">✓ Lido da nota${nt.num ? ` nº ${esc(nt.num)}` : ''} de <b>${esc(nt.prest || '')}</b>${nt.dups && nt.dups.length > 1 ? ` · ${nt.dups.length} parcelas: serão lançadas separadas, cada uma com seu vencimento` : ''}. Confira, escolha a obra e a linha.</div>` : id ? '' : `<div class="lcimp"><button class="btn sm lt" onclick="$('#nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button>${inputNota('pag')}</div>`}
     <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="lc-data" value="${esc(l.data)}"></div>
       <div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="lc-val" inputmode="decimal" value="${valBR(l.valor)}" placeholder="0,00"></div></div></div>
@@ -2416,21 +2416,17 @@ function modalLanc(id, oid, pre = {}) {
       <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
     <div class="lcd" id="lc-dica"></div>
     <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="lcSit(true)">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="lcSit(false)">A pagar</button></div>
-    <div class="fbox" id="lc-ap" ${_lcPago ? 'hidden' : ''}>
-      <label class="f" style="margin-top:0">Linha digitável do boleto (opcional)</label><input class="i" id="lc-bol" inputmode="numeric" value="${esc(fmtLinha(l.bol || ''))}" placeholder="Cole aqui: o app lê valor e vencimento" oninput="lcBoleto(this.value)"><div class="lcd" id="lc-bdica"></div>
-      <div class="row2"><div><label class="f">Vencimento</label><input class="i" type="date" id="lc-venc" value="${esc(l.venc || '')}"></div><div><p class="muted" style="font-size:12.5px;margin:30px 0 0">Você recebe aviso no celular na véspera e no dia.</p></div></div></div>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id || nt ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
-  setTimeout(() => { lcDica(); if (l.bol) lcBoleto(l.bol); const v = pre.boleto ? $('#lc-bol') : $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
+  setTimeout(() => { lcDica(); const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
 }
 function salvarLanc(id, outro) {
   const valor = numBR($('#lc-val').value), oid = $('#lc-obra').value, data = $('#lc-data').value;
   if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo.'); if (!(valor > 0)) return toast('Informe o valor.');
-  const venc = _lcPago ? '' : $('#lc-venc').value, bol = _lcPago ? '' : $('#lc-bol').value.replace(/\D/g, '');
-  if (!_lcPago && !venc && !confirm('Conta a pagar sem vencimento: você não vai receber aviso. Salvar assim mesmo?')) return;
+  const venc = '', bol = '';
   let forn = $('#lc-forn').value.trim(), p = pessoaPorNome(forn);
   if (!p && _lcNota && forn && _lcNota.prestDoc) { p = { id: novoId(), tipo: 'forn', nome: forn, doc: fmtDoc(_lcNota.prestDoc), pix: '', tel: '', esp: '', obs: 'Cadastrado a partir de nota fiscal', criado: agora(), upd: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
   const base = { data, oid, linha: _lcLinha, desc: $('#lc-desc').value.trim(), forn: p ? p.nome : forn, pid: p ? p.id : '', doc: $('#lc-doc').value.trim(), pago: _lcPago, bol, upd: agora() };
-  const dups = !id && !_lcPago && _lcNota && _lcNota.dups && _lcNota.dups.length > 1 ? _lcNota.dups : null;
+  const dups = null;
   let l;
   if (dups) dups.forEach((d, i) => { l = { id: novoId(), criado: agora(), por: CFG.nome || '', ...base, valor: d.valor, venc: d.venc, desc: `${base.desc} · parcela ${i + 1}/${dups.length}`.trim() }; FIN.lanc.push(l); });
   else { l = id ? FIN.lanc.find(x => x.id === id) : null; if (!l) { l = { id: novoId(), criado: agora(), por: CFG.nome || '' }; FIN.lanc.push(l); } Object.assign(l, base, { valor, venc }); }
@@ -2863,10 +2859,43 @@ function salvarReceb(id, codObra, fonte) {
 }
 function excluirReceb(id) { if (!confirm('Excluir esta conta a receber?')) return; const r = FIN.receb.find(x => x.id === id); r.del = true; r.upd = agora(); finSalvar(); fecharModal(); render(); }
 function marcarRecebido(id) { const r = FIN.receb.find(x => x.id === id); r.rec = true; r.dRec = isoDia(); r.upd = agora(); finSalvar(); toast(`Recebido: ${brl(r.valor)}.`); render(); }
-function marcarPago(id) { const l = FIN.lanc.find(x => x.id === id); l.pago = true; l.dPag = isoDia(); l.upd = agora(); finSalvar(); toast(`Pago: ${brl(l.valor)}.`); render(); }
+/* --- Boletos: SÓ controle de pagamento. Não entram como custo (o custo já foi lançado no centro de custo). --- */
+const finBoletos = () => (FIN.boletos || []).filter(b => !b.del);
+function bolLer(v) {
+  const b = lerBoleto(v), el = $('#bo-dica'); if (!el) return;
+  if (!String(v || '').replace(/\D/g, '')) { el.textContent = ''; return; }
+  if (!b) { el.innerHTML = '<span class="muted">Cole os 47 números da linha digitável (ou 48 de conta de consumo).</span>'; return; }
+  if (b.valor) $('#bo-val').value = valBR(b.valor); if (b.venc) $('#bo-venc').value = b.venc;
+  el.innerHTML = `✓ Boleto lido: <b>${b.valor ? brl(b.valor) : 'valor não informado'}</b>${b.venc ? ` · vence <b>${fmtD(b.venc)}</b>` : ' · informe o vencimento'}`;
+}
+function modalBoleto(id) {
+  const b = id ? FIN.boletos.find(x => x.id === id) : {}, nomes = [...new Set([...finPessoas().map(p => p.nome), ...finLancs().map(x => x.forn)].filter(Boolean))].slice(0, 200);
+  modal(`<div class="modal fm"><h3>${id ? 'Boleto' : 'Novo boleto'}</h3>
+    <p class="muted" style="margin-top:0">Só para controlar o pagamento e o vencimento. <b>Não entra como custo</b>: o gasto é lançado no centro de custo pelo financeiro.</p>
+    <label class="f">Linha digitável</label><input class="i" id="bo-bol" inputmode="numeric" value="${esc(fmtLinha(b.bol || ''))}" placeholder="Cole aqui: o app lê valor e vencimento" oninput="bolLer(this.value)"><div class="lcd" id="bo-dica"></div>
+    <div class="row2"><div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="bo-val" inputmode="decimal" value="${valBR(b.valor)}" placeholder="0,00"></div></div>
+      <div><label class="f">Vencimento *</label><input class="i" type="date" id="bo-venc" value="${esc(b.venc || '')}"></div></div>
+    <div class="row2"><div><label class="f">Fornecedor / beneficiário</label><input class="i" id="bo-forn" value="${esc(b.forn || '')}" list="bo-fl"><datalist id="bo-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
+      <div><label class="f">Obra (só referência, opcional)</label><select class="i" id="bo-obra"><option value="">—</option>${finObras().filter(o => o.status !== 'can' || o.id === b.oid).map(o => `<option value="${o.id}" ${b.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select></div></div>
+    <label class="f">Descrição</label><input class="i" id="bo-desc" value="${esc(b.desc || '')}" placeholder="Ex.: NF 1234 · cimento">
+    ${id ? `<label class="f">Situação</label><div class="row2"><div><div class="chips boq"><button class="chip ${!b.pago ? 'on' : ''}" onclick="$$('.boq .chip').forEach((x,i)=>x.classList.toggle('on',i===0))">A pagar</button><button class="chip ${b.pago ? 'on' : ''}" onclick="$$('.boq .chip').forEach((x,i)=>x.classList.toggle('on',i===1));if(!$('#bo-dpag').value)$('#bo-dpag').value=isoDia()">Pago</button></div></div><div><input class="i" type="date" id="bo-dpag" value="${esc(b.dPag || '')}" title="Data do pagamento"></div></div>` : ''}
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirBoleto('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id ? '' : '<button class="btn lt" onclick="salvarBoleto(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarBoleto('${id || ''}')">Salvar</button></div></div>`);
+  setTimeout(() => { if (b.bol) bolLer(b.bol); else if (AP === 'pc') $('#bo-bol').focus(); }, 50);
+}
+function salvarBoleto(id, outro) {
+  const valor = numBR($('#bo-val').value), venc = $('#bo-venc').value;
+  if (!(valor > 0)) return toast('Informe o valor.'); if (!venc) return toast('Informe o vencimento.');
+  let b = id ? FIN.boletos.find(x => x.id === id) : null; if (!b) { b = { id: novoId(), criado: agora(), pago: false }; FIN.boletos = FIN.boletos || []; FIN.boletos.push(b); }
+  const q = $('.boq .chip.on'), pago = q ? q.textContent === 'Pago' : !!b.pago;
+  Object.assign(b, { valor, venc, bol: $('#bo-bol').value.replace(/\D/g, ''), forn: $('#bo-forn').value.trim(), oid: $('#bo-obra').value, desc: $('#bo-desc').value.trim(), pago, dPag: pago ? (($('#bo-dpag') || {}).value || isoDia()) : '', upd: agora() });
+  finSalvar(); setTimeout(finAgendarAvisos, 800); fecharModal(); toast(pago ? 'Boleto pago.' : `Boleto de ${brl(valor)} · vence ${fmtD(venc)}. Você será avisado.`, 3000); render();
+  if (outro) setTimeout(() => modalBoleto(), 80);
+}
+function excluirBoleto(id) { if (!confirm('Excluir este boleto?')) return; const b = FIN.boletos.find(x => x.id === id); b.del = true; b.upd = agora(); finSalvar(); fecharModal(); render(); }
+function marcarPago(id) { const b = FIN.boletos.find(x => x.id === id); b.pago = true; b.dPag = isoDia(); b.upd = agora(); finSalvar(); toast(`Pago: ${brl(b.valor)}.`); render(); }
 
 /* --- prazos --- */
-const finAPagar = () => finLancs().filter(l => !l.pago);
+const finAPagar = () => finBoletos().filter(b => !b.pago);
 const prazoTag = (iso, feito) => { if (feito) return '<span class="pz ok">✓ quitado</span>'; if (!iso) return '<span class="pz">sem data</span>'; const d = diasAte(iso); return d < 0 ? `<span class="pz cr">▲ vencido há ${-d} dia(s)</span>` : d === 0 ? '<span class="pz cr">! vence hoje</span>' : d <= 3 ? `<span class="pz at">! em ${d} dia(s)</span>` : `<span class="pz">em ${d} dias</span>`; };
 function resumoPrazos() {
   const ap = finAPagar(), ar = finReceb().filter(r => !r.rec);
@@ -2878,7 +2907,7 @@ async function telaFinContas(app) {
   const P = resumoPrazos(), ordV = (a, b) => String(a.venc || '9999').localeCompare(String(b.venc || '9999')), fb = UI.fpag || '', apTodos = [...P.ap].sort(ordV), ap = apTodos.filter(l => !fb || (fb === 'bol' ? l.bol : fb === 'venc' ? l.venc && diasAte(l.venc) < 0 : l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)), ar = [...P.ar].sort((a, b) => a.prev.localeCompare(b.prev));
   const recebidos = finReceb().filter(r => r.rec).sort((a, b) => String(b.dRec).localeCompare(String(a.dRec))).slice(0, 8);
   const tot30 = (ls, k) => soma(ls.filter(x => x[k] && diasAte(x[k]) <= 30));
-  app.innerHTML = finTopo('Contas a pagar e a receber', 'Notas fiscais, boletos e vencimentos', 'contas', `<button class="ico txt-opc" onclick="$('#nf-file').click()" title="Importar nota fiscal (PDF ou XML)">${ICO.doc}<span>Importar nota</span></button><button class="ico txt-opc" onclick="modalLanc(null,'',{pago:false,boleto:true})" title="Lançar boleto">${ICO.plus}<span>Boleto</span></button>${inputNota()}`) + `
+  app.innerHTML = finTopo('Contas a pagar e a receber', 'Notas fiscais, boletos e vencimentos', 'contas', `<button class="ico txt-opc" onclick="$('#nf-file').click()" title="Importar nota fiscal (PDF ou XML)">${ICO.doc}<span>Importar nota</span></button><button class="ico txt-opc" onclick="modalBoleto()" title="Lançar boleto">${ICO.plus}<span>Boleto</span></button>${inputNota()}`) + `
     <div class="fk">
       <div class="fkc fh"><small>A receber</small><b>${brl0(soma(ar))}</b><span>${ar.length} nota(s) · ${brl0(tot30(ar, 'prev'))} previsto em até 30 dias</span>${P.recAtr.length ? `<em class="nok">▲ ${P.recAtr.length} com previsão vencida (${brl0(soma(P.recAtr))})</em>` : `<em class="ok">✓ nenhum recebimento atrasado</em>`}</div>
       <div class="fkc"><small>A pagar</small><b>${brl0(soma(ap))}</b><span>${ap.length} conta(s) · ${brl0(tot30(ap, 'venc'))} vence em até 30 dias</span></div>
@@ -2892,12 +2921,12 @@ async function telaFinContas(app) {
         <tr class="tot"><td colspan="5">Total a receber</td><td class="r nw">${brl(soma(ar))}</td><td></td></tr></tbody></table></div>`
       : `<div class="vazio2"><b>Nada a receber lançado.</b><span>Importe o PDF ou o XML da nota que a Brio emitiu: o app lê o cliente, o valor e a descrição. Você só informa a previsão de pagamento.</span><button class="btn gold" onclick="$('#nf-file').click()">${ICO.doc} Importar nota emitida</button></div>`}
     </section>
-    <section class="fcard"><header><h3>A pagar · todas as obras e a estrutura</h3><span><button class="lnk" onclick="modalLanc(null,'',{pago:false,boleto:true})">+ Boleto</button> · <button class="lnk" onclick="$('#nf-file').click()">Importar nota</button></span></header>
-      ${apTodos.length ? `<div class="pagres"><div><small>Total a pagar</small><b>${brl(soma(apTodos))}</b><span>${apTodos.length} conta(s)</span></div><div><small>Vencidos</small><b class="${P.venc.length ? 'neg' : ''}">${brl(soma(P.venc))}</b><span>${P.venc.length} conta(s)</span></div><div><small>Próximos 7 dias</small><b>${brl(soma(apTodos.filter(l => l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)))}</b></div><div><small>Até o fim do mês</small><b>${brl(soma(apTodos.filter(l => l.venc && l.venc <= isoDia().slice(0, 8) + '31')))}</b></div><div><small>Só boletos</small><b>${brl(soma(apTodos.filter(l => l.bol)))}</b><span>${apTodos.filter(l => l.bol).length} boleto(s)</span></div></div><div class="chips" style="margin:4px 0 10px">${[['', 'Todas'], ['bol', 'Só boletos'], ['venc', 'Vencidas'], ['7d', 'Próximos 7 dias']].map(([k, l]) => `<button class="chip ${fb === k ? 'on' : ''}" onclick="UI.fpag='${k}';render()">${l}</button>`).join('')}</div>` : ''}
-      ${ap.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Vencimento</th><th>Prazo</th><th>Fornecedor</th><th>Centro de custo</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-        ${ap.map(l => { const o = finObra(l.oid); return `<tr onclick="modalLanc('${l.id}')"><td class="nw">${l.venc ? fmtD(l.venc) : '—'}</td><td class="nw">${prazoTag(l.venc)}</td><td>${esc(l.forn || '')}</td><td>${o ? `<span class="cod">${esc(o.cod)}</span> ${esc(o.nome)}` : ''}</td><td>${esc(l.desc || '')}${l.bol ? '<small>boleto</small>' : l.doc ? `<small>${esc(l.doc)}</small>` : ''}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.bol ? `<button class="btn sm lt" data-b="${esc(l.bol)}" onclick="event.stopPropagation();copiarLinha(this.dataset.b)" title="Copiar a linha digitável para pagar no banco">Copiar código</button> ` : ''}<button class="btn sm lt" onclick="event.stopPropagation();marcarPago('${l.id}')">Pago</button></td></tr>`; }).join('')}
+    <section class="fcard"><header><h3>A pagar · boletos (todas as obras)</h3><span><button class="lnk" onclick="modalBoleto()">+ Boleto</button> · <button class="lnk" onclick="$('#nf-file').click()">Importar nota</button></span></header>
+      ${apTodos.length ? `<div class="pagres"><div><small>Total a pagar</small><b>${brl(soma(apTodos))}</b><span>${apTodos.length} conta(s)</span></div><div><small>Vencidos</small><b class="${P.venc.length ? 'neg' : ''}">${brl(soma(P.venc))}</b><span>${P.venc.length} conta(s)</span></div><div><small>Próximos 7 dias</small><b>${brl(soma(apTodos.filter(l => l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)))}</b></div><div><small>Até o fim do mês</small><b>${brl(soma(apTodos.filter(l => l.venc && l.venc <= isoDia().slice(0, 8) + '31')))}</b></div><div><small>Pagos este mês</small><b>${brl(soma(finBoletos().filter(x => x.pago && String(x.dPag).slice(0, 7) === isoDia().slice(0, 7))))}</b></div></div><div class="chips" style="margin:4px 0 10px">${[['', 'Todos'], ['venc', 'Vencidos'], ['7d', 'Próximos 7 dias']].map(([k, l]) => `<button class="chip ${fb === k ? 'on' : ''}" onclick="UI.fpag='${k}';render()">${l}</button>`).join('')}</div>` : ''}
+      ${ap.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Vencimento</th><th>Prazo</th><th>Fornecedor</th><th>Obra (ref.)</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody>
+        ${ap.map(l => { const o = finObra(l.oid); return `<tr onclick="modalBoleto('${l.id}')"><td class="nw">${l.venc ? fmtD(l.venc) : '—'}</td><td class="nw">${prazoTag(l.venc)}</td><td>${esc(l.forn || '')}</td><td>${o ? `<span class="cod">${esc(o.cod)}</span> ${esc(o.nome)}` : ''}</td><td>${esc(l.desc || '')}${l.bol ? '<small>boleto</small>' : l.doc ? `<small>${esc(l.doc)}</small>` : ''}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.bol ? `<button class="btn sm lt" data-b="${esc(l.bol)}" onclick="event.stopPropagation();copiarLinha(this.dataset.b)" title="Copiar a linha digitável para pagar no banco">Copiar código</button> ` : ''}<button class="btn sm lt" onclick="event.stopPropagation();marcarPago('${l.id}')">Pago</button></td></tr>`; }).join('')}
         <tr class="tot"><td colspan="5">Total ${fb ? 'filtrado' : 'a pagar'}</td><td class="r nw">${brl(soma(ap))}</td><td></td></tr></tbody></table></div>`
-      : apTodos.length ? '<p class="muted">Nada neste filtro.</p>' : `<div class="vazio2"><b>Nenhuma conta a pagar.</b><span>Toque em “Boleto” e cole a linha digitável: o app lê o valor e o vencimento sozinho e te avisa antes de vencer.</span><button class="btn gold" onclick="modalLanc(null,'',{pago:false,boleto:true})">${ICO.plus} Lançar boleto</button></div>`}
+      : apTodos.length ? '<p class="muted">Nada neste filtro.</p>' : `<div class="vazio2"><b>Nenhum boleto a pagar.</b><span>Toque em “Boleto” e cole a linha digitável: o app lê o valor e o vencimento e te avisa antes de vencer. Boleto é só controle de pagamento, não entra como custo.</span><button class="btn gold" onclick="modalBoleto()">${ICO.plus} Lançar boleto</button></div>`}
     </section>
     ${recebidos.length ? `<section class="fcard"><header><h3>Últimos recebimentos</h3></header><div class="tbw"><table class="ft"><tbody>${recebidos.map(r => { const o = finObra(r.oid); return `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.dRec)}</td><td>${esc(r.cliente || '')}</td><td>${o ? esc(o.cod) : ''}</td><td>${esc(r.desc || '')}</td><td class="r nw">${brl(r.valor)}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}
     <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Os avisos chegam no app <b>ntfy</b> do celular (mesmo canal dos reembolsos), na véspera e no dia, às 8h, sem mostrar valores nem nomes. Eles são agendados sempre que o financeiro é aberto, para os vencimentos dos próximos 3 dias: abra o financeiro ao menos a cada 2 dias. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Reembolsos › Avisos para receber lembretes de vencimento.'}</p></section>
