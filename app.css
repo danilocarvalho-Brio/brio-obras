@@ -700,3 +700,17 @@ html[data-ap=cel] .cadq{max-width:none;margin-left:0}.lido{background:#eef7f0;bo
 .pagres{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 10px}.pagres>div{background:#f6f5f1;border-radius:10px;padding:10px 12px}.pagres small{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700}.pagres b{display:block;font-size:18px;color:var(--navy);margin-top:2px;font-variant-numeric:tabular-nums}.pagres b.neg{color:#b23b3b}.pagres span{font-size:12px;color:var(--mut)}
 .pagres>div:first-child{background:var(--navy)}.pagres>div:first-child small{color:#CC9A39}.pagres>div:first-child b{color:#fff}.pagres>div:first-child span{color:#d9d9e6}
 @media (max-width:900px){.pagres{grid-template-columns:repeat(2,1fr)}.pagres>div:first-child{grid-column:1/-1}}
+
+/* v3.3 · sugestões de proposta no cadastro da obra */
+.psugs{display:flex;flex-direction:column;gap:6px;margin:8px 0 2px}
+.psugs:empty{display:none}
+.psug{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:4px 8px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px;color:var(--tx);cursor:pointer}
+.psug:hover{border-color:var(--gold2)}
+.psug.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(177,130,42,.18);background:#fffaf0}
+.psug b{color:var(--navy);white-space:nowrap}
+.psug span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psug .pst{font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;background:#eceae4;color:var(--mut)}
+.psug .pst.ok{background:#e3f4ea;color:#1f6b3d}
+.psug small{grid-column:1/-1;color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.obc.obnova{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:120px;border:2px dashed var(--gold2);background:#fffaf0;color:var(--navy);font:inherit;cursor:pointer;text-align:center}
+.obc.obnova svg{width:26px;height:26px;color:var(--gold)}.obc.obnova small{color:var(--mut)}
