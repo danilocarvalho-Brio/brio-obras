@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.2.1';
+const APP_VERSAO = '3.3.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1602,6 +1602,20 @@ const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete',
 const RB_ST = { pend: 'Aguardando aprovação', apr: 'Aprovado · a pagar', rec: 'Recusado', pago: 'Pago' };
 const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numBR = s => { s = String(s || '').replace(/[R$\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+/* formatação automática enquanto digita (vale para todos os campos):
+   valores em reais (.money input / data-rs): digita só números → 19815060 vira 198.150,60
+   CPF/CNPJ (data-mask="doc"): 145.414.997-38 · 54.033.726/0001-50 · telefone (data-mask="tel"): (21) 99999-9999 */
+const agrupar = (d, tam, sep) => { let o = '', i = 0; tam.forEach((t, k) => { if (i >= d.length) return; if (k) o += sep[k - 1]; o += d.slice(i, i + t); i += t; }); return o; };
+const MASCARAS = {
+  rs: v => { const d = v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13); return d ? (Number(d) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; },
+  doc: v => { const d = v.replace(/\D/g, '').slice(0, 14); return d.length <= 11 ? agrupar(d, [3, 3, 3, 2], ['.', '.', '-']) : agrupar(d, [2, 3, 3, 4, 2], ['.', '.', '/', '-']); },
+  tel: v => { let d = v.replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11); if (d.length <= 2) return d ? `(${d}` : ''; const r = d.slice(2); return `(${d.slice(0, 2)}) ` + (r.length <= 4 ? r : r.length <= 8 ? `${r.slice(0, 4)}-${r.slice(4)}` : `${r.slice(0, 5)}-${r.slice(5)}`); },
+};
+document.addEventListener('input', e => { // fase de captura: formata antes dos oninput de cada campo (que já leem o valor formatado)
+  const el = e.target; if (!el || !el.matches || el.tagName !== 'INPUT') return;
+  const tipo = el.matches('.money input, input[data-rs]') ? 'rs' : el.dataset.mask; if (!MASCARAS[tipo]) return;
+  const novo = MASCARAS[tipo](el.value); if (novo !== el.value) el.value = novo;
+}, true);
 const iniciais = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || 'EQ';
 const rbs = () => (S.reembolsos || []).filter(r => !r.del);
 const soma = ls => ls.reduce((a, r) => a + (+r.valor || 0), 0);
@@ -1768,7 +1782,7 @@ function modalReembolso(id) {
   modal(`<div class="modal"><h3>${r ? `Reembolso ${esc(r.num)}` : 'Novo pedido de reembolso'}</h3>
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' && r.motivo ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo)}</p>` : ''}` : '<p class="muted" style="margin:0 0 6px">O pedido vai para aprovação no financeiro da Brio.</p>'}
     <div class="row2"><div><label class="f">Data do gasto</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" max="${isoDia()}" ${dis}></div>
-    <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" inputmode="decimal" placeholder="0,00" value="${r ? (+r.valor).toFixed(2).replace('.', ',') : ''}" ${dis}></div></div>
+    <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
     <label class="f">Centro de custo (obra)</label><select class="i" id="rb-uid" ${dis}>${us.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${us.map(u => `<option value="${esc(u.id)}" ${r && r.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>
     <label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div>
     <label class="f">Descrição</label><input class="i" id="rb-desc" maxlength="140" placeholder="Ex.: almoço da equipe · Uber até a obra · frete de areia" value="${esc(r ? r.desc : '')}" ${dis}>
@@ -2132,14 +2146,17 @@ function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos n
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
 function obraNum(o, todos = finTodos()) {
-  const lo = todos.filter(l => l.oid === o.id), orc = o.orc || {}, real = {};
+  const lo = todos.filter(l => l.oid === o.id), orcL = o.orc || {}, real = {};
   Object.keys(LINHAS).forEach(k => { real[k] = soma(lo.filter(l => l.linha === k)); });
-  const O = Object.keys(LINHAS).reduce((a, k) => a + (+orc[k] || 0), 0), R = soma(lo), V = +o.valor || 0;
+  const R = soma(lo), V = +o.valor || 0, meta = o.meta === '' || o.meta == null ? metaGlobal() : +o.meta, imp = +o.imp || 0;
+  // modelo atual: sem orçamento por linha. Teto de custos = venda − resultado líquido da meta
+  // (inclui os impostos previstos, que ficam como "orçado" só na linha Impostos)
+  const somaL = Object.keys(LINHAS).reduce((a, k) => a + (+orcL[k] || 0), 0), porMeta = !somaL, impPrev = V * imp / 100;
+  const O = porMeta ? (V ? Math.max(0, V * (1 - meta / 100)) : 0) : somaL, orc = porMeta ? (impPrev ? { imp: impPrev } : {}) : orcL;
   const u = o.uid ? unidade(o.uid) : null, av = o.status === 'con' ? 100 : u ? resumo(u.projetos).pct : null;
   const custoFinal = o.status === 'con' ? R : Math.max(R, O);
   const resProj = V - custoFinal, margProj = V ? resProj / V * 100 : null, margPrev = V ? (V - O) / V * 100 : null;
-  const meta = o.meta === '' || o.meta == null ? metaGlobal() : +o.meta;
-  return { lo, orc, real, O, R, V, av, custoFinal, resProj, margProj, margPrev, meta, consumo: O ? R / O * 100 : null, aPagar: soma(lo.filter(l => !l.pago)) };
+  return { lo, orc, real, O, R, V, av, custoFinal, resProj, margProj, margPrev, meta, imp, impPrev, porMeta, tetoDir: Math.max(0, O - impPrev), consumo: O ? R / O * 100 : null, aPagar: soma(lo.filter(l => !l.pago)) };
 }
 function carteira(todos = finTodos()) {
   const obs = obrasProj().filter(o => o.status !== 'can'), ns = obs.map(o => ({ o, n: obraNum(o, todos) }));
@@ -2157,8 +2174,9 @@ function carteira(todos = finTodos()) {
 }
 function situObra(n) { // status com ícone + texto (cor nunca sozinha)
   if (!n.V) return { k: 'in', t: 'Sem valor', i: '•' };
-  if (Object.keys(LINHAS).some(k => (+n.orc[k] || 0) > 0 && n.real[k] > +n.orc[k])) return { k: 'cr', t: 'Estouro', i: '▲' };
-  if (n.margProj != null && n.margProj < n.meta) return { k: 'at', t: 'Abaixo da meta', i: '!' };
+  if (n.porMeta && n.O && n.R > n.O + 0.005) return { k: 'cr', t: 'Estouro', i: '▲' };
+  if (Object.keys(LINHAS).some(k => (+n.orc[k] || 0) > 0 && n.real[k] > +n.orc[k] + 0.005)) return { k: 'cr', t: 'Estouro', i: '▲' };
+  if (n.margProj != null && n.margProj < n.meta - 0.05) return { k: 'at', t: 'Abaixo da meta', i: '!' };
   if (n.av != null && n.consumo != null && n.consumo - n.av > 15) return { k: 'at', t: 'Gasto adiantado', i: '!' };
   return { k: 'ok', t: 'Na meta', i: '✓' };
 }
@@ -2167,7 +2185,7 @@ const situTag = s => `<span class="fst fst-${s.k}"><i>${s.i}</i>${s.t}</span>`;
 /* ---------- inteligência: leituras automáticas ---------- */
 function finLeituras(c, todos) {
   const L = [], add = (k, txt, link) => L.push({ k, txt, link }), meta = metaGlobal(), hoje = isoDia();
-  if (!obrasProj().length) { add('in', 'Comece cadastrando as obras (centros de custo) com o valor de venda e o orçamento de custos por linha.', '/fin/obras'); return L; }
+  if (!obrasProj().length) { add('in', 'Comece cadastrando as obras (centros de custo) com o valor de venda, a meta de resultado líquido e a previsão de impostos.', '/fin/obras'); return L; }
   if (c.V && c.marg != null) {
     if (c.marg >= meta) add('ok', `Margem projetada da carteira em <b>${pctBR(c.marg)}</b>, ${ppBR(c.marg - meta)} acima da meta de ${pctBR(meta, 0)}.`);
     else { const gap = c.V * meta / 100 - c.res; add(c.marg < meta - 5 ? 'cr' : 'at', `Margem projetada de <b>${pctBR(c.marg)}</b>, ${Math.abs(c.marg - meta).toFixed(1).replace('.', ',')} p.p. abaixo da meta de ${pctBR(meta, 0)}. Para bater a meta, os custos ainda a realizar precisam cair <b>${brl0(gap)}</b>.`); }
@@ -2175,10 +2193,12 @@ function finLeituras(c, todos) {
   const mr = +((FIN.metas || {}).resultado || 0);
   if (mr > 0) { const p = c.liq / mr * 100; add(p >= 100 ? 'ok' : p >= 85 ? 'at' : 'cr', `Meta de resultado ${(FIN.metas || {}).ano || ''}: <b>${brl0(mr)}</b>. Projetado líquido (obras − estrutura): <b>${brl0(c.liq)}</b> (${pctBR(p, 0)} da meta)${c.conc.length ? `; já realizado nas obras concluídas: ${brl0(c.resRealizado)}` : ''}.`); }
   c.ns.forEach(({ o, n }) => {
-    Object.keys(LINHAS).forEach(k => { const orc = +n.orc[k] || 0; if (orc > 0 && n.real[k] > orc) add('cr', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${LINHAS[k]} em ${pctBR(n.real[k] / orc * 100, 0)} do orçado (<b>+${brl0(n.real[k] - orc)}</b>).`, `/fin/obra/${o.id}`); else if (!orc && n.real[k] > 0) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${brl0(n.real[k])} lançados em ${LINHAS[k]}, linha sem orçamento.`, `/fin/obra/${o.id}`); });
+    if (n.porMeta && n.O && n.R > n.O + 0.005) add('cr', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: custos em ${brl0(n.R)}, acima do teto de ${brl0(n.O)} para a meta de ${pctBR(n.meta, 0)} de resultado líquido (<b>+${brl0(n.R - n.O)}</b>).`, `/fin/obra/${o.id}`);
+    else if (n.porMeta && n.O && n.R > n.O * 0.85 && o.status === 'and') add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${pctBR(n.consumo, 0)} do teto de custos já usado. Restam ${brl0(n.O - n.R)} para fechar na meta.`, `/fin/obra/${o.id}`);
+    Object.keys(LINHAS).forEach(k => { const orc = +n.orc[k] || 0; if (orc > 0 && n.real[k] > orc + 0.005) add('cr', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${LINHAS[k]} em ${pctBR(n.real[k] / orc * 100, 0)} do ${n.porMeta ? 'previsto' : 'orçado'} (<b>+${brl0(n.real[k] - orc)}</b>).`, `/fin/obra/${o.id}`); else if (!orc && !n.porMeta && n.real[k] > 0) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${brl0(n.real[k])} lançados em ${LINHAS[k]}, linha sem orçamento.`, `/fin/obra/${o.id}`); });
     if (o.status === 'and' && n.av != null && n.consumo != null && n.consumo - n.av > 15) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${pctBR(n.consumo, 0)} do orçamento consumido com ${pctBR(n.av, 0)} de avanço físico. Gasto andando à frente da obra.`, `/fin/obra/${o.id}`);
-    else if (n.V && n.margProj != null && n.margProj < n.meta) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: margem projetada ${pctBR(n.margProj)}, abaixo da meta de ${pctBR(n.meta, 0)}.`, `/fin/obra/${o.id}`);
-    if (!n.V || !n.O) add('in', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: falta cadastrar ${!n.V ? 'o valor da obra' : ''}${!n.V && !n.O ? ' e ' : ''}${!n.O ? 'o orçamento de custos' : ''}. Sem isso não dá para medir desvio.`, `/fin/obra/${o.id}`);
+    else if (n.V && n.margProj != null && n.margProj < n.meta - 0.05 && !(n.porMeta && n.R > n.O)) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: margem projetada ${pctBR(n.margProj)}, abaixo da meta de ${pctBR(n.meta, 0)}.`, `/fin/obra/${o.id}`);
+    if (!n.V || !n.O) add('in', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: falta cadastrar ${!n.V ? 'o valor da obra' : ''}${!n.V && !n.O ? ' e ' : ''}${!n.O ? (n.porMeta ? 'a meta de resultado' : 'o orçamento de custos') : ''}. Sem isso não dá para medir desvio.`, `/fin/obra/${o.id}`);
   });
   if (c.R > 0) { const [k, v] = Object.entries(c.realLinha).sort((a, b) => b[1] - a[1])[0]; add('in', `${LINHAS[k]} é a maior linha de custo: <b>${pctBR(v / c.R * 100, 0)}</b> do total lançado (${brl0(v)}).`); }
   const m0 = mesDe(hoje), d = new Date(hoje + 'T12:00'); d.setMonth(d.getMonth() - 1); const m1 = mesDe(isoDia(d));
@@ -2279,7 +2299,8 @@ async function telaFinObras(app) {
     ${obs.length ? `<div class="obgrid">${obs.map(o => { const n = obraNum(o, todos), s = situObra(n); return `<a class="obc" href="#/fin/obra/${o.id}">
       <div class="obh"><span class="cod">${esc(o.cod)}</span>${situTag(s)}</div><b>${esc(o.nome)}</b><small>${esc([o.cliente, OB_ST[o.status]].filter(Boolean).join(' · '))}</small>
       <div class="obn"><div><small>Valor</small><b>${brlK(n.V)}</b></div><div><small>Realizado</small><b>${brlK(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
-      ${n.O ? barraConsumo(n) : '<div class="muted" style="font-size:12.5px">Sem orçamento de custos</div>'}</a>`; }).join('')}</div>`
+      ${n.O ? barraConsumo(n) : '<div class="muted" style="font-size:12.5px">Informe o valor e a meta da obra</div>'}</a>`; }).join('')}
+      <button class="obc obnova" onclick="modalObra()">${ICO.plus}<b>Nova obra</b><small>Cadastrar outro centro de custo</small></button></div>`
     : `<div class="fcard"><div class="vazio2"><b>Nenhuma obra cadastrada.</b><span>Cada obra vira um centro de custo com código próprio (OB-AAAA-NNN).</span><button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar obra</button></div></div>`}
   </div>`;
 }
@@ -2287,35 +2308,87 @@ function proxCodigo() {
   const ano = new Date().getFullYear(), n = Math.max(0, ...(FIN.obras || []).map(o => (String(o.cod).match(new RegExp(`^OB-${ano}-(\\d+)$`)) || [])[1] || 0).map(Number));
   return `OB-${ano}-${String(n + 1).padStart(3, '0')}`;
 }
+/* catálogo de propostas (dados/propostas.json no repositório privado, publicado pelo PC a partir do
+   REGISTRO DE PROPOSTAS; só identificação, sem valores) → preenche a proposta pelo nome da obra */
+let PROPS = null;
+async function propsCarregar() {
+  if (PROPS) return PROPS; if (!ghOk()) return [];
+  try { const r = await ghLerJson('dados/propostas.json'); PROPS = (r.dados && r.dados.propostas) || []; } catch (e) { return []; }
+  return PROPS;
+}
+const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const PROP_STOP = new Set(['obra', 'obras', 'reforma', 'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'na', 'no', 'nas', 'nos', 'a', 'o', 'para', 'escola', 'unidade', 'servico', 'servicos', 'projeto', 'melhoria', 'melhorias', 'fim', 'ano', 'grupo', 'colegio']);
+const dataProp = d => { const m = String(d || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+const codProp = p => p.rev && p.rev !== 'R00' ? `${p.cod} ${p.rev}` : p.cod;
+function propsSugerir(nome) {
+  const tk = [...new Set(semAc(nome).split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !PROP_STOP.has(t)))];
+  if (!tk.length || !PROPS || !PROPS.length) return [];
+  return PROPS.map(p => {
+    const cli = ' ' + semAc(p.cliente).replace(/[^a-z0-9]+/g, ' ') + ' ', resto = ' ' + semAc([p.contratante, p.local, p.obj, p.cat].join(' ')).replace(/[^a-z0-9]+/g, ' ') + ' ';
+    let s = 0, nc = 0; tk.forEach(t => { if (cli.includes(' ' + t)) { s += 3; nc++; } else if (resto.includes(' ' + t)) s += 1; });
+    if (!nc && s < 2) return null;
+    if (nc === tk.length) s += 2;                       // todas as palavras batem com a unidade
+    if (/aprov/i.test(p.status)) s += 4; else if (/cancel|recus/i.test(p.status)) s -= 5;
+    return { p, s };
+  }).filter(x => x && x.s > 0).sort((a, b) => b.s - a.s || dataProp(b.p.data).localeCompare(dataProp(a.p.data)) || String(b.p.rev).localeCompare(String(a.p.rev))).slice(0, 4);
+}
+let _moSug = [], _moPropMan = false, _moNomeT = 0;
+function moNome() {
+  clearTimeout(_moNomeT); _moNomeT = setTimeout(() => {
+    const el = $('#mo-sug'); if (!el) return;
+    _moSug = propsSugerir($('#mo-nome').value);
+    const atual = $('#mo-prop').value.trim().toUpperCase();
+    if (!_moPropMan && _moSug.length && (_moSug.length === 1 || _moSug[0].s > _moSug[1].s || /aprov/i.test(_moSug[0].p.status))) moProp(0, true);
+    el.innerHTML = _moSug.length ? `<small class="muted">Propostas que combinam com o nome:</small>` + _moSug.map(({ p }, i) => `<button type="button" class="psug ${codProp(p).toUpperCase() === ($('#mo-prop').value.trim().toUpperCase() || atual) ? 'on' : ''}" onclick="moProp(${i})"><b>${esc(codProp(p))}</b> <span class="pst ${/aprov/i.test(p.status) ? 'ok' : ''}">${esc(p.status || '—')}</span><span>${esc(p.cliente || '')}${p.data ? ` · ${esc(p.data)}` : ''}</span><small>${esc(p.obj || '')}</small></button>`).join('')
+      : (PROPS && $('#mo-nome').value.trim().length > 2 ? '<small class="muted">Nenhuma proposta do registro combina com esse nome. Digite o código, se houver.</small>' : '');
+  }, 250);
+}
+function moProp(i, auto) {
+  const x = _moSug[i]; if (!x) return; const p = x.p;
+  $('#mo-prop').value = codProp(p); if (!auto) _moPropMan = true;
+  const cli = $('#mo-cli'); if (cli && !cli.value.trim()) cli.value = p.contratante || '';
+  $$('#mo-sug .psug').forEach((b, k) => b.classList.toggle('on', k === i));
+}
+/* código da obra nas notas fiscais: sequência CO### (CO008 já foi usado antes do app) */
+function proxCodNota() {
+  const ns = [...(FIN.obras || []).map(o => o.codNota), ...(FIN.receb || []).map(r => r.codObra)].map(c => (String(c || '').toUpperCase().match(/^CO(\d+)$/) || [])[1]).filter(Boolean).map(Number);
+  return 'CO' + String(Math.max(8, ...ns) + 1).padStart(3, '0');
+}
+const impPadrao = () => { const c = (FIN.obras || []).filter(o => !o.del && o.imp !== '' && o.imp != null).sort((a, b) => (b.criado || 0) - (a.criado || 0))[0]; return c ? +c.imp : ''; };
+const pctIn = v => v === '' || v == null ? '' : String(v).replace('.', ',');
 function modalObra(id) {
-  const o = id ? finObra(id) : { cod: proxCodigo(), status: 'and', orc: {}, meta: '' }, orc = o.orc || {};
+  const o = id ? finObra(id) : { cod: proxCodigo(), status: 'and', meta: '', imp: impPadrao(), codNota: proxCodNota() };
   const usados = new Set(finObras().filter(x => x.id !== id && x.uid).map(x => x.uid));
+  _moPropMan = !!o.proposta; _moSug = [];
   modal(`<div class="modal fm"><h3>${id ? 'Editar obra' : 'Nova obra'} <span class="cod">${esc(o.cod)}</span></h3>
-    <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey">
-    <div class="row2"><div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div>
-      <div><label class="f">Proposta de origem</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="BEO-2026-0000"></div></div>
+    <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey" oninput="moNome()">
+    <div class="row2"><div><label class="f">Proposta aprovada</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="preenchida pelo nome" oninput="_moPropMan=!!this.value.trim()"></div>
+      <div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div></div>
+    <div id="mo-sug" class="psugs"></div>
     <div class="row2"><div><label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label class="f">Ligar ao acompanhamento</label><select class="i" id="mo-uid"><option value="">Nenhum</option>${unidadesOrdenadas().filter(u => !usados.has(u.id) || u.id === o.uid).map(u => `<option value="${u.id}" ${o.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
     <div class="row2"><div><label class="f">Início</label><input class="i" type="date" id="mo-ini" value="${esc(o.ini || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mo-fim" value="${esc(o.fim || '')}"></div></div>
     <div class="fbox"><label class="f" style="margin-top:0">Valor da obra (venda) *</label><div class="money"><span>R$</span><input class="i" id="mo-val" inputmode="decimal" value="${valBR(o.valor)}" placeholder="0,00" oninput="moCalc()"></div>
-      <label class="f">Orçamento de custos por linha</label>
-      <div class="orcg">${Object.entries(LINHAS).map(([k, l]) => `<div><small>${l}</small><div class="money"><span>R$</span><input class="i mo-orc" data-k="${k}" inputmode="decimal" value="${valBR(orc[k])}" placeholder="0,00" oninput="moCalc()"></div></div>`).join('')}</div>
+      <div class="row2"><div><label class="f">Meta de resultado líquido (LL %)</label><input class="i" id="mo-meta" inputmode="decimal" value="${pctIn(o.meta)}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}" oninput="moCalc()"></div>
+        <div><label class="f">Previsão de impostos (%)</label><input class="i" id="mo-imp" inputmode="decimal" value="${pctIn(o.imp)}" placeholder="Ex.: 13,33" oninput="moCalc()"></div></div>
       <div class="orct" id="mo-calc"></div></div>
-    <div class="row2"><div><label class="f">Meta de margem desta obra (%)</label><input class="i" id="mo-meta" inputmode="decimal" value="${o.meta === '' || o.meta == null ? '' : String(o.meta).replace('.', ',')}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}"></div><div><label class="f">Código da obra nas notas fiscais</label><input class="i" id="mo-cn" value="${esc(o.codNota || '')}" placeholder="Ex.: CO008"></div></div>
+    <label class="f">Código da obra nas notas fiscais</label><input class="i" id="mo-cn" value="${esc(o.codNota || '')}" placeholder="CO000">
+    <p class="muted fnota" style="margin-top:4px">Gerado automaticamente. O financeiro coloca na descrição da nota (ex.: “Cod. Obra ${esc(o.codNota || 'CO009')}”) e o app reconhece a obra sozinho ao ler a nota.</p>
     <label class="f">Observações</label><textarea class="i" id="mo-obs" style="min-height:60px">${esc(o.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
-  moCalc();
+  moCalc(); propsCarregar().then(() => { if ($('#mo-sug')) moNome(); });
 }
 function moCalc() {
-  const V = numBR($('#mo-val').value), O = $$('.mo-orc').reduce((a, i) => a + numBR(i.value), 0), el = $('#mo-calc'); if (!el) return;
-  el.innerHTML = `<span>Custo orçado <b>${brl(O)}</b></span><span>Resultado previsto <b>${brl(V - O)}</b></span><span>Margem prevista <b>${V ? pctBR((V - O) / V * 100) : '—'}</b></span>`;
+  const el = $('#mo-calc'); if (!el) return;
+  const V = numBR($('#mo-val').value), mt = $('#mo-meta').value.trim(), meta = mt === '' ? metaGlobal() : numBR(mt), imp = numBR($('#mo-imp').value);
+  const I = V * imp / 100, L = V * meta / 100, T = V - I - L;
+  el.innerHTML = `<span>Impostos previstos <b>${brl(I)}</b></span><span>Resultado líquido na meta <b>${brl(L)}</b></span><span>Teto para os custos da obra <b class="${V && T < 0 ? 'neg' : ''}">${V ? brl(T) : '—'}</b></span>`;
 }
 function salvarObra(id) {
   const nome = $('#mo-nome').value.trim(); if (!nome) return toast('Informe o nome da obra.');
-  const orc = {}; $$('.mo-orc').forEach(i => { orc[i.dataset.k] = numBR(i.value); });
-  const mt = $('#mo-meta').value.trim();
+  const mt = $('#mo-meta').value.trim(), ip = $('#mo-imp').value.trim();
   let o = id ? finObra(id) : null; if (!o) { o = { id: novoId(), cod: proxCodigo(), criado: agora() }; FIN.obras.push(o); }
-  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc, meta: mt === '' ? '' : numBR(mt), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
+  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc: {}, meta: mt === '' ? '' : numBR(mt), imp: ip === '' ? '' : numBR(ip), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`Obra ${o.cod} salva.`); ir(`/fin/obra/${o.id}`); render();
 }
 function excluirObra(id) {
@@ -2333,20 +2406,41 @@ async function telaFinObra(app, id) {
     <div class="fk">
       <div class="fkc fh"><small>Resultado projetado</small><b>${brl0(n.resProj)}</b><span>Margem ${pctBR(n.margProj)} · meta ${pctBR(n.meta, 0)}</span>
         <div class="mt"><span style="width:${n.V ? Math.max(0, Math.min(100, (n.margProj || 0) / Math.max(n.meta, 1) * 100)) : 0}%"></span><i style="left:100%"></i></div><em class="${s.k === 'ok' ? 'ok' : 'nok'}">${s.i} ${s.t}</em></div>
-      <div class="fkc"><small>Valor da obra</small><b>${brl0(n.V)}</b><span>Margem prevista no orçamento ${pctBR(n.margPrev)}</span></div>
-      <div class="fkc"><small>Custo realizado</small><b>${brl0(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl0(n.O)} orçado` : 'sem orçamento'}${n.aPagar ? ` · ${brl0(n.aPagar)} a pagar` : ''}</span></div>
+      <div class="fkc"><small>Valor da obra</small><b>${brl0(n.V)}</b><span>${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
+      <div class="fkc"><small>Custo realizado</small><b>${brl0(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl0(n.O)} ${n.porMeta ? 'do teto' : 'orçado'}` : n.porMeta ? 'informe o valor da obra' : 'sem orçamento'}${n.aPagar ? ` · ${brl0(n.aPagar)} a pagar` : ''}</span></div>
       <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'ligue ao acompanhamento para medir'}</span></div>
     </div>
-    <div class="fgrid">
+    ${n.porMeta ? blocoTeto(o, n) : `<div class="fgrid">
       <section class="fcard"><header><h3>Orçado × realizado por linha</h3></header>${graficoLinhas(n.orc, n.real)}</section>
       <section class="fcard"><header><h3>Desvios por linha</h3></header><div class="tbw"><table class="ft"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">%</th></tr></thead><tbody>
         ${Object.entries(LINHAS).map(([k, l]) => { const ob = +n.orc[k] || 0, r = n.real[k], d = r - ob; return `<tr class="nl"><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r ${ob && d > 0 ? 'neg' : ''}">${ob || r ? `${d > 0 ? '+' : ''}${brl(d)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td></tr>`; }).join('')}
         <tr class="tot nl"><td>Total</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r ${n.R > n.O && n.O ? 'neg' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${n.O ? pctBR(n.consumo, 0) : '—'}</td></tr></tbody></table></div>
         <p class="muted fnota">Desvio positivo = gastou mais que o orçado na linha. ${o.uid ? 'Reembolsos aprovados da equipe nesta obra entram sozinhos na linha Reembolso.' : ''}</p></section>
-    </div>
+    </div>`}
     ${secFatObra(o, n)}
     <section class="fcard"><header><h3>Empreiteiros da obra</h3><button class="lnk" onclick="modalContrato(null,'','${id}')">+ Contrato</button></header>${tabEmpObra(id)}</section>
     <section class="fcard"><header><h3>Lançamentos da obra (${ls.length})</h3><button class="lnk" onclick="modalLanc(null,'${id}')">+ Lançar gasto</button></header>${tabelaLanc(ls, false)}</section>
+  </div>`;
+}
+
+/* obra sem orçamento por linha: teto de custos = venda − resultado líquido da meta (impostos previstos dentro do teto) */
+function blocoTeto(o, n) {
+  const L = n.V * n.meta / 100, ri = n.real.imp || 0, rd = n.R - ri, sal = n.O - n.R;
+  const lin = (t, v, cls = '') => `<tr class="nl ${cls}"><td>${t}</td><td class="r">${v}</td></tr>`;
+  const cmp = (t, prev, real) => `<tr class="nl"><td>${t}</td><td class="r">${prev ? brl(prev) : '—'}</td><td class="r">${brl(real)}</td><td class="r ${prev && real > prev + 0.005 ? 'neg' : ''}">${prev ? pctBR(real / prev * 100, 0) : '—'}</td></tr>`;
+  return `<div class="fgrid">
+    <section class="fcard"><header><h3>Teto de custos para a meta</h3></header><div class="tbw"><table class="ft"><tbody>
+      ${lin('Valor da obra (venda)', brl(n.V))}
+      ${lin(`(−) Impostos previstos${n.imp ? ` · ${pctBR(n.imp, 2)}` : ''}`, n.imp ? brl(n.impPrev) : '<span class="muted">não informados</span>')}
+      ${lin(`(−) Resultado líquido da meta · ${pctBR(n.meta, 0)}`, brl(L))}
+      ${lin('(=) Teto de custos diretos', brl(n.tetoDir), 'tot')}</tbody></table></div>
+      <p class="muted fnota">Sem orçamento por linha: a obra fecha na meta enquanto os custos diretos ficarem abaixo de ${brl0(n.tetoDir)} e os impostos dentro do previsto.</p></section>
+    <section class="fcard"><header><h3>Previsto × realizado</h3></header><div class="tbw"><table class="ft"><thead><tr><th></th><th class="r">Previsto</th><th class="r">Realizado</th><th class="r">%</th></tr></thead><tbody>
+      ${cmp('Custos diretos', n.tetoDir, rd)}${cmp('Impostos', n.impPrev, ri)}
+      <tr class="tot nl"><td>Total</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r ${n.R > n.O + 0.005 ? 'neg' : ''}">${n.O ? pctBR(n.consumo, 0) : '—'}</td></tr></tbody></table></div>
+      <p class="fnota"><b class="${sal < 0 ? 'neg' : ''}">${sal >= 0 ? `Saldo disponível: ${brl(sal)}` : `Acima do teto: ${brl(-sal)}`}</b></p>
+      ${n.R ? `<h4 class="muted" style="margin:14px 0 6px;font-size:12.5px">Realizado por linha</h4>${graficoLinhas(n.orc, n.real)}` : ''}
+      ${o.uid ? '<p class="muted fnota">Reembolsos aprovados da equipe nesta obra entram sozinhos na linha Reembolso.</p>' : ''}</section>
   </div>`;
 }
 
@@ -2511,9 +2605,9 @@ function modalPessoa(id, tipo) {
   modal(`<div class="modal fm"><h3>${id ? 'Editar cadastro' : 'Novo cadastro'}</h3>
     <div class="chips mpt">${Object.entries(PES_T).map(([k, l]) => `<button class="chip ${p.tipo === k ? 'on' : ''}" data-k="${k}" onclick="$$('.mpt .chip').forEach(b=>b.classList.toggle('on',b===this))">${l}</button>`).join('')}</div>
     <label class="f">Nome / razão social *</label><input class="i" id="mp-nome" value="${esc(p.nome || '')}">
-    <div class="row2"><div><label class="f">CPF / CNPJ</label><input class="i" id="mp-doc" value="${esc(p.doc || '')}" inputmode="numeric" placeholder="00.000.000/0000-00" onblur="this.value=fmtDoc(this.value)"></div>
+    <div class="row2"><div><label class="f">CPF / CNPJ</label><input class="i" id="mp-doc" data-mask="doc" value="${esc(p.doc ? MASCARAS.doc(p.doc) : '')}" inputmode="numeric" placeholder="00.000.000/0000-00" onblur="this.value=fmtDoc(this.value)"></div>
       <div><label class="f">Chave PIX</label><input class="i" id="mp-pix" value="${esc(p.pix || '')}" autocapitalize="off" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></div></div>
-    <div class="row2"><div><label class="f">Telefone (opcional)</label><input class="i" id="mp-tel" value="${esc(p.tel || '')}" inputmode="tel"></div>
+    <div class="row2"><div><label class="f">Telefone (opcional)</label><input class="i" id="mp-tel" data-mask="tel" value="${esc(p.tel ? MASCARAS.tel(p.tel) : '')}" inputmode="tel" placeholder="(21) 99999-9999"></div>
       <div><label class="f">Especialidade / ramo (opcional)</label><input class="i" id="mp-esp" value="${esc(p.esp || '')}" placeholder="Ex.: pintura, elétrica, material"></div></div>
     <label class="f">Observações</label><textarea class="i" id="mp-obs" style="min-height:56px">${esc(p.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirPessoa('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarPessoa('${id || ''}')">Salvar</button></div></div>`);
