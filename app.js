@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.7.0';
+const APP_VERSAO = '3.7.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -282,8 +282,10 @@ async function processarFoto(file, carimbo) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d'); g.drawImage(im, 0, 0, w, h);
   if (carimbo) {
-    const fs = Math.max(14, Math.round(w * 0.019)); g.font = `bold ${fs}px Arial`;
-    const tw = g.measureText(carimbo).width; const pad = fs * 0.55;
+    let fs = Math.max(14, Math.round(w * 0.019)); g.font = `bold ${fs}px Arial`;
+    let tw = g.measureText(carimbo).width;
+    if (tw > w * 0.9) { fs = Math.max(8, Math.floor(fs * w * 0.9 / tw)); g.font = `bold ${fs}px Arial`; tw = g.measureText(carimbo).width; } // foto em pé: o carimbo cabe na largura
+    const pad = fs * 0.55;
     g.fillStyle = 'rgba(17,17,67,.78)'; g.fillRect(w - tw - pad * 3, h - fs - pad * 2.4, tw + pad * 3, fs + pad * 2.4);
     g.fillStyle = '#CC9A39'; g.fillRect(w - tw - pad * 3, h - fs - pad * 2.4, Math.max(3, fs * 0.22), fs + pad * 2.4);
     g.fillStyle = '#fff'; g.textBaseline = 'bottom'; g.fillText(carimbo, w - tw - pad * 1.3, h - pad * 1.1);
@@ -3237,9 +3239,9 @@ async function rdoReceberFotos(files) {
   for (const file of files) {
     try {
       const data = new Date(file.lastModified && Math.abs(agora() - file.lastModified) < 864e5 * 400 ? file.lastModified : agora()).toISOString();
-      const { blob, thumb, w, h } = await processarFoto(file, `${fmtDH(data)}  ·  ${u.sigla || u.nome}  ·  RDO ${rdoN3(r.n)}`);
+      const { blob, thumb, w, h } = await processarFoto(file, ''); // sem carimbo: data e hora vão na legenda do PDF
       const d = new Date(data), car = `${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}-${z2(d.getHours())}${z2(d.getMinutes())}`;
-      const f = { id: novoId(), unidadeId: 'rdo:' + u.id, projetoId: r.id, fase: 'rdo', legenda: '', data, noRel: true, blob, thumb, w, h, synced: false, del: false, upd: agora() };
+      const f = { id: novoId(), unidadeId: 'rdo:' + u.id, projetoId: r.id, fase: 'rdo', semCarimbo: true, legenda: '', data, noRel: true, blob, thumb, w, h, synced: false, del: false, upd: agora() };
       f.path = `fotos/${nomeArq(`${z2(u.ordem ?? 0)} ${u.nome}`)}/RDO/rdo-${rdoN3(r.n)}-${car}-${f.id}.jpg`;
       await DB.fotoPut(f); n++;
     } catch (e) { console.error(e); }
@@ -3401,10 +3403,10 @@ class PdfDoc {
     return new Blob([out], { type: 'application/pdf' });
   }
 }
-async function pdfJpeg(fonte, max, fundo, q = 0.82) { // reamostra para JPEG RGB (fotos e logo)
-  const im = await carregarImg(fonte); let w = im.naturalWidth, h = im.naturalHeight; const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+async function pdfJpeg(fonte, max, fundo, q = 0.82, corte = 0) { // reamostra para JPEG RGB (fotos e logo); corte = px removidos do rodapé
+  const im = await carregarImg(fonte); const ch = Math.max(1, im.naturalHeight - corte); let w = im.naturalWidth, h = ch; const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
-  g.fillStyle = fundo || '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+  g.fillStyle = fundo || '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, im.naturalWidth, ch, 0, 0, w, h);
   return { bytes: new Uint8Array(await (await canvasBlob(cv, q)).arrayBuffer()), w, h };
 }
 let _rdoLogo = null;
@@ -3502,7 +3504,10 @@ async function rdoPdf(rid) {
       const par = fotos.slice(i, i + 2), leg = par.map((f, k) => pdfQuebra(`Foto ${i + k + 1}${f.legenda ? ': ' + f.legenda : ''} · ${fmtDH(f.data)}`, 8, false, fw - 4).slice(0, 3)), h = fh + 8 + Math.max(...leg.map(x => x.length)) * 10 + 10;
       cabe(h);
       for (let k = 0; k < par.length; k++) {
-        const x = M + k * (fw + 12); const j = await pdfJpeg(par[k].blob, 1400);
+        const x = M + k * (fw + 12), fk = par[k];
+        // fotos antigas do RDO (antes da 3.7.1) têm o carimbo gravado no rodapé: corta essa faixa
+        const corte = fk.fase === 'rdo' && !fk.semCarimbo && fk.w ? Math.ceil(Math.max(14, Math.round(fk.w * 0.019)) * 2.32) + 2 : 0;
+        const j = await pdfJpeg(fk.blob, 1400, '#fff', 0.82, corte);
         const s = Math.min(fw / j.w, fh / j.h), iw = j.w * s, ih = j.h * s;
         d.ret(x, y, fw, fh, FD); d.img(d.addImg(j.bytes, j.w, j.h), x + (fw - iw) / 2, y + (fh - ih) / 2, iw, ih);
         leg[k].forEach((t, n) => d.txt(x + 2, y + fh + 13 + n * 10, t, 8, false, MUT));
