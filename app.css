@@ -431,3 +431,82 @@ html[data-ap=cel] .tri{justify-content:flex-end}
 .obsnova textarea.i{min-height:80px;background:#fff}
 .obsbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
 .obsbar .btn{min-width:130px;justify-content:center}
+
+/* ===== Brio: início, financeiro, equipe e reembolsos ===== */
+.kpi .kv{display:block;color:var(--mut);font-size:13px;margin-top:2px}.kpi.dest .kv{color:#c9c9e0}
+.kpi[onclick]{cursor:pointer}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.mod{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-decoration:none;color:var(--tx);position:relative}
+.mod:hover{border-color:var(--gold)}
+.mod > i{flex:0 0 46px;height:46px;border-radius:12px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center}
+.mod > i svg{width:24px;height:24px}
+.mod > div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.mod > div > b{font-size:17px;color:var(--navy)}
+.mod > div > span{color:var(--mut);font-size:13.5px}.mod > div > span b{color:var(--tx)}
+.mod > div .bar{margin:4px 0}
+.mod > em{font-style:normal;font-size:28px;color:var(--gold);align-self:center}
+#lado nav a em.nb{font-style:normal;margin-left:auto;background:var(--gold);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold}
+.rbl{display:flex;flex-direction:column;gap:8px}
+.rb{display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-left:5px solid var(--nao);border-radius:12px;padding:12px 14px;cursor:pointer}
+.rb.rb-pend{border-left-color:var(--and)}.rb.rb-apr{border-left-color:var(--navy)}.rb.rb-pago{border-left-color:var(--con)}.rb.rb-rec{border-left-color:var(--can);opacity:.85}
+.rbv b{display:block;font-size:19px;color:var(--navy)}.rbv small{color:var(--mut)}
+.rbc{min-width:0}.rbc > b{display:block;color:var(--tx);font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.rba{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.rbb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rbst{display:inline-block;font-size:11.5px;font-weight:bold;padding:3px 9px;border-radius:20px;white-space:nowrap;background:#eee;color:#555}
+.rbst.rb-pend{background:#fbeccd;color:#8a5a00}.rbst.rb-apr{background:#e3e3f3;color:var(--navy)}.rbst.rb-pago{background:#dcefe3;color:#1f6b40}.rbst.rb-rec{background:#f6dcdc;color:#9b2c2c}
+.ctag{display:inline-block;font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:.04em;background:#efe6d3;color:#7a5718;border-radius:6px;padding:2px 7px;margin-right:4px}
+.rbcard .rbh{display:flex;gap:12px;align-items:center}.rbcard .rbh > i{flex:0 0 42px;height:42px;border-radius:12px;background:var(--gold);color:#fff;display:flex;align-items:center;justify-content:center}
+.rbcard .rbh > div{display:flex;flex-direction:column;gap:2px}.rbcard .rbh b{color:var(--navy);font-size:17px}
+.rbh2{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.rbfoto{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px dashed var(--line);border-radius:12px;padding:10px 12px}
+.i.sel{width:auto;padding:8px 10px;border-radius:20px;font-size:14px}
+.eqobras{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;margin:6px 0 10px}
+.eqobras label{display:flex;gap:8px;align-items:center;font-size:14.5px}.eqobras input{width:20px;height:20px}
+.rt tr.tot td{background:#f3f2ef;border-top:0.4mm solid var(--navy)}
+.rbcomp{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
+.rbcomp figure{margin:0;break-inside:avoid;border:0.3mm solid #ddd;border-radius:2mm;padding:2mm}
+.rbcomp img{width:100%;height:58mm;object-fit:contain;background:#f6f6f6}
+.rbcomp figcaption{font-size:7.5pt;color:#444;margin-top:1.5mm}
+.rbcomp .semimg{height:58mm;display:flex;align-items:center;justify-content:center;color:#999;font-size:8pt;text-align:center;background:#f6f6f6}
+.rass.rass2{display:flex;justify-content:space-around;gap:10mm}
+html[data-ap=cel] .rb{grid-template-columns:1fr auto;gap:6px 10px}
+html[data-ap=cel] .rb .rbc{grid-column:1 / -1;grid-row:2}
+html[data-ap=cel] .rb .rba{grid-row:1;grid-column:2}
+html[data-ap=cel] .mods{grid-template-columns:1fr}
+html[data-ap=cel] .mod{padding:13px}
+html[data-ap=cel] .rbcard .acts .btn{flex:1;justify-content:center}.rtool select{border:0;border-radius:10px;padding:8px 10px;font-size:14px;max-width:220px}
+
+/* ===== Relatórios no celular: leitura em tela (o PDF continua em A4 pela impressão) ===== */
+html[data-ap=cel] .rbcats{flex-wrap:wrap;overflow:visible}
+@media screen{
+  html[data-ap=cel] .rel{padding:0}
+  html[data-ap=cel] .pg{zoom:1;width:auto;min-height:0;margin:0 0 12px;padding:0 0 12px;box-shadow:none;font-size:13px;border-bottom:6px solid var(--bg)}
+  html[data-ap=cel] .pg-in{padding:0 12px}
+  html[data-ap=cel] .rh{padding:14px 12px 10px;border-bottom-width:4px;gap:10px}
+  html[data-ap=cel] .rh img{height:30px}
+  html[data-ap=cel] .rh .rt b{font-size:13px}html[data-ap=cel] .rh .rt span{font-size:10.5px}
+  html[data-ap=cel] .rtitle{font-size:20px;margin:14px 0 2px}
+  html[data-ap=cel] .rsub{font-size:12.5px;margin-bottom:10px}
+  html[data-ap=cel] .rbox{grid-template-columns:1fr 1fr;gap:6px 12px;padding:10px;font-size:12.5px}
+  html[data-ap=cel] .rk{grid-template-columns:1fr 1fr;gap:8px}
+  html[data-ap=cel] .rk div{padding:8px}html[data-ap=cel] .rk b{font-size:19px}html[data-ap=cel] .rk small{font-size:10px}
+  html[data-ap=cel] .rk div.d{grid-column:1 / -1}
+  html[data-ap=cel] .rsec{font-size:12px;padding:7px 10px;margin:16px 0 8px}
+  html[data-ap=cel] table.rt{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:12px;width:100%}
+  html[data-ap=cel] table.rt th{font-size:10px;padding:6px}html[data-ap=cel] table.rt td{padding:6px}
+  html[data-ap=cel] .rst{font-size:10.5px;padding:2px 6px}
+  html[data-ap=cel] .rproj{padding:10px;margin-bottom:10px}html[data-ap=cel] .rproj h4{font-size:14px}
+  html[data-ap=cel] .rproj .ob,html[data-ap=cel] .rproj .ck,html[data-ap=cel] .rposts>div{font-size:12.5px}
+  html[data-ap=cel] .rposts>div{grid-template-columns:78px 1fr}
+  html[data-ap=cel] .rchk{grid-template-columns:1fr;font-size:12.5px}html[data-ap=cel] .rchk div{grid-template-columns:90px 1fr}
+  html[data-ap=cel] .rfotos{grid-template-columns:1fr 1fr;gap:8px}html[data-ap=cel] .rfotos figcaption{font-size:11px}
+  html[data-ap=cel] .rbcomp{grid-template-columns:1fr 1fr;gap:8px}html[data-ap=cel] .rbcomp img,html[data-ap=cel] .rbcomp .semimg{height:150px}
+  html[data-ap=cel] .rcurva{overflow-x:auto}html[data-ap=cel] .rcurva svg{min-width:520px}
+  html[data-ap=cel] table.rgantt{min-width:640px}
+  html[data-ap=cel] .rfoot{position:static;margin:14px 12px 0;font-size:10.5px;flex-wrap:wrap;gap:4px}
+  html[data-ap=cel] .rass,html[data-ap=cel] .rass.rass2{flex-direction:column;align-items:center;gap:24px;margin-top:24px}
+  html[data-ap=cel] .rass div{width:80%;font-size:12.5px}
+  html[data-ap=cel] .rbar{min-width:50px}
+}.pctbox{display:flex;align-items:center;gap:4px}.pctbox .i{width:78px;text-align:center;font-weight:bold;font-size:17px;padding:8px}.pctbox b{color:var(--navy)}
+.pctbox b{min-width:0;font-size:17px}.pctrow input[type=range]{flex:1}
