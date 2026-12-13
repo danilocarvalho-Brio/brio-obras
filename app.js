@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.1.1';
+const APP_VERSAO = '3.1.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2528,7 +2528,7 @@ function blocoContrato(c, pid) {
     <div class="ctrv"><span>Contrato <b>${brl(c.valor)}</b></span><span>Pago <b>${brl(pg)}</b></span><span class="${sd < 0 ? 'neg' : ''}">${sd < 0 ? 'Pago a mais' : 'A receber'} <b>${brl(Math.abs(sd))}</b></span></div></div>
     <div class="cons"><span class="${sd < 0 ? 'est' : ''}" style="width:${c.valor ? Math.min(100, pg / c.valor * 100) : 0}%"></span></div>
     ${ps.length ? `<div class="tbw"><table class="ft fl" style="margin-top:8px"><tbody>${ps.map(l => `<tr onclick="modalLanc('${l.id}')"><td class="nw">${fmtD(l.data)}</td><td>${esc(l.desc || 'Pagamento')}</td><td>${l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">programado</span>'}</td><td class="r nw"><b>${brl(l.valor)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:8px 0 0">Nenhum pagamento ainda.</p>'}
-    <div class="acts">${pid ? `<button class="btn sm gold" onclick="modalLanc(null,'${c.oid}',{pid:'${pid}',linha:'mo'})">${ICO.plus} Registrar pagamento</button>` : ''}<button class="btn sm lt" onclick="modalContrato('${c.id}')">Editar contrato</button><button class="btn sm lt" onclick="compartilharExtrato('${c.pid}','${c.oid}')">Enviar no WhatsApp</button><button class="btn sm lt" onclick="UI.re={oid:'${c.oid}'};ir('/rel/emp/${c.pid}')">${ICO.doc} Extrato (PDF)</button></div></div>`;
+    <div class="acts">${pid ? `<button class="btn sm gold" onclick="modalLanc(null,'${c.oid}',{pid:'${pid}',linha:'mo'})">${ICO.plus} Registrar pagamento</button>` : ''}<button class="btn sm lt" onclick="modalContrato('${c.id}')">Editar contrato</button><button class="btn sm lt" onclick="UI.re={oid:'${c.oid}'};ir('/rel/emp/${c.pid}')">${ICO.doc} Extrato (PDF)</button></div></div>`;
 }
 function modalContrato(id, pid, oid) {
   const c = id ? (FIN.contratos || []).find(x => x.id === id) : { pid: pid || '', oid: oid || '', data: isoDia() }, p = c.pid ? finPessoa(c.pid) : null;
@@ -2597,7 +2597,7 @@ async function imagemExtrato(pid, oidFoco, lidFoco) {
   // resumo
   const V = soma(cs), Pg = blocos.reduce((a, b) => a + b.pg, 0); y += 30;
   const bw = (W - 2 * P - 40) / 3, box = (i, rot, val, dest) => { const x = P + i * (bw + 20); g.fillStyle = dest ? NAVY : '#f6f5f1'; g.beginPath(); g.roundRect(x, y, bw, 130, 14); g.fill(); tx(rot, x + 24, y + 44, F('bold', 21), dest ? '#CC9A39' : MUT); tx(brl(val), x + 24, y + 98, F('bold', 36), dest ? '#fff' : NAVY); };
-  box(0, oidFoco ? 'SALDO A RECEBER' : 'SALDO A RECEBER', V - Pg, true); box(1, 'CONTRATADO', V); box(2, 'RECEBIDO', Pg); y += 130 + 60;
+  box(0, 'SALDO A RECEBER', V - Pg, true); box(1, 'CONTRATADO', V); box(2, 'RECEBIDO', Pg); y += 130 + 60;
   // uma seção por obra
   blocos.forEach(({ c, o, ps, pg }) => {
     g.fillStyle = NAVY; g.fillRect(P, y, 8, 44); tx(corta(o ? `${o.cod} · ${o.nome}` : 'Obra', F('bold', 30), W - 2 * P - 30), P + 24, y + 33, F('bold', 30)); y += 78;
@@ -2641,8 +2641,8 @@ function ofertaEnvio(pid, oid, lid) {
   const p = finPessoa(pid);
   const k = finContratos().find(x => x.pid === pid && x.oid === oid), sd = k ? (+k.valor || 0) - pagoDe(k) : 0;
   modal(`<div class="modal fm"><h3>Pagamento registrado</h3>${k ? `<p class="muted" style="margin-top:0">Saldo do contrato nesta obra: <b>${brl(sd)}</b></p>` : ''}<p>Enviar o extrato atualizado para <b>${esc(p.nome)}</b> pelo WhatsApp?</p>
-    <p class="muted" style="margin-top:0">Vai uma imagem com o pagamento de hoje em destaque, o que já recebeu e o saldo a receber${finContratos().filter(c => c.pid === pid).length > 1 ? ' — cada obra separada' : ''}.</p>
-    <div class="acts"><button class="btn lt" onclick="fecharModal()">Agora não</button><span style="flex:1"></span><button class="btn lt" onclick="fecharModal();compartilharExtrato('${pid}','','${lid}')">Todas as obras</button><button class="btn gold" onclick="fecharModal();compartilharExtrato('${pid}','${oid}','${lid}')">Enviar desta obra</button></div></div>`);
+    <p class="muted" style="margin-top:0">Vai uma imagem com o pagamento de hoje em destaque, e todas as obras dele, cada uma separada: contrato, pagamentos e quanto falta receber.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Agora não</button><span style="flex:1"></span><button class="btn gold" onclick="fecharModal();compartilharExtrato('${pid}','','${lid}')">Enviar extrato no WhatsApp</button></div></div>`);
 }
 
 /* ---------- EXTRATO DO EMPREITEIRO (ticket para enviar a ele) — cada obra em bloco separado ---------- */
@@ -2652,7 +2652,7 @@ async function relEmp(app, pid) {
   const F = UI.re || (UI.re = { oid: '' }), todosC = finContratos().filter(c => c.pid === pid), cs = todosC.filter(c => !F.oid || c.oid === F.oid);
   const V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0);
   document.title = `BRIO - Extrato - ${p.nome}`;
-  app.innerHTML = relBarra(`/fin/emp/${pid}`, `<button class="btn sm gold" onclick="compartilharExtrato('${pid}',UI.re.oid||'')">Enviar no WhatsApp</button><select onchange="UI.re.oid=this.value;render()"><option value="">Todas as obras</option>${todosC.map(c => { const o = finObra(c.oid); return `<option value="${c.oid}" ${F.oid === c.oid ? 'selected' : ''}>${esc(o ? `${o.cod} · ${o.nome}` : '—')}</option>`; }).join('')}</select>`) + `
+  app.innerHTML = relBarra(`/fin/emp/${pid}`, `<button class="btn sm gold" onclick="compartilharExtrato('${pid}')">Enviar no WhatsApp</button><select onchange="UI.re.oid=this.value;render()"><option value="">Todas as obras</option>${todosC.map(c => { const o = finObra(c.oid); return `<option value="${c.oid}" ${F.oid === c.oid ? 'selected' : ''}>${esc(o ? `${o.cod} · ${o.nome}` : '—')}</option>`; }).join('')}</select>`) + `
   <div class="rel"><div class="pg">${relTopo('EXTRATO DO EMPREITEIRO', 'Contrato, pagamentos e saldo a receber')}<div class="pg-in">
     <div class="rtitle">${esc(p.nome)}</div><div class="rsub">${[p.doc, p.pix ? `PIX ${p.pix}` : '', p.esp].filter(Boolean).map(esc).join(' · ')} · situação em ${fmtD(isoDia())}</div>
     <div class="rk"><div class="d"><b>${brl(V - P)}</b><small>Saldo a receber</small></div><div><b>${brl(V)}</b><small>Valor contratado</small></div><div><b>${brl(P)}</b><small>Total recebido</small></div><div><b>${cs.length}</b><small>Obra(s)</small></div><div><b>${V ? pctBR(P / V * 100, 0) : '—'}</b><small>Recebido do contrato</small></div></div>
