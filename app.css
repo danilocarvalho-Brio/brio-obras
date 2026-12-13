@@ -718,3 +718,5 @@ html[data-ap=cel] .cadq{max-width:none;margin-left:0}.lido{background:#eef7f0;bo
 /* v3.4 · cadastro rápido de fornecedor no lançamento */
 .obc.pes .pmail{display:block;color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lcnovo{margin:8px 0 4px}.lcnovo>b{display:block;color:var(--navy);font-size:13.5px;margin-bottom:2px}
+
+.btn.obnova2{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 12px;padding:12px 16px;font-size:15px}.btn.obnova2 svg{width:18px;height:18px}
