@@ -1485,7 +1485,16 @@ async function syncAgora(manual) {
     if (manual) toast('Falha ao sincronizar: ' + e.message, 4000);
   } finally { _sync.rodando = false; atualizarSelo(); }
 }
+async function verificarAcesso() {
+  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(CFG.owner)}/${encodeURIComponent(CFG.repo)}`, { cache: 'no-store', headers: { Authorization: `Bearer ${CFG.token}`, Accept: 'application/vnd.github+json' } });
+  if (r.status === 401) throw new Error('token inválido ou vencido. Gere um novo token na conta danilocarvalho-Brio e cole em Ajustes.');
+  if (r.status === 404) throw new Error(`este token não tem acesso a ${CFG.owner}/${CFG.repo}. Confira o usuário e o repositório e use o token da conta Brio (não o da conta pessoal).`);
+  if (!r.ok) throw new Error(`GitHub ${r.status} ao verificar o acesso.`);
+  const j = await r.json();
+  if (j.permissions && !j.permissions.push) throw new Error('o token só tem permissão de leitura. Ele precisa de Contents: Read and write.');
+}
 async function syncCiclo() {
+  await verificarAcesso();
   log('Lendo dados da nuvem…');
   const { sha, dados } = await ghLerJson(ARQ_DADOS);
   const antes = JSON.stringify(S.unidades);
