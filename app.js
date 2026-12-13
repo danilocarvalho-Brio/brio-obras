@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.2.0';
+const APP_VERSAO = '2.3.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1119,6 +1119,16 @@ function seletoresRel(u) {
 }
 const RES_MARCA = { ok: '<b style="color:#2e7d4f">✓ OK</b>', nc: '<b style="color:#b23b3b">✗ NC</b>', na: '<span style="color:#6b6e80">N/A</span>', '': '<span style="color:#9a9ab0">○ a verificar</span>' };
 
+/* fotos do relatório: baixa da nuvem as que vieram de outro aparelho (ex.: tiradas pela equipe de campo) */
+let _fotosFaltando = 0;
+async function fotosRel(uid) {
+  let fs = (await DB.fotosPor('uni', uid)).filter(f => !f.del && f.noRel);
+  const falta = fs.filter(f => !f.blob && f.path);
+  if (falta.length && navigator.onLine && ghOk()) { toast(`Baixando ${falta.length} foto(s) da nuvem para o relatório…`, 6000); for (const f of falta) await baixarFoto(f); }
+  _fotosFaltando = falta.filter(f => !f.blob).length;
+  if (_fotosFaltando) setTimeout(() => toast(`${_fotosFaltando} foto(s) ainda não baixada(s) neste aparelho (sem internet). Elas entram no relatório quando houver conexão.`, 5000), 400);
+  return fs.filter(f => f.blob).sort((a, b) => a.data.localeCompare(b.data));
+}
 function blocoProjRel(p, todasFotos, sem) {
   const fotoNoPeriodo = f => f.fase === 'antes' || UI.relFotosTodas || naSemana(sem, f.data);
   const ck = chkStatus(p); const pa = UI.relPend ? pendAbertas(p) : [];
@@ -1126,7 +1136,7 @@ function blocoProjRel(p, todasFotos, sem) {
   const fasesHtml = Object.entries(FASES).map(([k, l]) => {
     let ff = fsP.filter(f => f.fase === k); if (!ff.length) return '';
     if (UI.relMax) ff = k === 'antes' ? ff.slice(0, UI.relMax) : ff.slice(-UI.relMax);
-    return `<div class="rfase"><div class="rfl">${l}${k !== 'antes' && sem && !UI.relFotosTodas ? ' — fotos da semana' : ''} (${ff.length})</div><div class="rfotos">${ff.map(f => `<figure><img src="${urlDe(f.blob)}"><figcaption>${fmtDH(f.data)}${f.legenda ? ' — ' + esc(f.legenda) : ''}</figcaption></figure>`).join('')}</div></div>`;
+    return `<div class="rfase"><div class="rfl">${l}${k !== 'antes' && sem && !UI.relFotosTodas ? ' — fotos da semana' : ''} (${ff.length})</div><div class="rfotos">${ff.map(f => `<figure><img src="${urlDe(f.blob)}"><figcaption><b>${esc(p.item)} · ${esc(p.desc.length > 46 ? p.desc.slice(0, 44) + '…' : p.desc)}</b><br>${FASES[f.fase] || ''} · ${fmtDH(f.data)}${f.legenda ? '<br>' + esc(f.legenda) : ''}</figcaption></figure>`).join('')}</div></div>`;
   }).join('');
   const chkLista = UI.relChk && ck.n ? (ck.resp
     ? `<div class="rchk">${p.checklist.map(i => `<div><span>${RES_MARCA[i.res || '']}</span><span>${esc(i.txt)}${i.nota ? ` <i>(${esc(i.nota)})</i>` : ''}</span></div>`).join('')}</div>
@@ -1146,7 +1156,7 @@ async function relUnidade(app, uid) {
   const r = resumo(u.projetos); const sem = semanaSel(u);
   const hoje = isoDia(), ref = sem ? (sem.fim < hoje ? sem.fim : hoje) : hoje;
   const temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, ref), sitU = situacao(kc.desvio);
-  const todasFotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del && f.noRel && f.blob).sort((a, b) => a.data.localeCompare(b.data));
+  const todasFotos = await fotosRel(uid);
   // "antes" sempre entra como referência; durante/depois só os do período escolhido (ou todos, se UI.relFotosTodas)
   const fotoNoPeriodo = f => f.fase === 'antes' || UI.relFotosTodas || naSemana(sem, f.data);
   document.title = `BRIO - Relatório ${sem ? 'semanal' : 'de andamento'} - ${u.nome}${sem ? ' - Semana ' + sem.n : ''}`;
@@ -1208,7 +1218,7 @@ async function relCrono(app, uid) {
   const antes = sem ? addDia(sem.ini, -1) : null;
   const k = cronoK(u.projetos, ref), k0 = antes ? cronoK(u.projetos, antes) : null, sit = situacao(k.desvio);
   const gs = gruposCrono(u);
-  const todasFotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del && f.noRel && f.blob).sort((a, b) => a.data.localeCompare(b.data));
+  const todasFotos = await fotosRel(uid);
   document.title = `BRIO - Relatório semanal de obra - ${u.nome}${sem ? ' - Semana ' + sem.n : ''}`;
   const sitTd = s => `<span class="sit sit-${s.k}">${s.t}</span>`;
   // resumo por frente de serviço
