@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.1.0';
+const APP_VERSAO = '2.2.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1085,6 +1085,8 @@ function imprimir() { if (ehIOS) toast('Na tela de impressão, use "Compartilhar
 const stTag = p => `<span class="rst ${p.status}">${STATUS[p.status].label}</span>`;
 const rbar = v => `<div class="rbar"><span style="width:${v}%"></span></div>`;
 
+// checklist só entra no relatório após a conclusão: do projeto (checklist do projeto) e de todos os projetos (vistoria da unidade)
+const todosConcluidos = u => { const at = u.projetos.filter(p => p.status !== 'can'); return at.length > 0 && at.every(p => p.status === 'con'); };
 function tabelaVistoria(u) {
   const v = u.vistoria; const st = vistStatus(u); if (!v || !st.n) return '';
   const RES = { ok: '<b style="color:#2e7d4f">✓ OK</b>', nc: '<b style="color:#b23b3b">✗ Não conforme</b>', na: 'N/A', '': '<span style="color:#9a9ab0">○ a verificar</span>' };
@@ -1134,7 +1136,7 @@ function blocoProjRel(p, todasFotos, sem) {
     <div class="ck">Avanço: <b>${pctTxt(avancoProj(p))}</b>${p.dtInicio ? ` · Início: ${fmtD(p.dtInicio)}` : ''}${p.dtConclusao ? ` · Conclusão: ${fmtD(p.dtConclusao)}` : ''}${p.upd > 1e6 ? ` · Última atualização: ${fmtTs(p.upd)}` : ''}</div>
     ${postsRelHtml(p, sem)}
     ${pa.length ? `<div class="ck"><b style="color:#b23b3b">Pendências:</b> ${pa.map(x => `<span class="ptag ptag-${x.tipo}">${esc(PEND_TIPOS[x.tipo])}</span> ${esc(x.txt)}${x.resp ? ` (${esc(x.resp)})` : ''}${x.prazo ? ` — prazo ${fmtD(x.prazo)}` : ''}`).join('<br>')}</div>` : ''}
-    ${UI.relChk && ck.n ? `<div class="rsub2">Checklist de verificação final</div>${chkLista}` : ''}
+    ${UI.relChk && ck.n && p.status === 'con' ? `<div class="rsub2">Checklist de verificação final</div>${chkLista}` : ''}
     ${UI.relFotos ? `<div class="rsub2">Registro fotográfico</div>${fasesHtml || `<div class="rsemfoto">Sem registro fotográfico ${sem && !UI.relFotosTodas ? 'nesta semana' : 'até o momento'}.</div>`}` : ''}
   </div>`;
 }
@@ -1192,7 +1194,7 @@ async function relUnidade(app, uid) {
     ${UI.relPend ? tabelaPend([u], false) : ''}
     <div class="rsec">Registro por projeto${UI.relFotos ? ' — fotos antes, durante e depois' : ''}</div>${det}
     ${semRegistro.length ? `<div class="rproj"><h4><span>Projetos ainda não iniciados (${semRegistro.length})</span></h4><div class="ck">${semRegistro.map(p => `<b>${esc(p.item)}</b> ${esc(p.desc)}`).join(' · ')}</div></div>` : ''}
-    ${UI.relChk ? tabelaVistoria(u) : ''}
+    ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
 }
@@ -1264,7 +1266,7 @@ async function relCrono(app, uid) {
     <table class="rt rgantt"><thead><tr><th style="width:11mm">Item</th><th>Atividade</th><th class="c" style="width:10mm">Início</th><th class="c" style="width:10mm">Fim</th><th class="r" style="width:12mm">Peso</th><th class="r" style="width:11mm">Prev.</th><th class="r" style="width:11mm">Real.</th><th style="width:58mm">${escalaG(u, 'rgscale')}</th></tr></thead><tbody>${gantt}</tbody></table>
     <div class="ck" style="color:#6b6e80;font-size:7.5pt">Barra cinza: período previsto · dourado: executado · vermelho: mais de 10 p.p. abaixo do previsto · linha azul: data de referência (${fmtD(ref)}). Previsto calculado pelos dias de trabalho de cada atividade (todos os dias, exceto 25/12 e 01/01); avanço da obra ponderado pelo peso de cada atividade no valor contratado.</div>
     ${det ? `<div class="rsec">Registro fotográfico e verificações por atividade</div>${det}` : ''}
-    ${UI.relChk ? tabelaVistoria(u) : ''}
+    ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
 }
@@ -1585,7 +1587,7 @@ Object.assign(ICO, {
 const ehAdmin = () => CFG.perfil !== 'acomp';
 const HOME_OBRAS = () => ehAdmin() ? '/fda' : '/';
 const repoAcomp = id => 'brio-acomp-' + id;
-const CATS = { ali: 'Alimentação', desl: 'Custo de deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
+const CATS = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
 const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
 const RB_ST = { pend: 'Aguardando aprovação', apr: 'Aprovado · a pagar', rec: 'Recusado', pago: 'Pago' };
 const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
