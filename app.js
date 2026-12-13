@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.10.1';
+const APP_VERSAO = '3.10.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2824,7 +2824,7 @@ const propTam = n => n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')
 const propArqBtn = a => `<button class="propfile" onclick="propArqAbrir('${esc(a.c).replace(/'/g, "\\'")}')"><span class="pft pft-${a.t}">${a.t === 'pdf' ? 'PDF' : 'XLS'}</span><span class="pfn">${esc(a.n)}</span><small class="muted">${propTam(a.tam || 0)}</small></button>`;
 function propArqsHtml(p) {
   const ls = p.arqs || []; if (!ls.length) return `<div class="card"><h3 class="rdoh">Arquivos</h3><p class="muted">O PC não achou o PDF nem o Excel desta revisão.</p></div>`;
-  return `<div class="card"><h3 class="rdoh">Arquivos <span class="muted">${esc(p.contratante || '')}${p.cliente ? ' / ' + esc(p.cliente) : ''}</span></h3><div class="propfiles">${ls.map(propArqBtn).join('')}</div></div>`;
+  return `<div class="card"><h3 class="rdoh">Arquivos <span class="muted">${esc(p.contratante || '')} / ${esc((ls[0] || {}).pa || p.cliente || '')}</span></h3><div class="propfiles">${ls.map(propArqBtn).join('')}</div></div>`;
 }
 async function propArqAbrir(c) {
   const a = (PROPF.propostas || []).flatMap(p => p.arqs || []).find(x => x.c === c); if (!a) return;
@@ -2846,14 +2846,14 @@ async function telaPropArq(app) {
   if (!await propEsperar(app, 'arq')) return;
   const q = (UI.propAq || '').toLowerCase(), ab = UI.propPasta || {}, g = new Map(); let n = 0;
   (PROPF.propostas || []).forEach(p => (p.arqs || []).forEach(a => { if (q && !`${p.contratante} ${p.cliente} ${p.cod} ${a.n}`.toLowerCase().includes(q)) return;
-    const c = p.contratante || 'Sem contratante', u = p.cliente || '—'; if (!g.has(c)) g.set(c, new Map()); const gc = g.get(c); if (!gc.has(u)) gc.set(u, new Map()); gc.get(u).set(a.c, { a, p }); n++; }));
+    const c = p.contratante || 'Sem contratante', u = a.pa || p.cliente || '—'; if (!g.has(c)) g.set(c, new Map()); const gc = g.get(c); if (!gc.has(u)) gc.set(u, new Map()); gc.get(u).set(a.c, { a, p }); n++; }));
   const pastas = [...g.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   app.innerHTML = propTopo('Arquivos das propostas', `${n} arquivo(s) · ${pastas.length} cliente(s)`, 'arq') + `
     <div class="propbar"><input class="i" id="prop-aq" placeholder="Buscar cliente, unidade, código…" value="${esc(UI.propAq || '')}" oninput="UI.propAq=this.value;clearTimeout(window._paT);window._paT=setTimeout(()=>{render();setTimeout(()=>{const i=$('#prop-aq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0)},350)"></div>
     ${pastas.map(([c, us]) => { const k = 'c:' + c, open = q || ab[k], tot = [...us.values()].reduce((s, m) => s + m.size, 0);
-      return `<div class="card propcli"><button class="pch" onclick="propPasta('${esc(k).replace(/'/g, "\\'")}')"><div><b>📁 ${esc(c)}</b><span class="muted">${us.size} unidade(s) · ${tot} arquivo(s)</span></div><em>${open ? '▾' : '▸'}</em></button>
+      return `<div class="card propcli"><button class="pch" onclick="propPasta('${esc(k).replace(/'/g, "\\'")}')"><div><b>📁 ${esc(c)}</b><span class="muted">${us.size} pasta(s) · ${tot} arquivo(s)</span></div><em>${open ? '▾' : '▸'}</em></button>
       ${open ? [...us.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([u, m]) => `<div class="proppasta"><div class="ppn">📂 ${esc(u)}</div><div class="propfiles">${[...m.values()].sort((a, b) => String(b.p.cod + b.p.rev).localeCompare(String(a.p.cod + a.p.rev))).map(x => propArqBtn(x.a)).join('')}</div></div>`).join('') : ''}</div>`; }).join('') || '<div class="card"><p class="muted">Nenhum arquivo ainda. O PC envia o PDF e o Excel de cada proposta na próxima atualização.</p></div>'}
-    <p class="muted fnota">Só o PDF e o Excel oficiais de cada proposta, cifrados no PC. Pastas por contratante e unidade.</p>
+    <p class="muted fnota">Só o PDF e o Excel oficiais de cada proposta, cifrados no PC. Uma pasta por cliente e, dentro, uma por proposta (unidade e assunto). Por enquanto: as propostas das obras cadastradas; as novas entram automaticamente.</p>
   </div>`;
   finSelo();
 }
