@@ -693,4 +693,10 @@ html[data-ap=cel] .rk.rk8{grid-template-columns:1fr 1fr}html[data-ap=cel] .rk.rk
 button.obc.estc.nova{width:100%;text-align:left;cursor:pointer;border:1px dashed var(--gold);border-left:3px solid var(--gold);background:#fffdf7;font:inherit}
 button.obc.nova b{color:var(--gold);display:block}button.obc.nova small{display:block;margin-top:4px}
 .cadq{max-width:280px;margin-left:auto;padding:8px 10px;font-size:14px}
-html[data-ap=cel] .cadq{max-width:none;margin-left:0}
+html[data-ap=cel] .cadq{max-width:none;margin-left:0}.lido{background:#eef7f0;border:1px solid #cfe6d6;color:#1f5133;border-radius:8px;padding:9px 11px;font-size:13px;margin:0 0 6px}
+.lcimp{margin:0 0 4px}
+.pz{font-size:12.5px;color:var(--mut);white-space:nowrap}.pz.cr{color:#b23b3b;font-weight:700}.pz.at{color:#9a6a12;font-weight:700}.pz.ok{color:#1f6b40;font-weight:600}
+#lc-bol{font-family:ui-monospace,Consolas,monospace;font-size:13.5px;letter-spacing:.02em}
+.pagres{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 10px}.pagres>div{background:#f6f5f1;border-radius:10px;padding:10px 12px}.pagres small{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700}.pagres b{display:block;font-size:18px;color:var(--navy);margin-top:2px;font-variant-numeric:tabular-nums}.pagres b.neg{color:#b23b3b}.pagres span{font-size:12px;color:var(--mut)}
+.pagres>div:first-child{background:var(--navy)}.pagres>div:first-child small{color:#CC9A39}.pagres>div:first-child b{color:#fff}.pagres>div:first-child span{color:#d9d9e6}
+@media (max-width:900px){.pagres{grid-template-columns:repeat(2,1fr)}.pagres>div:first-child{grid-column:1/-1}}
