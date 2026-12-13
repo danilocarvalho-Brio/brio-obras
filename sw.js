@@ -1,10 +1,10 @@
 // Service worker: deixa o app 100% offline depois da primeira abertura.
-const VERSAO = 'brio-obras-v14';
+const VERSAO = 'brio-obras-v15';
 const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'logo.png', 'logo-branco.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'dados-iniciais.js'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   // Cache primeiro (abre na hora, mesmo com sinal ruim na obra) e atualiza em segundo plano.
   e.respondWith(caches.open(VERSAO).then(async c => {
     const emCache = await c.match(e.request, { ignoreSearch: true });
-    const daRede = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => null);
+    const daRede = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => null);
     return emCache || (await daRede) || c.match('index.html');
   }));
 });
