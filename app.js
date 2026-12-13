@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.16.0';
+const APP_VERSAO = '3.17.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1693,6 +1693,7 @@ function mesclar(local, remoto) {
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
   return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
+    ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
     equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
 
@@ -1774,7 +1775,7 @@ async function syncCiclo() {
   const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); S.ccs = dados.ccs || []; S.fornPub = dados.fornPub || []; }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1884,6 +1885,46 @@ async function quemAparelhoOk(id) {
   CFG.agEu = id; await DB.put('cfg', CFG); fecharModal(); toast(`Este aparelho: ${p.nome}.`);
   const f = quemAparelhoModal._depois; quemAparelhoModal._depois = null; if (f) f(); else render();
 }
+/* v3.17 (pedido do usuário, 13/12/2026): no pedido de reembolso, o centro de custo aparece com o NOME DA OBRA
+   cadastrado no financeiro (ex.: "pH Jockey obras de reforma 27"), porque um cliente pode ter várias obras e contratos.
+   A equipe não abre o cofre: o app da administração publica em S.ccs só id, código, nome, unidade e situação (sem valores),
+   e cada pessoa da equipe recebe só os centros de custo das obras dela. Fornecedores: S.fornPub só com o nome. */
+const ccVivos = () => (S.ccs || []).filter(c => !c.del && c.st !== 'can');
+function rbCentros() {
+  const us = unidadesOrdenadas(), uids = new Set(us.map(u => u.id));
+  const cs = ccVivos().filter(c => ehAdmin() || uids.has(c.uid)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt'));
+  const comCc = new Set(cs.map(c => c.uid).filter(Boolean));
+  return [...cs.map(c => ({ v: 'cc:' + c.id, nome: c.nome, uid: c.uid || '', ccId: c.id })),
+    ...us.filter(u => !comCc.has(u.id)).map(u => ({ v: 'u:' + u.id, nome: u.nome, uid: u.id }))]; // obra ainda sem centro de custo no financeiro
+}
+const rbCCNome = r => { const c = r && r.ccId && (S.ccs || []).find(x => x.id === r.ccId); return c ? c.nome : nomeUnidade(r && r.uid); };
+const rbCCKey = r => r.ccId ? 'cc:' + r.ccId : 'u:' + r.uid;
+const fornLista = () => (S.fornPub || []).filter(f => !f.del).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+function ccPublicar() { // administração com o financeiro aberto: atualiza a lista pública (só nomes)
+  if (!finAberto() || !ehAdmin()) return; let mud = false;
+  const sinc = (lista, itens) => {
+    const out = [...(lista || [])], atual = new Map(out.map(x => [x.id, x])), vistos = new Set();
+    itens.forEach(n => { vistos.add(n.id); const a = atual.get(n.id);
+      if (!a) { out.push({ ...n, upd: agora() }); mud = true; }
+      else if (a.del || Object.keys(n).some(k => (a[k] ?? '') !== (n[k] ?? ''))) { Object.assign(a, n, { del: false, upd: agora() }); mud = true; } });
+    out.forEach(a => { if (!vistos.has(a.id) && !a.del) { a.del = true; a.upd = agora(); mud = true; } });
+    return out;
+  };
+  S.ccs = sinc(S.ccs, obrasProj().map(o => ({ id: o.id, cod: o.cod || '', nome: o.nome || o.cod || '', uid: o.uid || '', st: o.status || '' })));
+  S.fornPub = sinc(S.fornPub, finPessoas('forn').map(p => ({ id: p.id, nome: p.nome })));
+  if (mud) salvar();
+}
+function rbImportarForn() { // fornecedor cadastrado na hora pela equipe → entra no cadastro do financeiro (sem duplicar)
+  if (!finAberto() || !ehAdmin()) return; let n = 0, mud = false;
+  (S.reembolsos || []).filter(r => r.fornNovo && r.fornNovo.nome).forEach(r => {
+    const f = r.fornNovo, dig = String(f.doc || '').replace(/\D/g, '');
+    let p = finPessoas('forn').find(x => (dig && String(x.doc || '').replace(/\D/g, '') === dig) || x.nome.toLowerCase() === f.nome.toLowerCase());
+    if (!p) { p = { id: novoId(), tipo: 'forn', nome: f.nome, doc: fmtDoc(f.doc), pix: '', tel: f.tel || '', email: f.email || '', resp: f.resp || '', esp: 'material', obs: `Cadastrado no pedido de reembolso ${r.num} (${r.pessoaNome || ''})`, criado: agora(), upd: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); n++; }
+    r.fornId = p.id; r.fornNome = p.nome; delete r.fornNovo; tocar(r); mud = true; // os dados do fornecedor ficam só no cofre
+  });
+  if (n) { finSalvar(); toast(`${n} fornecedor(es) novo(s) dos pedidos de reembolso entrou(aram) no cadastro.`, 4000); }
+  if (mud) salvar();
+}
 function rbPessoasEscr() {
   const ls = agPessoas().filter(p => p.adm || !(S.equipe || []).some(a => a.id === p.id)).map(p => ({ id: p.id, nome: p.nome }));
   if (!ls.some(p => /financeiro/i.test(p.nome))) ls.push({ id: 'adm-financeiro', nome: 'Financeiro', novo: true });
@@ -1895,7 +1936,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.agPessoas), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -1953,6 +1994,7 @@ async function syncAcomp(a) {
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
+        ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
       _eqInfo[a.id] = { ok: true, ts: agora(), dele: dados && dados.origem !== 'Brio · administração' ? dados.atualizadoEm : (_eqInfo[a.id] || {}).dele };
@@ -1991,7 +2033,7 @@ async function avisarDecisoes() {
   for (const r of navigator.onLine && dan && dan.topico ? rbs() : []) {
     if (!(r.status === 'apr' || r.status === 'rec') || !r.decisao || !r.decisao.porId || r.decisao.porId === 'danilo' || r.decisao.porId !== agEuId()) continue;
     const k = rbChaveDec(r); if (!k || r.avisoAdm === k) continue;
-    const desc = String(r.desc || CATS[r.cat] || '').slice(0, 60), ob = nomeUnidade(r.uid), quem = agPrim(r.decisao.por || agNome(r.decisao.porId)), de = r.pessoaNome || nomePessoa(r.pessoaId);
+    const desc = String(r.desc || CATS[r.cat] || '').slice(0, 60), ob = rbCCNome(r), quem = agPrim(r.decisao.por || agNome(r.decisao.porId)), de = r.pessoaNome || nomePessoa(r.pessoaId);
     const m = r.status === 'apr' ? { t: `${quem} aprovou o reembolso ${r.num}`, b: `Pedido de ${de}: ${desc} · ${ob}.`, tag: 'white_check_mark' }
       : { t: `${quem} recusou o reembolso ${r.num}`, b: `Pedido de ${de}: ${desc} · ${ob}.\nMotivo: ${r.motivo || '-'}`, tag: 'x' };
     try {
@@ -2003,7 +2045,7 @@ async function avisarDecisoes() {
     const k = rbChaveDec(r); if (!k || r.avisoDec === k || !r.pessoaId) continue;
     if (r.pessoaId === agEuId()) { r.avisoDec = k; tocar(r); n++; continue; } // o próprio pedido: não avisa a si mesmo
     const p = agVivos(S.agPessoas).find(x => x.id === r.pessoaId); if (!p || !p.topico) continue;
-    const desc = String(r.desc || CATS[r.cat] || '').slice(0, 60), ob = nomeUnidade(r.uid);
+    const desc = String(r.desc || CATS[r.cat] || '').slice(0, 60), ob = rbCCNome(r);
     const m = r.status === 'apr' ? { t: `Reembolso ${r.num} aprovado`, b: `Seu pedido ${r.num} (${desc} · ${ob}) foi aprovado e vai para pagamento.`, tag: 'white_check_mark' }
       : r.status === 'rec' ? { t: `Reembolso ${r.num} recusado - ajustar`, b: `Seu pedido ${r.num} (${desc} · ${ob}) foi recusado.\nMotivo: ${r.motivo || '-'}\nAbra o app, toque no pedido, ajuste e reenvie.`, tag: 'warning', pri: 'high' }
       : { t: `Reembolso ${r.num} pago`, b: `Seu pedido ${r.num} (${desc} · ${ob}) foi pago.`, tag: 'moneybag' };
@@ -2303,7 +2345,7 @@ function rbLinha(r, admin) {
   return `<div class="rb rb-${r.status}" onclick="${admin && !meu ? `verReembolso('${r.id}')` : `modalReembolso('${r.id}')`}">
     <div class="rbv"><b>${brl(r.valor)}</b><small>${fmtD(r.data)}</small></div>
     <div class="rbc"><b>${esc(r.desc || CATS[r.cat])}</b>
-      <div class="muted"><span class="ctag">${esc(CATS_CURTO[r.cat] || '')}</span> ${esc(nomeUnidade(r.uid))} · ${esc(r.num)}${admin ? ` · ${esc(r.pessoaNome || nomePessoa(r.pessoaId))}${r.adm ? ' <span class="ctag">administração</span>' : ''}` : ''}</div>
+      <div class="muted"><span class="ctag">${esc(CATS_CURTO[r.cat] || '')}</span> ${esc(rbCCNome(r))} · ${esc(r.num)}${r.fornNome ? ` · ${esc(r.fornNome)}${r.fornNovo ? ' <span class="ctag">fornecedor novo</span>' : ''}` : ''}${admin ? ` · ${esc(r.pessoaNome || nomePessoa(r.pessoaId))}${r.adm ? ' <span class="ctag">administração</span>' : ''}` : ''}</div>
       ${r.status === 'rec' && r.motivo ? `<div class="nc-badge" style="font-size:13px">Motivo: ${esc(r.motivo)}</div>` : ''}${r.status === 'rec' && !admin ? '<div class="rbaj">Toque para ajustar e reenviar ›</div>' : ''}${r.status === 'pend' && r.motivoAnt && admin ? `<div class="muted" style="font-size:12.5px">Reenviado após recusa (${esc(r.motivoAnt)})</div>` : ''}</div>
     <div class="rba">${rbTag(r)}${r.fotoId ? `<button class="chip" onclick="event.stopPropagation();verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : '<span class="muted">sem comprovante</span>'}${acoes ? `<div class="rbb">${acoes}</div>` : ''}</div>
   </div>`;
@@ -2337,13 +2379,29 @@ function modalReembolso(id) {
   const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _rbFoto = null;
   if (!us.length) return toast('Sincronize primeiro para receber as suas obras.');
   const escr = ehAdmin() && !r ? rbPessoasEscr() : null, meId = agEuId();
+  const cs = rbCentros(), rk = r ? rbCCKey(r) : '', fl = fornLista(), fn = (r && r.fornNovo) || {};
+  if (r && !cs.some(c => c.v === rk)) cs.push({ v: rk, nome: rbCCNome(r) }); // pedido antigo: mantém o centro de custo dele
+  if (r && r.fornId && !fl.some(f => f.id === r.fornId)) fl.push({ id: r.fornId, nome: r.fornNome || 'Fornecedor' });
+  const mostra = c => c ? '' : 'style="display:none"';
   modal(`<div class="modal"><h3>${r ? `Reembolso ${esc(r.num)}${r.adm ? ' · ' + esc(r.pessoaNome) : ''}` : 'Novo pedido de reembolso'}</h3>
     ${escr ? `<label class="f">Pedido por</label><select class="i" id="rb-quem">${escr.map(p => `<option value="${esc(p.id)}" ${p.id === meId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>` : ''}
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Reembolsos</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
     <div class="row2"><div><label class="f">Data do gasto</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" max="${isoDia()}" ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
-    <label class="f">Centro de custo (obra)</label><select class="i" id="rb-uid" ${dis}>${us.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${us.map(u => `<option value="${esc(u.id)}" ${r && r.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>
+    <label class="f">Centro de custo (obra)</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
     <label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div>
+    <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
+      <label class="f">Fornecedor do material *</label><select class="i" id="rb-forn" ${dis} onchange="$('#rb-fnovo').style.display=this.value==='novo'?'':'none'">
+        <option value="">Escolha o fornecedor…</option>${fl.map(f => `<option value="${esc(f.id)}" ${r && r.fornId === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}
+        <option value="novo" ${r && r.fornNovo ? 'selected' : ''}>+ Não está na lista: cadastrar fornecedor</option></select>
+      <div id="rb-fnovo" class="card" style="margin-top:8px;padding:10px 12px${r && r.fornNovo ? '' : ';display:none'}">
+        <label class="f">Razão social *</label><input class="i" id="rb-fn-nome" maxlength="120" value="${esc(fn.nome || '')}" ${dis}>
+        <div class="row2"><div><label class="f">CNPJ *</label><input class="i" id="rb-fn-doc" data-mask="doc" inputmode="numeric" placeholder="00.000.000/0000-00" value="${esc(fn.doc || '')}" ${dis}></div>
+        <div><label class="f">Telefone *</label><input class="i" id="rb-fn-tel" data-mask="tel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(fn.tel || '')}" ${dis}></div></div>
+        <div class="row2"><div><label class="f">E-mail</label><input class="i" id="rb-fn-mail" type="email" autocapitalize="off" placeholder="contato@empresa.com.br" value="${esc(fn.email || '')}" ${dis}></div>
+        <div><label class="f">Nome do responsável *</label><input class="i" id="rb-fn-resp" maxlength="80" value="${esc(fn.resp || '')}" ${dis}></div></div>
+      </div>
+    </div>
     <label class="f">Descrição</label><input class="i" id="rb-desc" maxlength="140" placeholder="Ex.: almoço da equipe · Uber até a obra · frete de areia" value="${esc(r ? r.desc : '')}" ${dis}>
     <label class="f">Comprovante (foto da nota ou recibo)</label>
     <div class="rbfoto"><div id="rb-prev" class="muted">${r && r.fotoId ? `<a href="javascript:verComprovante('${r.id}')">Ver comprovante anexado</a>` : 'Nenhum comprovante anexado.'}</div>
@@ -2352,19 +2410,35 @@ function modalReembolso(id) {
   </div>`);
 }
 function rbAvisarEscr(r) { const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine) return;
-  fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${r.pessoaNome} registrou o pedido de reembolso ${r.num} (${nomeUnidade(r.uid)}) para aprovação.`, headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } }).then(x => { if (x.ok) { r.avisado = true; } }).catch(() => {}); }
-function rbCat(k) { _rbCat = k; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); }
+  fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${r.pessoaNome} registrou o pedido de reembolso ${r.num} (${rbCCNome(r)}) para aprovação.`, headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } }).then(x => { if (x.ok) { r.avisado = true; } }).catch(() => {}); }
+function rbCat(k) { _rbCat = k; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); const fb = $('#rb-forn-box'); if (fb) fb.style.display = k === 'mat' ? '' : 'none'; } // fornecedor só para material
 async function rbFotoSel(file) {
   if (!file) return; const el = $('#rb-prev'); el.textContent = 'Processando a foto…';
   try { _rbFoto = await processarFoto(file, `${fmtDH(new Date().toISOString())}  ·  Comprovante de reembolso`); el.innerHTML = `<img src="${urlDe(_rbFoto.thumb)}" style="max-height:120px;border-radius:8px;display:block"> Comprovante pronto para enviar.`; }
   catch (e) { console.error(e); _rbFoto = null; el.textContent = 'Não consegui ler essa imagem. Tente outra foto.'; }
 }
 async function rbSalvar(id) {
-  const valor = numBR($('#rb-valor').value), data = $('#rb-data').value, uid = $('#rb-uid').value, desc = $('#rb-desc').value.trim();
+  const valor = numBR($('#rb-valor').value), data = $('#rb-data').value, sel = $('#rb-uid').value, desc = $('#rb-desc').value.trim();
   if (!data) return toast('Informe a data do gasto.');
   if (!(valor > 0)) return toast('Informe o valor (ex.: 30,00).');
-  if (!uid) return toast('Escolha a obra (centro de custo).');
+  if (!sel) return toast('Escolha o centro de custo.');
   if (!_rbCat) return toast('Escolha o tipo de custo.');
+  const ccId = sel.startsWith('cc:') ? sel.slice(3) : '', r0 = id ? (S.reembolsos || []).find(x => x.id === id) : null;
+  const uid = ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || (r0 && r0.uid) || '') : sel.slice(2);
+  let forn = { fornId: '', fornNome: '', fornNovo: null }; // fornecedor: só no reembolso de material
+  if (_rbCat === 'mat') {
+    const fv = $('#rb-forn').value; if (!fv) return toast('Escolha o fornecedor do material (ou cadastre, se não estiver na lista).', 4000);
+    if (fv === 'novo') {
+      const fnv = { nome: $('#rb-fn-nome').value.trim(), doc: fmtDoc($('#rb-fn-doc').value), tel: $('#rb-fn-tel').value.trim(), email: $('#rb-fn-mail').value.trim(), resp: $('#rb-fn-resp').value.trim() };
+      if (!fnv.nome) return toast('Informe a razão social do fornecedor.');
+      if (fnv.doc.replace(/\D/g, '').length !== 14) return toast('Informe o CNPJ do fornecedor (14 números).');
+      if (fnv.tel.replace(/\D/g, '').length < 10) return toast('Informe o telefone do fornecedor com DDD.');
+      if (fnv.email && !/^\S+@\S+\.\S+$/.test(fnv.email)) return toast('O e-mail do fornecedor parece incompleto.');
+      if (!fnv.resp) return toast('Informe o nome do responsável no fornecedor.');
+      const ja = fornLista().find(f => f.nome.toLowerCase() === fnv.nome.toLowerCase());
+      forn = ja ? { fornId: ja.id, fornNome: ja.nome, fornNovo: null } : { fornId: '', fornNome: fnv.nome, fornNovo: fnv };
+    } else forn = { fornId: fv, fornNome: (fornLista().find(f => f.id === fv) || {}).nome || (r0 && r0.fornNome) || '', fornNovo: null };
+  }
   S.reembolsos = S.reembolsos || []; let p = eu(); let r = id ? S.reembolsos.find(x => x.id === id) : null;
   if (ehAdmin() && !r) { const sel = $('#rb-quem'); const e = rbPessoasEscr().find(x => x.id === (sel && sel.value)) || { id: 'danilo', nome: RESPONSAVEL };
     if (e.novo) { S.agPessoas = S.agPessoas || []; S.agPessoas.push({ id: e.id, nome: e.nome, adm: true, topico: agTopico(), upd: agora() }); }
@@ -2377,7 +2451,8 @@ async function rbSalvar(id) {
     S.reembolsos.push(r);
   } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustado e reenviado para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
   else r.hist.push({ ts: agora(), txt: 'Pedido corrigido' });
-  Object.assign(r, { data, uid, cat: _rbCat, desc, valor });
+  Object.assign(r, { data, uid, ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
+  if (forn.fornNovo) r.fornNovo = forn.fornNovo; else delete r.fornNovo;
   if (_rbFoto) {
     if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
     const f = { id: novoId(), tipo: 'comp', reembolsoId: r.id, unidadeId: '_reemb', projetoId: '', fase: 'comp', legenda: `${r.num} · ${CATS[r.cat]}`, data: new Date().toISOString(), noRel: false, ..._rbFoto, synced: false, del: false, upd: agora() };
@@ -2396,13 +2471,13 @@ async function verComprovante(id) {
   const f = await DB.fotoGet(r.fotoId); if (!f) return toast('O comprovante ainda não chegou neste aparelho. Sincronize e tente de novo.');
   if (!f.blob && f.path) { toast('Baixando comprovante…'); if (!await baixarFoto(f)) return toast('Sem conexão para baixar o comprovante.'); }
   const src = URL.createObjectURL(f.blob);
-  modal(`<div class="modal viewer"><img src="${src}"><div class="vb"><b>Reembolso ${esc(r.num)} · ${brl(r.valor)}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · ${esc(nomeUnidade(r.uid))} · ${esc(r.pessoaNome || '')}</div>
+  modal(`<div class="modal viewer"><img src="${src}"><div class="vb"><b>Reembolso ${esc(r.num)} · ${brl(r.valor)}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · ${esc(rbCCNome(r))} · ${esc(r.pessoaNome || '')}</div>
     <div class="acts"><button class="btn" onclick="fecharModal()">Fechar</button></div></div></div>`, () => URL.revokeObjectURL(src));
 }
 function verReembolso(id) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
   modal(`<div class="modal"><h3>Reembolso ${esc(r.num)} · ${brl(r.valor)}</h3><p>${rbTag(r)}</p>
-    <div class="card" style="margin:10px 0"><b>${esc(r.desc || CATS[r.cat])}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · centro de custo <b>${esc(nomeUnidade(r.uid))}</b><br>Pedido por ${esc(r.pessoaNome || nomePessoa(r.pessoaId))} em ${fmtTs(r.criado)}${r.motivo ? `<br>Motivo da recusa: ${esc(r.motivo)}` : ''}</div></div>
+    <div class="card" style="margin:10px 0"><b>${esc(r.desc || CATS[r.cat])}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · centro de custo <b>${esc(rbCCNome(r))}</b>${r.fornNome ? `<br>Fornecedor: <b>${esc(r.fornNome)}</b>${r.fornNovo ? ` (novo · CNPJ ${esc(r.fornNovo.doc)} · ${esc(r.fornNovo.tel)}${r.fornNovo.email ? ' · ' + esc(r.fornNovo.email) : ''} · resp. ${esc(r.fornNovo.resp)})` : ''}` : ''}<br>Pedido por ${esc(r.pessoaNome || nomePessoa(r.pessoaId))} em ${fmtTs(r.criado)}${r.motivo ? `<br>Motivo da recusa: ${esc(r.motivo)}` : ''}</div></div>
     <div class="card hist" style="margin:0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
     <div class="acts">${r.fotoId ? `<button class="btn lt" onclick="verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : ''}<span style="flex:1"></span><button class="btn" onclick="fecharModal()">Fechar</button></div></div>`);
 }
@@ -2437,10 +2512,11 @@ function rbLote(ids, st, txt) {
   ids.forEach(id => rbDecidir(id, st, true)); salvar(); render(); toast(`${ids.length} pedido(s) atualizado(s). Avisando quem pediu…`); avisarDecisoes().then(() => syncAgora(false)).catch(() => {});
 }
 function tabelaCentros(ls) {
-  const us = [...new Set(ls.map(r => r.uid))].sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
-  const cel = (uid, k) => { const v = soma(ls.filter(r => r.uid === uid && r.cat === k)); return v ? brl(v) : '—'; };
+  const nm = {}; ls.forEach(r => { nm[rbCCKey(r)] = rbCCNome(r); }); // agrupado pelo centro de custo do financeiro
+  const us = Object.keys(nm).sort((a, b) => nm[a].localeCompare(nm[b], 'pt'));
+  const cel = (key, k) => { const v = soma(ls.filter(r => rbCCKey(r) === key && r.cat === k)); return v ? brl(v) : '—'; };
   return `<table class="rt"><thead><tr><th>Centro de custo</th>${Object.values(CATS_CURTO).map(c => `<th class="r">${c}</th>`).join('')}<th class="r">Total</th></tr></thead>
-    <tbody>${us.map(uid => `<tr><td><b>${esc(nomeUnidade(uid))}</b></td>${Object.keys(CATS).map(k => `<td class="r">${cel(uid, k)}</td>`).join('')}<td class="r"><b>${brl(soma(ls.filter(r => r.uid === uid)))}</b></td></tr>`).join('')}
+    <tbody>${us.map(key => `<tr><td><b>${esc(nm[key])}</b></td>${Object.keys(CATS).map(k => `<td class="r">${cel(key, k)}</td>`).join('')}<td class="r"><b>${brl(soma(ls.filter(r => rbCCKey(r) === key)))}</b></td></tr>`).join('')}
     <tr class="tot"><td><b>Total</b></td>${Object.keys(CATS).map(k => `<td class="r"><b>${brl(soma(ls.filter(r => r.cat === k)))}</b></td>`).join('')}<td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>`;
 }
 
@@ -2518,7 +2594,7 @@ async function relReembolsos(app) {
   if (F.comp) {
     const cs = [];
     for (const r of ls.filter(x => x.fotoId)) { const f = await DB.fotoGet(r.fotoId); if (f && !f.blob && f.path && navigator.onLine) await baixarFoto(f); cs.push({ r, f }); }
-    comps = cs.length ? `<div class="rsec">Comprovantes</div><div class="rbcomp">${cs.map(({ r, f }) => `<figure>${f && f.blob ? `<img src="${urlDe(f.blob)}">` : '<div class="semimg">comprovante não baixado neste aparelho</div>'}<figcaption><b>${esc(r.num)}</b> · ${fmtD(r.data)} · ${brl(r.valor)}<br>${esc(CATS_CURTO[r.cat])} · ${esc(nomeUnidade(r.uid))}</figcaption></figure>`).join('')}</div>` : '';
+    comps = cs.length ? `<div class="rsec">Comprovantes</div><div class="rbcomp">${cs.map(({ r, f }) => `<figure>${f && f.blob ? `<img src="${urlDe(f.blob)}">` : '<div class="semimg">comprovante não baixado neste aparelho</div>'}<figcaption><b>${esc(r.num)}</b> · ${fmtD(r.data)} · ${brl(r.valor)}<br>${esc(CATS_CURTO[r.cat])} · ${esc(rbCCNome(r))}</figcaption></figure>`).join('')}</div>` : '';
   }
   app.innerHTML = relBarra('/reemb', `
     <select onchange="UI.rr.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
@@ -2530,7 +2606,7 @@ async function relReembolsos(app) {
     <div class="rk"><div class="d"><b>${brl(soma(validos))}</b><small>Total pedido${g('rec').length ? ' (sem recusados)' : ''}</small></div><div><b>${brl(soma(g('pend')))}</b><small>Aguardando</small></div><div><b>${brl(soma(g('apr')))}</b><small>Aprovado · a pagar</small></div><div><b>${brl(soma(g('pago')))}</b><small>Pago</small></div><div><b>${brl(soma(g('rec')))}</b><small>Recusado</small></div></div>
     <div class="rsec">Lançamentos</div>
     ${ls.length ? `<table class="rt"><thead><tr><th>Nº</th><th>Data</th>${admin && !F.pessoa ? '<th>Solicitante</th>' : ''}<th>Centro de custo</th><th>Tipo</th><th>Descrição</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead>
-      <tbody>${ls.map(r => `<tr><td style="white-space:nowrap">${esc(r.num)}</td><td>${fmtD(r.data)}</td>${admin && !F.pessoa ? `<td>${esc(r.pessoaNome || nomePessoa(r.pessoaId))}</td>` : ''}<td>${esc(nomeUnidade(r.uid))}</td><td>${esc(CATS_CURTO[r.cat])}</td><td>${esc(r.desc || '')}${r.status === 'rec' && r.motivo ? `<br><span style="color:#b23b3b;font-size:8pt">Recusado: ${esc(r.motivo)}</span>` : ''}</td><td class="c"><span class="rbst rb-${r.status}">${RB_ST[r.status].replace(' · a pagar', '')}</span></td><td class="r" style="white-space:nowrap${r.status === 'rec' ? ';text-decoration:line-through;color:#999' : ''}">${brl(r.valor)}</td></tr>`).join('')}
+      <tbody>${ls.map(r => `<tr><td style="white-space:nowrap">${esc(r.num)}</td><td>${fmtD(r.data)}</td>${admin && !F.pessoa ? `<td>${esc(r.pessoaNome || nomePessoa(r.pessoaId))}</td>` : ''}<td>${esc(rbCCNome(r))}</td><td>${esc(CATS_CURTO[r.cat])}</td><td>${esc(r.desc || '')}${r.status === 'rec' && r.motivo ? `<br><span style="color:#b23b3b;font-size:8pt">Recusado: ${esc(r.motivo)}</span>` : ''}</td><td class="c"><span class="rbst rb-${r.status}">${RB_ST[r.status].replace(' · a pagar', '')}</span></td><td class="r" style="white-space:nowrap${r.status === 'rec' ? ';text-decoration:line-through;color:#999' : ''}">${brl(r.valor)}</td></tr>`).join('')}
       <tr class="tot"><td colspan="${admin && !F.pessoa ? 7 : 6}"><b>Total (sem recusados)</b></td><td class="r"><b>${brl(soma(validos))}</b></td></tr></tbody></table>` : '<p style="color:#6b6e80">Nenhum lançamento no período.</p>'}
     ${validos.length ? `<div class="rsec">Por centro de custo e tipo de custo</div>${tabelaCentros(validos)}` : ''}
     ${comps}
@@ -2640,6 +2716,7 @@ async function finSincronizar(manual) {
       catch (e) { if (!e.conf || tent === 2) throw e; }
     }
     _finSync.ult = agora(); if (manual) toast('Financeiro sincronizado (criptografado).');
+    try { rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
   } catch (e) { _finSync.erro = e.message; log('Financeiro: ' + e.message); if (manual) toast('Financeiro: ' + e.message, 4500); }
   _finSync.rodando = false; finSelo();
 }
@@ -2704,6 +2781,7 @@ async function finAbrir() {
     }
     if (uniu) { await DB.put('fin-antigo', null); finSalvar(); toast('Os lançamentos deste aparelho foram unidos ao financeiro principal.', 4500); }
     if (!(await DB.get('fin')) || (await DB.get('fin')).salt !== env.salt) await DB.put('fin', await finCifrar(FIN));
+    try { rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
     render(); finSincronizar(false);
   } catch (e) {
     _finErros++; if (_finErros >= 5) { _finEspera = agora() + 30000; _finErros = 0; }
@@ -2723,7 +2801,7 @@ async function finCriar() {
 }
 function finSalvar() {
   if (!finAberto()) return; FIN.alterado = agora(); clearTimeout(_finSalvarT);
-  _finSalvarT = setTimeout(async () => { if (!finAberto()) return; await DB.put('fin', await finCifrar(FIN)); setTimeout(() => finSincronizar(false), 1500); setTimeout(finAgendarAvisos, 2500); }, 200);
+  _finSalvarT = setTimeout(async () => { if (!finAberto()) return; try { ccPublicar(); } catch (e) { } await DB.put('fin', await finCifrar(FIN)); setTimeout(() => finSincronizar(false), 1500); setTimeout(finAgendarAvisos, 2500); }, 200);
 }
 async function finTrocarSenha() {
   const atual = prompt('Senha atual do financeiro:'); if (atual === null) return;
@@ -2748,7 +2826,8 @@ const finObra = id => (FIN.obras || []).find(o => o.id === id);
 const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
 function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos na linha "Reembolso" da obra vinculada
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
-  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && map[r.uid]).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: map[r.uid], linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}`, forn: r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
+  const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid]; // v3.17: o centro de custo escolhido no pedido vale primeiro
+  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && oidDe(r)).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: oidDe(r), linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${r.pessoaNome || nomePessoa(r.pessoaId)}`, forn: r.fornNome || r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
 }
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
@@ -3795,6 +3874,7 @@ function modalPessoa(id, tipo) {
       <div><label class="f">Chave PIX</label><input class="i" id="mp-pix" value="${esc(p.pix || '')}" autocapitalize="off" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></div></div>
     <div class="row2"><div><label class="f">Telefone (opcional)</label><input class="i" id="mp-tel" data-mask="tel" value="${esc(p.tel ? MASCARAS.tel(p.tel) : '')}" inputmode="tel" placeholder="(21) 99999-9999"></div>
       <div><label class="f">E-mail (opcional)</label><input class="i" id="mp-mail" type="email" autocapitalize="off" value="${esc(p.email || '')}" placeholder="contato@empresa.com.br"></div></div>
+    <label class="f">Nome do responsável (opcional)</label><input class="i" id="mp-resp" value="${esc(p.resp || '')}" placeholder="Pessoa de contato no fornecedor">
     <label class="f">Especialidade / ramo (opcional)</label><input class="i" id="mp-esp" value="${esc(p.esp || '')}" placeholder="Ex.: pintura, elétrica, material">
     <label class="f">Observações</label><textarea class="i" id="mp-obs" style="min-height:56px">${esc(p.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirPessoa('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarPessoa('${id || ''}')">Salvar</button></div></div>`);
@@ -3804,7 +3884,7 @@ function salvarPessoa(id) {
   const on = $('.mpt .chip.on'), tipo = on ? on.dataset.k : 'forn';
   if (finPessoas().some(x => x.id !== id && x.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe um cadastro com esse nome.');
   let p = id ? finPessoa(id) : null; if (!p) { p = { id: novoId(), criado: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
-  Object.assign(p, { tipo, nome, doc: fmtDoc($('#mp-doc').value), pix: $('#mp-pix').value.trim(), tel: $('#mp-tel').value.trim(), email: $('#mp-mail').value.trim(), esp: $('#mp-esp').value.trim(), obs: $('#mp-obs').value.trim(), upd: agora() });
+  Object.assign(p, { tipo, nome, doc: fmtDoc($('#mp-doc').value), pix: $('#mp-pix').value.trim(), tel: $('#mp-tel').value.trim(), email: $('#mp-mail').value.trim(), resp: $('#mp-resp').value.trim(), esp: $('#mp-esp').value.trim(), obs: $('#mp-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`${PES_T[tipo]} salvo.`); render();
 }
 function excluirPessoa(id) {
@@ -4902,7 +4982,7 @@ async function telaRdoGeral(app) {
     <div class="supfil"><select class="i" onchange="UI.rdoObra=this.value;render()"><option value="">Todas as obras</option>${us.map(u => `<option value="${esc(u.id)}" ${f === u.id ? 'selected' : ''}>${esc(u.nome)}${feitosHoje.has(u.id) ? ' ✓ hoje' : ''}</option>`).join('')}</select></div>
     ${ls.length ? ls.map(r => `<div class="card rdoc" onclick="ir('/rdo/${encodeURIComponent(r.uid)}/${r.id}')">
       <div class="rdon"><small>RDO nº</small><b>${rdoN3(r.n)}</b></div>
-      <div class="rdoi"><b>${esc(nomeUnidade(r.uid))}</b><span>${fmtD(r.data)} · ${diaSemana(r.data)} · ${(r.atv || []).length} atividade(s) · ${rdoTotMo(r)} pessoa(s)</span><span class="muted">por ${esc(r.criadoPor || '—')} · atualizado ${fmtTs(r.upd)}</span></div>
+      <div class="rdoi"><b>${esc(rbCCNome(r))}</b><span>${fmtD(r.data)} · ${diaSemana(r.data)} · ${(r.atv || []).length} atividade(s) · ${rdoTotMo(r)} pessoa(s)</span><span class="muted">por ${esc(r.criadoPor || '—')} · atualizado ${fmtTs(r.upd)}</span></div>
       <div class="rdoa"><span class="rdost ${r.status}">${RDO_ST[r.status] || ''}</span><button class="btn sm lt" onclick="event.stopPropagation();rdoPdf('${r.id}')">${ICO.doc} PDF</button></div>
     </div>`).join('') : '<div class="vazio">Nenhum diário ainda. Toque em “Novo RDO”.</div>'}
   </div>`;
