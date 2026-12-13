@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.11.0';
+const APP_VERSAO = '3.12.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -42,6 +42,7 @@ function toast(msg, ms = 2400) {
 }
 
 const ICO = {
+  cal: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   cam: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   doc: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>',
   gear: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -406,6 +407,8 @@ async function render() {
     else if (parts[0] === 'pesq') await (parts[1] ? telaPesq(app, parts[1]) : telaPesqGeral(app));
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
+    else if (parts[0] === 'plan' && parts[1]) await telaPlan(app, parts[1]);
+    else if (parts[0] === 'agenda') await telaAgenda(app);
     else if (parts[0] === 'rdo') await (parts[2] ? telaRdo(app, parts[1], parts[2]) : parts[1] ? telaRdoLista(app, parts[1]) : telaRdoGeral(app));
     else if (parts[0] === 'sup') await (parts[1] === 'o' && parts[2] ? telaSup(app, parts[2]) : parts[1] ? telaSupLista(app, parts[1]) : telaSup(app));
     else if (parts[0] === 'config') await telaConfig(app);
@@ -546,6 +549,7 @@ async function telaUnidade(app, uid) {
         <div style="margin-top:12px">${stackBar(r.c, r.total)}</div>
         <div class="legend" style="margin-top:8px">${['con', 'and', 'nao', 'can'].map(k => `<span><i class="dot ${k}"></i>${STATUS[k].label}: ${r.c[k]}</span>`).join('')}</div>
         <div class="acts">
+          <button class="btn" onclick="ir('/plan/${encodeURIComponent(uid)}')">${ICO.cal} Planejamento${planAbertos(uid).length ? ` (${planAbertos(uid).length})` : ''}</button>
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
@@ -976,6 +980,7 @@ async function telaCrono(app, uid) {
         </div>
         <div class="acts">
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório semanal</button>
+          <button class="btn" onclick="ir('/plan/${encodeURIComponent(uid)}')">${ICO.cal} Planejamento${planAbertos(uid).length ? ` (${planAbertos(uid).length})` : ''}</button>
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
@@ -1681,7 +1686,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
 
@@ -1763,7 +1768,7 @@ async function syncCiclo() {
   const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1863,19 +1868,19 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.agPessoas), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
   const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
-  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/prop" ${on(/^prop/.test(rota))}>${ICO.doc} Propostas</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
-    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
+  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/prop" ${on(/^prop/.test(rota))}>${ICO.doc} Propostas</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
+    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
 }
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
-  return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(/^prop/.test(rota), "ir('/prop')", ICO.doc, 'Propostas') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
-    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
+  return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(/^prop/.test(rota), "ir('/prop')", ICO.doc, 'Propostas') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
+    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
 }
 function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -1905,20 +1910,22 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda });
         const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
           { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
         S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
+        S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
+        plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
       _eqInfo[a.id] = { ok: true, ts: agora(), dele: dados && dados.origem !== 'Brio · administração' ? dados.atualizadoEm : (_eqInfo[a.id] || {}).dele };
@@ -1941,6 +1948,152 @@ async function avisarReembolsos() {
     if (r.ok) { novos.forEach(x => { x.avisado = true; }); await DB.put('state', S); log('Financeiro avisado do novo pedido.'); }
   } catch (e) { log('Aviso ao financeiro não enviado agora (vai na próxima sincronização).'); }
 }
+
+/* ================= PLANEJAMENTO DA OBRA + AGENDA COMPARTILHADA (v3.12) =================
+   S.plan: ações de cada obra (reunião, validação de infraestrutura, cobrar, visita com fornecedor…) com data e responsável.
+   S.agenda: compromissos de cada pessoa. Quem participa da agenda vê os compromissos dos outros (menos os "só eu").
+   S.agPessoas: quem participa (administração + equipe de campo), cada um com o SEU canal de aviso (ntfy). Os lembretes
+   (resumo do dia às 7h e aviso perto da hora) saem da rotina do PC, que manda a cada pessoa só o que é dela. */
+const PLAN_TIPOS = { reuniao: ['Reunião', '👥'], validacao: ['Validação de infraestrutura', '✅'], cobranca: ['Cobrar', '📣'], visita: ['Visita com fornecedor', '🚚'], outro: ['Outro', '📌'] };
+const AG_CORES = ['#111143', '#B1822A', '#2E7D4F', '#5B6BBF', '#B3261E', '#7A4FA0', '#1D7A8C', '#8C5A1D'];
+const agTopico = () => 'brio-ag-' + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+const agVivos = l => (l || []).filter(x => !x.del);
+function agPessoas() {
+  const m = new Map(); agVivos(S.agPessoas).forEach(p => m.set(p.id, { ...p }));
+  if (ehAdmin()) {
+    if (!m.has('danilo')) m.set('danilo', { id: 'danilo', nome: RESPONSAVEL, adm: true });
+    (S.equipe || []).forEach(a => { const p = m.get(a.id); if (!p) m.set(a.id, { id: a.id, nome: a.nome }); else p.nome = a.nome; });
+  }
+  return [...m.values()].sort((a, b) => (b.adm ? 1 : 0) - (a.adm ? 1 : 0) || a.nome.localeCompare(b.nome));
+}
+function agGarantir() { // administração: todos com registro e canal de aviso próprio
+  if (!ehAdmin()) return; let mud = false; S.agPessoas = S.agPessoas || [];
+  agPessoas().forEach(p => { const r = S.agPessoas.find(x => x.id === p.id);
+    if (!r) { S.agPessoas.push({ id: p.id, nome: p.nome, adm: !!p.adm, topico: agTopico(), upd: agora() }); mud = true; }
+    else if (!r.topico || r.nome !== p.nome) { r.topico = r.topico || agTopico(); r.nome = p.nome; r.upd = agora(); mud = true; } });
+  if (mud) salvar();
+}
+const agEuId = () => ehAdmin() ? (CFG.agEu || 'danilo') : eu().id;
+const agNome = id => (agPessoas().find(p => p.id === id) || {}).nome || (id === 'danilo' ? RESPONSAVEL : id || '—');
+const agCor = id => { const ix = agPessoas().findIndex(p => p.id === id); return AG_CORES[(ix < 0 ? 0 : ix) % AG_CORES.length]; };
+const agPrim = n => String(n || '').split(' ')[0];
+function agItens() {
+  const ag = agVivos(S.agenda).map(x => ({ ...x, src: 'ag' }));
+  const pl = agVivos(S.plan).filter(x => x.data && unidade(x.uid)).map(x => ({ ...x, src: 'plan', dono: x.resp || 'danilo' }));
+  return [...ag, ...pl].filter(x => !x.priv || x.dono === agEuId());
+}
+const agTxtItem = x => x.src === 'plan' ? `${PLAN_TIPOS[x.tipo] ? PLAN_TIPOS[x.tipo][0] + ': ' : ''}${x.titulo}${x.com ? ' · ' + x.com : ''}` : x.titulo;
+const diaSem = iso => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(iso + 'T12:00').getDay()];
+
+/* ---------- planejamento dentro da obra ---------- */
+const planDa = uid => agVivos(S.plan).filter(x => x.uid === uid);
+const planAbertos = uid => planDa(uid).filter(x => !x.feito);
+function planLinha(x, comObra) {
+  const t = PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro, hoje = isoDia(), atr = !x.feito && x.data && x.data < hoje;
+  return `<div class="plli ${x.feito ? 'feito' : ''} ${atr ? 'atr' : ''}">
+    <button class="plck" onclick="planFeito('${esc(x.id)}')" title="${x.feito ? 'Reabrir' : 'Marcar como feito'}">${x.feito ? '✓' : ''}</button>
+    <div class="plt" onclick="planModal('${esc(x.uid)}','${esc(x.id)}')"><b>${t[1]} ${esc(x.titulo)}</b>
+      <span class="muted">${esc(t[0])}${x.com ? ' · ' + esc(x.com) : ''}${comObra ? ' · ' + esc(nomeUnidade(x.uid)) : ''}</span>
+      <span class="pld">${x.data ? `<span class="${atr ? 'plat' : ''}">${fmtD(x.data).slice(0, 5)} (${diaSem(x.data).slice(0, 3)})${x.hora ? ' ' + esc(x.hora) : ''}${atr ? ' · atrasado' : ''}</span>` : '<span class="muted">sem data</span>'}
+        <span class="agp"><i style="background:${agCor(x.resp || 'danilo')}"></i>${esc(agPrim(agNome(x.resp || 'danilo')))}</span></span></div></div>`;
+}
+async function telaPlan(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const ls = planDa(uid), hoje = isoDia(), ab = ls.filter(x => !x.feito);
+  const atr = ab.filter(x => x.data && x.data < hoje).sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
+  const prox = ab.filter(x => x.data && x.data >= hoje).sort((a, b) => (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')));
+  const sem = ab.filter(x => !x.data), feitos = ls.filter(x => x.feito).sort((a, b) => (b.feitoEm || 0) - (a.feitoEm || 0));
+  const bloco = (t, l, cls) => l.length ? `<div class="card"><h3 class="rdoh ${cls || ''}">${t} <span class="muted">${l.length}</span></h3>${l.map(x => planLinha(x)).join('')}</div>` : '';
+  app.innerHTML = topo({ titulo: 'Planejamento', sub: u.nome, voltar: '/u/' + encodeURIComponent(uid) }) + `
+  <div class="wrap">
+    <div class="card plnovo"><div><b>O que precisa ser feito nesta obra?</b><span class="muted">Reunião, validação de infraestrutura, cobrança, visita com fornecedor… com data e responsável. Entra na agenda de quem for o responsável, com lembrete no celular.</span></div>
+      <div class="plq">${Object.entries(PLAN_TIPOS).map(([k, t]) => `<button class="btn sm lt" onclick="planModal('${esc(uid)}','','${k}')">${t[1]} ${t[0]}</button>`).join('')}</div></div>
+    ${bloco('Atrasados', atr, 'plat')}${bloco('Próximos', prox)}${bloco('Sem data', sem)}
+    ${!ab.length ? '<div class="card"><p class="muted">Nada pendente nesta obra.</p></div>' : ''}
+    ${feitos.length ? `<div class="card"><button class="pch" onclick="UI.plFeitos=!UI.plFeitos;render()"><div><b>Feitos</b><span class="muted">${feitos.length}</span></div><em>${UI.plFeitos ? '▾' : '▸'}</em></button>${UI.plFeitos ? feitos.map(x => planLinha(x)).join('') : ''}</div>` : ''}
+  </div>`;
+}
+function planModal(uid, id, tipo) {
+  const x = id ? agVivos(S.plan).find(p => p.id === id) : null, tp = (x && x.tipo) || tipo || 'reuniao', eu0 = agEuId();
+  modal(`<div class="modal"><h3>${x ? 'Editar' : 'Novo'} item do planejamento</h3><p class="muted" style="margin:0 0 8px">${esc(nomeUnidade(uid))}</p>
+    <div class="chips" id="pl-tipo">${Object.entries(PLAN_TIPOS).map(([k, t]) => `<button class="chip ${k === tp ? 'on' : ''}" data-t="${k}" onclick="$$('#pl-tipo .chip').forEach(c=>c.classList.remove('on'));this.classList.add('on')">${t[1]} ${t[0]}</button>`).join('')}</div>
+    <label class="f">O quê?</label><input class="i" id="pl-tit" value="${esc(x ? x.titulo : '')}" placeholder="Ex.: validar ponto de energia do ar-condicionado com a Infra">
+    <label class="f">Com quem (pessoa, fornecedor, setor)</label><input class="i" id="pl-com" value="${esc(x ? x.com || '' : '')}" placeholder="Ex.: Infraestrutura Salta / Fornecedor de esquadrias">
+    <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="pl-data" value="${esc(x ? x.data || '' : '')}"></div><div><label class="f">Hora (opcional)</label><input class="i" type="time" id="pl-hora" value="${esc(x ? x.hora || '' : '')}"></div></div>
+    <label class="f">Responsável (recebe o lembrete)</label><select class="i" id="pl-resp">${agPessoas().map(p => `<option value="${esc(p.id)}" ${(x ? x.resp || 'danilo' : eu0) === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+    <label class="f">Observações</label><textarea class="i" id="pl-obs" rows="2">${esc(x ? x.obs || '' : '')}</textarea>
+    <div class="acts">${x ? `<button class="btn lt" onclick="planExcluir('${esc(x.id)}')">Excluir</button>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="planSalvar('${esc(uid)}','${x ? esc(x.id) : ''}')">Salvar</button></div></div>`);
+}
+function planSalvar(uid, id) {
+  const tit = $('#pl-tit').value.trim(); if (!tit) return toast('Descreva o que precisa ser feito.');
+  S.plan = S.plan || []; let x = id ? S.plan.find(p => p.id === id) : null;
+  if (!x) { x = { id: 'pl-' + novoId(), uid, criado: agora(), por: agEuId() }; S.plan.push(x); }
+  Object.assign(x, { tipo: ($('#pl-tipo .chip.on') || {}).dataset?.t || 'outro', titulo: tit, com: $('#pl-com').value.trim(), data: $('#pl-data').value, hora: $('#pl-hora').value, resp: $('#pl-resp').value, obs: $('#pl-obs').value.trim(), upd: agora() });
+  salvar(); fecharModal(); render(); toast(x.data ? `Agendado para ${agPrim(agNome(x.resp))} em ${fmtD(x.data)}.` : 'Salvo.');
+}
+function planFeito(id) { const x = (S.plan || []).find(p => p.id === id); if (!x) return; x.feito = !x.feito; x.feitoEm = x.feito ? agora() : 0; x.upd = agora(); salvar(); render(); }
+function planExcluir(id) { if (!confirm('Excluir este item do planejamento?')) return; const x = (S.plan || []).find(p => p.id === id); if (x) { x.del = true; x.upd = agora(); salvar(); } fecharModal(); render(); }
+
+/* ---------- agenda ---------- */
+async function telaAgenda(app) {
+  agGarantir();
+  const hoje = isoDia(), me = agEuId(), f = UI.agQuem || 'todos', ps = agPessoas(), euP = (S.agPessoas || []).find(p => p.id === me);
+  const todos = agItens().filter(x => f === 'todos' || x.dono === f);
+  const atr = todos.filter(x => x.src === 'plan' && !x.feito && x.data < hoje);
+  const fim = somaDias(hoje, UI.agDias || 45), ini = UI.agPass ? somaDias(hoje, -30) : hoje;
+  const fut = todos.filter(x => x.data >= ini && x.data <= fim && !(x.src === 'plan' && x.feito && x.data >= hoje && false)).sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')));
+  const dias = [...new Set(fut.map(x => x.data))];
+  const linha = x => `<div class="agli ${x.src === 'plan' && x.feito ? 'feito' : ''}" onclick="${x.src === 'plan' ? `planModal('${esc(x.uid)}','${esc(x.id)}')` : `agModal('${esc(x.id)}')`}">
+    <div class="agh">${x.hora ? esc(x.hora) : '<span class="muted">dia</span>'}</div><i class="agc" style="background:${agCor(x.dono)}"></i>
+    <div class="agt"><b>${x.src === 'plan' ? (PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro)[1] + ' ' : ''}${esc(agTxtItem(x))}</b>
+      <span class="muted">${esc(agPrim(agNome(x.dono)))}${x.src === 'plan' ? ' · ' + esc(nomeUnidade(x.uid)) : ''}${x.local ? ' · ' + esc(x.local) : ''}${x.priv ? ' · 🔒 só você' : ''}${x.src === 'plan' && x.feito ? ' · feito' : ''}</span></div></div>`;
+  const rotDia = d => d === hoje ? 'Hoje' : d === somaDias(hoje, 1) ? 'Amanhã' : `${diaSem(d)}, ${fmtD(d).slice(0, 5)}`;
+  app.innerHTML = topo({ titulo: 'Agenda', sub: `${ps.length} pessoa(s) · ${ehAdmin() ? 'você: ' + agNome(me) : agNome(me)}` }) + `
+  <div class="wrap">
+    <div class="agbar"><div class="lsum propf"><button class="${f === 'todos' ? 'on' : ''}" onclick="UI.agQuem='todos';render()">Todos</button>${ps.map(p => `<button class="${f === p.id ? 'on' : ''}" onclick="UI.agQuem='${esc(p.id)}';render()"><i class="agc" style="background:${agCor(p.id)}"></i>${esc(agPrim(p.nome))}${p.id === me ? ' (você)' : ''}</button>`).join('')}</div>
+      <button class="btn gold" onclick="agModal()">${ICO.plus} Compromisso</button></div>
+    ${atr.length ? `<div class="card"><h3 class="rdoh plat">Atrasados do planejamento <span class="muted">${atr.length}</span></h3>${atr.sort((a, b) => a.data.localeCompare(b.data)).map(x => `<div class="agdatr">${fmtD(x.data).slice(0, 5)}</div>${linha(x)}`).join('')}</div>` : ''}
+    <div class="card agcal">${dias.length ? dias.map(d => `<div class="agdia ${d === hoje ? 'hj' : ''} ${d < hoje ? 'pass' : ''}">${rotDia(d)}</div>${fut.filter(x => x.data === d).map(linha).join('')}`).join('') : `<p class="muted">Nada marcado nos próximos ${UI.agDias || 45} dias${f !== 'todos' ? ' para ' + esc(agPrim(agNome(f))) : ''}.</p>`}
+      <div class="acts"><button class="btn sm lt" onclick="UI.agPass=!UI.agPass;render()">${UI.agPass ? 'Esconder' : 'Ver'} os últimos 30 dias</button><button class="btn sm lt" onclick="UI.agDias=(UI.agDias||45)+60;render()">Ver mais adiante</button></div></div>
+    <div class="card"><h3 class="rdoh">Avisos no seu celular</h3>
+      ${euP && euP.topico ? `<p class="muted">Você recebe às 7h o resumo do dia (com os atrasados) e um aviso perto da hora de cada compromisso. Para ativar neste celular: instale o app <b>ntfy</b> (App Store / Play Store), toque em <b>+</b> e assine o canal abaixo. Só uma vez.</p>
+        <div class="agtop"><code>${esc(euP.topico)}</code><button class="btn sm lt" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(euP.topico)}').then(()=>toast('Canal copiado.'))">Copiar</button><a class="btn sm" href="https://ntfy.sh/${esc(euP.topico)}" target="_blank" rel="noopener">Abrir no ntfy</a></div>`
+        : `<p class="muted">Seu canal de avisos é criado pela administração na próxima sincronização.</p>`}
+      ${ehAdmin() ? `<label class="f" style="margin-top:12px">Quem usa este aparelho</label><select class="i" onchange="CFG.agEu=this.value;DB.put('cfg',CFG);render()">${ps.filter(p => p.adm || !(S.equipe || []).some(a => a.id === p.id)).map(p => `<option value="${esc(p.id)}" ${p.id === me ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+        <details class="agpes"><summary>Pessoas da agenda e canais de aviso</summary>
+          ${ps.map(p => { const r = (S.agPessoas || []).find(x => x.id === p.id) || {}; return `<div class="agpl"><i class="agc" style="background:${agCor(p.id)}"></i><b>${esc(p.nome)}</b><span class="muted">${(S.equipe || []).some(a => a.id === p.id) ? 'equipe de campo' : 'administração'}</span>${r.topico ? `<code>${esc(r.topico)}</code>` : ''}${p.adm || (S.equipe || []).some(a => a.id === p.id) ? '' : `<button class="lnk" onclick="agPesExcluir('${esc(p.id)}')">remover</button>`}</div>`; }).join('')}
+          <p class="muted">A equipe de campo entra sozinha (Equipe de campo). Para alguém do escritório, como o financeiro:</p>
+          <div class="row2"><input class="i" id="ag-novo" placeholder="Nome (ex.: Financeiro)"><button class="btn sm" onclick="agPesNovo()">Adicionar</button></div>
+          <p class="muted">Cada pessoa vê o próprio canal na Agenda do app dela. Quem usa o app da administração escolhe o nome em "Quem usa este aparelho".</p></details>` : ''}
+    </div>
+    <p class="muted fnota">Todos da agenda veem os compromissos uns dos outros, menos os marcados "só eu". Itens do planejamento das obras entram aqui na agenda do responsável.</p>
+  </div>`;
+}
+function agModal(id) {
+  const x = id ? agVivos(S.agenda).find(a => a.id === id) : null, me = agEuId(), meu = !x || x.dono === me || ehAdmin();
+  modal(`<div class="modal"><h3>${x ? (meu ? 'Editar compromisso' : 'Compromisso') : 'Novo compromisso'}</h3>
+    <label class="f">O quê?</label><input class="i" id="ag-tit" value="${esc(x ? x.titulo : '')}" placeholder="Ex.: reunião com a Infra da Salta" ${meu ? '' : 'disabled'}>
+    <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="ag-data" value="${esc(x ? x.data : isoDia())}" ${meu ? '' : 'disabled'}></div><div><label class="f">Hora</label><input class="i" type="time" id="ag-hora" value="${esc(x ? x.hora || '' : '')}" ${meu ? '' : 'disabled'}></div></div>
+    <label class="f">Local</label><input class="i" id="ag-loc" value="${esc(x ? x.local || '' : '')}" placeholder="Ex.: Elite Tijuca / online" ${meu ? '' : 'disabled'}>
+    ${ehAdmin() ? `<label class="f">De quem é o compromisso</label><select class="i" id="ag-dono">${agPessoas().map(p => `<option value="${esc(p.id)}" ${(x ? x.dono : me) === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>` : ''}
+    <label class="f">Observações</label><textarea class="i" id="ag-obs" rows="2" ${meu ? '' : 'disabled'}>${esc(x ? x.obs || '' : '')}</textarea>
+    <label class="chkl"><input type="checkbox" id="ag-priv" ${x && x.priv ? 'checked' : ''} ${meu ? '' : 'disabled'}> Só eu vejo (não aparece para os outros)</label>
+    ${x && !meu ? `<p class="muted">Compromisso de ${esc(agNome(x.dono))}. Só ${esc(agPrim(agNome(x.dono)))} altera.</p>` : ''}
+    <div class="acts">${x && meu ? `<button class="btn lt" onclick="agExcluir('${esc(x.id)}')">Excluir</button>` : ''}<button class="btn lt" onclick="fecharModal()">${meu ? 'Cancelar' : 'Fechar'}</button>${meu ? `<button class="btn gold" onclick="agSalvar('${x ? esc(x.id) : ''}')">Salvar</button>` : ''}</div></div>`);
+}
+function agSalvar(id) {
+  const tit = $('#ag-tit').value.trim(), data = $('#ag-data').value; if (!tit) return toast('Descreva o compromisso.'); if (!data) return toast('Informe a data.');
+  S.agenda = S.agenda || []; let x = id ? S.agenda.find(a => a.id === id) : null;
+  if (!x) { x = { id: 'ag-' + novoId(), criado: agora(), por: agEuId() }; S.agenda.push(x); }
+  Object.assign(x, { titulo: tit, data, hora: $('#ag-hora').value, local: $('#ag-loc').value.trim(), obs: $('#ag-obs').value.trim(), priv: $('#ag-priv').checked, dono: $('#ag-dono') ? $('#ag-dono').value : agEuId(), upd: agora() });
+  salvar(); fecharModal(); render(); toast('Compromisso salvo.');
+}
+function agExcluir(id) { if (!confirm('Excluir este compromisso?')) return; const x = (S.agenda || []).find(a => a.id === id); if (x) { x.del = true; x.upd = agora(); salvar(); } fecharModal(); render(); }
+function agPesNovo() { const n = $('#ag-novo').value.trim(); if (!n) return toast('Informe o nome.'); S.agPessoas = S.agPessoas || []; S.agPessoas.push({ id: 'adm-' + novoId(), nome: n, adm: true, topico: agTopico(), upd: agora() }); salvar(); render(); toast(`${n} entrou na agenda.`); }
+function agPesExcluir(id) { const p = (S.agPessoas || []).find(x => x.id === id); if (!p || !confirm(`Remover ${p.nome} da agenda?`)) return; p.del = true; p.upd = agora(); salvar(); render(); }
+const agPessoasPara = aid => (S.agPessoas || []).map(p => p.id === aid ? p : { id: p.id, nome: p.nome, adm: p.adm, del: p.del, upd: p.upd }); // a equipe recebe só o próprio canal
+function agResumoInicio() { const hoje = isoDia(), me = agEuId(), l = agItens().filter(x => x.dono === me && x.data === hoje && !(x.src === 'plan' && x.feito)), at = agItens().filter(x => x.dono === me && x.src === 'plan' && !x.feito && x.data < hoje);
+  return `${l.length ? l.length + ' compromisso(s) hoje' : 'Nada marcado para hoje'}${at.length ? ` · <b style="color:var(--and)">${at.length} atrasado(s)</b>` : ''}`; }
 
 /* ================= TELA: INÍCIO (administração) ================= */
 async function telaInicio(app) {
@@ -1966,6 +2119,7 @@ async function telaInicio(app) {
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
       <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
+      <a class="mod" href="#/agenda"><i>${ICO.cal}</i><div><b>Agenda</b><span>${agResumoInicio()}</span></div><em>›</em></a>
       <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
       <a class="mod" href="#/prop"><i>${ICO.doc}</i><div><b>Propostas ${ICO.cadeado}</b><span>Registro de cada proposta (enviada, em negociação, aprovada, recusada), ajustes de valor e indicadores por cliente.</span></div><em>›</em></a>
       <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
