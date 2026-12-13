@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.7.2';
+const APP_VERSAO = '3.8.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2252,7 +2252,7 @@ const barraConsumo = (n) => `<div class="cons" title="Consumo do orçamento ${pc
 /* ---------- moldura das telas do financeiro ---------- */
 function finAbas(at) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
-  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
+  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('dre', '/fin/dre', 'Resultados (DRE)')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
 }
 const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
 
@@ -2288,9 +2288,183 @@ async function finRota(app, parts) {
   else if (parts[1] === 'obra' && parts[2]) await telaFinObra(app, parts[2]);
   else if (parts[1] === 'est') await telaFinEst(app);
   else if (parts[1] === 'cad') await telaFinCad(app);
+  else if (parts[1] === 'dre') await telaFinDre(app);
   else if (parts[1] === 'emp' && parts[2]) await telaFinEmp(app, parts[2]);
   else await telaFinPainel(app);
   finSelo();
+}
+
+/* ---------- RESULTADOS GERAIS (DRE) · regime de competência ----------
+   Receita = notas emitidas (data de emissão). Impostos = linha "Impostos" das obras. Custos diretos = demais linhas
+   das obras (reembolsos aprovados incluídos). Despesas fixas = centro de custo da estrutura. Tudo pela data do lançamento. */
+const MES_AB = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const mesAdd = (m, n) => { const [a, b] = m.split('-').map(Number), d = new Date(a, b - 1 + n, 15); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const mesCurto = m => `${MES_AB[+m.slice(5) - 1]}/${m.slice(2, 4)}`;
+const DRE_TIPOS = { m: 'Mês', t: 'Trimestre', a: 'Ano', u: '12 meses' };
+const LINHAS_CUSTO = Object.fromEntries(Object.entries(LINHAS).filter(([k]) => k !== 'imp'));
+const dreV = (v, menos = '− ') => Math.abs(v) < 0.005 ? '—' : v < 0 ? menos + brl(-v) : brl(v);
+function drePer(tipo, ref) {
+  const a = +ref.slice(0, 4), mm = +ref.slice(5);
+  if (tipo === 't') { const q = Math.floor((mm - 1) / 3), ini = `${a}-${String(q * 3 + 1).padStart(2, '0')}`; return { ini, fim: mesAdd(ini, 2), rot: `${q + 1}º trimestre de ${a}`, passo: 3 }; }
+  if (tipo === 'a') return { ini: `${a}-01`, fim: `${a}-12`, rot: `Ano de ${a}`, passo: 12 };
+  if (tipo === 'u') return { ini: mesAdd(ref, -11), fim: ref, rot: `12 meses · ${mesCurto(mesAdd(ref, -11))} a ${mesCurto(ref)}`, passo: 12 };
+  return { ini: ref, fim: ref, rot: nomeMes(ref).replace(/^./, c => c.toUpperCase()), passo: 1 };
+}
+const dreAnt = (tipo, ref) => drePer(tipo, mesAdd(ref, -drePer(tipo, ref).passo));
+function dreCalc(ini, fim) {
+  const dentro = d => { const m = mesDe(d); return !!m && m >= ini && m <= fim; };
+  const fixo = id => id === EST_ID || ehFixo(finObra(id));
+  const rec = finReceb().filter(r => dentro(r.emis || r.prev)), L = finTodos().filter(l => dentro(l.data));
+  const lO = L.filter(l => !fixo(l.oid)), lE = L.filter(l => fixo(l.oid)), custo = {}, desp = {};
+  Object.keys(LINHAS_CUSTO).forEach(k => { custo[k] = soma(lO.filter(l => l.linha === k)); });
+  Object.keys(LINHAS_FIXO).forEach(k => { desp[k] = soma(lE.filter(l => l.linha === k)); });
+  custo.adm += soma(lO.filter(l => !LINHAS[l.linha])); desp.out += soma(lE.filter(l => !LINHAS_FIXO[l.linha])); // linha desconhecida não some
+  const bruta = soma(rec), ded = soma(lO.filter(l => l.linha === 'imp')), liq = bruta - ded;
+  const tc = Object.values(custo).reduce((a, v) => a + v, 0), td = Object.values(desp).reduce((a, v) => a + v, 0), lb = liq - tc, res = lb - td;
+  const impEst = rec.reduce((a, r) => { const o = finObra(r.oid); return a + (+r.valor || 0) * (o ? +o.imp || 0 : 0) / 100; }, 0);
+  const ob = {}, pega = id => (ob[id || ''] = ob[id || ''] || { id: id || '', rec: 0, ded: 0, custo: 0 });
+  rec.forEach(r => { pega(r.oid).rec += +r.valor || 0; });
+  lO.forEach(l => { const x = pega(l.oid); if (l.linha === 'imp') x.ded += +l.valor || 0; else x.custo += +l.valor || 0; });
+  const porObra = Object.values(ob).map(x => ({ ...x, o: x.id ? finObra(x.id) : null, res: x.rec - x.ded - x.custo })).sort((a, b) => b.rec - a.rec || b.custo - a.custo);
+  return { bruta, ded, liq, custo, tc, lb, desp, td, res, impEst, porObra, nRec: rec.length, recSemObra: soma(rec.filter(r => !r.oid)), vazio: !bruta && !ded && !tc && !td };
+}
+function dreLinhas(c) { // [rótulo, valor com sinal, tipo] · g = grupo, s = detalhe, r = subtotal, R = resultado final
+  return [
+    ['Receita bruta de serviços', c.bruta, 'g'],
+    ['(−) Impostos sobre o faturamento', -c.ded, 'g'],
+    ['= Receita líquida', c.liq, 'r'],
+    ['(−) Custos diretos das obras', -c.tc, 'g'],
+    ...Object.entries(LINHAS_CUSTO).map(([k, t]) => [t, -c.custo[k], 's']),
+    ['= Lucro bruto das obras', c.lb, 'r'],
+    ['(−) Despesas fixas da estrutura', -c.td, 'g'],
+    ...Object.entries(LINHAS_FIXO).map(([k, t]) => [t, -c.desp[k], 's']),
+    ['= Resultado do período', c.res, 'R'],
+  ];
+}
+const drePct = (v, k, base) => !base ? '—' : pctBR((k === 'r' || k === 'R' ? v : Math.abs(v)) / base * 100);
+function dreLeituras(c, a) {
+  const L = [], add = (k, txt) => L.push({ k, txt });
+  if (c.vazio) { add('in', 'Nenhuma nota emitida e nenhum custo lançado neste período.'); return L; }
+  if (c.bruta) add(c.res >= 0 ? 'ok' : 'cr', `Resultado de <b>${dreV(c.res)}</b>, ${pctBR(c.res / c.bruta * 100)} da receita. Margem bruta das obras: <b>${pctBR(c.lb / c.bruta * 100)}</b>.`);
+  else add('at', `Nenhuma nota emitida no período, mas há <b>${brl(c.tc + c.td + c.ded)}</b> em custos e despesas. O resultado fica negativo até o faturamento.`);
+  if (!a.vazio) { const d = c.res - a.res; if (Math.abs(d) >= 0.005) add(d > 0 ? 'ok' : 'at', `Resultado <b>${brl(Math.abs(d))}</b> ${d > 0 ? 'melhor' : 'pior'} que no período anterior (${dreV(a.res)}).`); }
+  if (!c.ded && c.impEst > 0.004) add('at', `Os impostos do faturamento ainda não foram lançados. Pelas alíquotas cadastradas nas obras, a estimativa é <b>${brl(c.impEst)}</b>.`);
+  const mx = Object.entries(c.custo).sort((x, y) => y[1] - x[1])[0]; if (mx && mx[1] > 0) add('in', `${LINHAS[mx[0]]} é o maior custo das obras: <b>${pctBR(mx[1] / c.tc * 100, 0)}</b> do total (${brl(mx[1])}).`);
+  if (c.td && c.bruta) add('in', `A estrutura fixa consumiu <b>${pctBR(c.td / c.bruta * 100, 0)}</b> da receita do período (${brl(c.td)}).`);
+  const sr = c.porObra.filter(x => x.o && !x.rec && x.custo > 0); if (sr.length) add('at', `${sr.length} obra(s) com custos no período e nenhuma nota emitida (${brl(sr.reduce((s, x) => s + x.custo, 0))}). Falta faturar?`);
+  if (c.recSemObra) add('in', `${brl(c.recSemObra)} em notas sem obra vinculada.`);
+  const ord = { cr: 0, at: 1, ok: 2, in: 3 }; return L.sort((x, y) => ord[x.k] - ord[y.k]);
+}
+function dreGrafico(fimM) {
+  const ms = []; for (let i = 11; i >= 0; i--) ms.push(mesAdd(fimM, -i));
+  const cs = ms.map(m => dreCalc(m, m)); if (cs.every(c => c.vazio)) return '<p class="muted">O gráfico aparece conforme as notas e os custos forem lançados.</p>';
+  const top = Math.max(1, ...cs.map(c => Math.max(c.bruta, c.res))), bot = Math.max(0, ...cs.map(c => -Math.min(0, c.res))), H = 190;
+  const hp = Math.round(H * top / (top + bot)), hn = H - hp;
+  return `<div class="dreg" style="--hp:${hp}px;--hn:${hn}px">${ms.map((m, i) => { const c = cs[i]; return `<div class="dgc" title="${nomeMes(m)} · receita ${brl(c.bruta)} · resultado ${dreV(c.res)}" onclick="UI.dreTipo='m';UI.dreRef='${m}';render()">
+    <div class="dgp"><span class="dgr" style="height:${c.bruta / top * 100}%"></span><span class="dgs" style="height:${Math.max(0, c.res) / top * 100}%"></span></div>
+    <div class="dgn"><span class="dgr"></span><span class="dgs neg" style="height:${c.res < 0 && bot ? -c.res / bot * 100 : 0}%"></span></div><span class="dgl">${MES_AB[+m.slice(5) - 1]}</span></div>`; }).join('')}</div>
+    <div class="dgleg"><span><i class="r"></i>Receita bruta</span><span><i class="s"></i>Resultado positivo</span><span><i class="n"></i>Resultado negativo</span><span class="muted">Toque num mês para abrir a DRE dele.</span></div>`;
+}
+function dreIr(d) { const t = UI.dreTipo || 'm', ref = UI.dreRef || mesDe(isoDia()); UI.dreRef = mesAdd(ref, d * drePer(t, ref).passo); render(); }
+function dreHoje() { UI.dreRef = mesDe(isoDia()); render(); }
+async function telaFinDre(app) {
+  const tipo = UI.dreTipo || 'm', ref = UI.dreRef || mesDe(isoDia()), modo = UI.dreModo || 'res', hoje = mesDe(isoDia());
+  const per = drePer(tipo, ref), ant = dreAnt(tipo, ref), c = dreCalc(per.ini, per.fim), a = dreCalc(ant.ini, ant.fim), lt = dreLeituras(c, a);
+  const L = dreLinhas(c), LA = dreLinhas(a), mc = c.bruta ? c.res / c.bruta * 100 : null;
+  const varC = (v, va) => { const d = v - va; return Math.abs(d) < 0.005 ? '<td class="r mut">—</td>' : `<td class="r ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+ ' : '− '}${brl(Math.abs(d))}</td>`; };
+  let tabela;
+  if (modo === 'mes') {
+    const ms = []; const i0 = tipo === 'm' ? mesAdd(ref, -5) : per.ini, f0 = tipo === 'm' ? ref : per.fim; for (let m = i0; m <= f0; m = mesAdd(m, 1)) ms.push(m);
+    const cs = ms.map(m => dreLinhas(dreCalc(m, m)));
+    tabela = `<div class="tbw"><table class="ft dre dremes"><thead><tr><th>Descrição</th>${ms.map(m => `<th class="r">${mesCurto(m)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
+      ${L.map((l, i) => { const vs = cs.map(x => x[i][1]); if (l[2] === 's' && vs.every(v => Math.abs(v) < 0.005)) return ''; const tot = vs.reduce((s, v) => s + v, 0);
+        return `<tr class="nl dre-${l[2]}"><td>${l[0]}</td>${vs.map(v => `<td class="r${(l[2] === 'r' || l[2] === 'R') && v < -0.004 ? ' neg' : ''}">${dreV(v)}</td>`).join('')}<td class="r"><b>${dreV(tot)}</b></td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  } else {
+    tabela = `<div class="tbw"><table class="ft dre"><thead><tr><th>Descrição</th><th class="r">Período</th><th class="r">% receita</th><th class="r ca">Anterior</th><th class="r">Variação</th></tr></thead><tbody>
+      ${L.map((l, i) => { const [t, v, k] = l, va = LA[i][1]; if (k === 's' && Math.abs(v) < 0.005 && Math.abs(va) < 0.005) return '';
+        return `<tr class="nl dre-${k}"><td>${t}</td><td class="r${(k === 'r' || k === 'R') && v < -0.004 ? ' neg' : ''}">${dreV(v)}</td><td class="r mut">${drePct(v, k, c.bruta)}</td><td class="r mut ca">${dreV(va)}</td>${varC(v, va)}</tr>`; }).join('')}
+      </tbody></table></div>
+      <p class="muted fnota">Anterior: ${ant.rot}. Variação em verde melhora o resultado; em vermelho, piora. Detalhes zerados nos dois períodos ficam ocultos.</p>`;
+  }
+  const po = c.porObra, tp = k => po.reduce((s, x) => s + x[k], 0);
+  app.innerHTML = finTopo('Resultados gerais (DRE)', per.rot, 'dre', `<button class="ico txt-opc" onclick="drePdf()" title="Gerar PDF da DRE">${ICO.doc}<span>PDF</span></button>`) + `
+    <div class="drebar">
+      <div class="chips" style="margin:0">${Object.entries(DRE_TIPOS).map(([k, t]) => `<button class="chip ${tipo === k ? 'on' : ''}" onclick="UI.dreTipo='${k}';render()">${t}</button>`).join('')}</div>
+      <div class="drenav"><button class="btn sm lt" onclick="dreIr(-1)" title="Período anterior">‹</button><b>${per.rot}</b><button class="btn sm lt" onclick="dreIr(1)" ${per.fim >= hoje ? 'disabled' : ''} title="Próximo período">›</button>${per.fim < hoje || per.ini > hoje ? '<button class="btn sm lt" onclick="dreHoje()">Hoje</button>' : ''}</div>
+    </div>
+    <div class="fk">
+      <div class="fkc fh"><small>Resultado do período</small><b>${dreV(c.res)}</b><span>${mc == null ? 'sem notas emitidas no período' : `${pctBR(mc)} da receita bruta`} · anterior ${dreV(a.res)}</span>
+        <em class="${c.res >= 0 ? 'ok' : 'nok'}">${c.vazio ? 'Sem movimento' : c.res >= 0 ? '✓ Lucro no período' : '! Prejuízo no período'}</em></div>
+      <div class="fkc"><small>Receita bruta</small><b>${brl(c.bruta)}</b><span>${c.nRec} nota(s) emitida(s)</span></div>
+      <div class="fkc"><small>Lucro bruto das obras</small><b>${dreV(c.lb)}</b><span>margem bruta ${drePct(c.lb, 'r', c.bruta)}</span></div>
+      <div class="fkc"><small>Custos diretos</small><b>${brl(c.tc)}</b><span>${drePct(c.tc, 'g', c.bruta)} da receita</span></div>
+      <div class="fkc" onclick="ir('/fin/est')" style="cursor:pointer"><small>Despesas fixas</small><b>${brl(c.td)}</b><span>${drePct(c.td, 'g', c.bruta)} da receita</span></div>
+    </div>
+    <div class="fgrid">
+      <section class="fcard"><header><h3>Demonstração do resultado</h3><div class="chips" style="margin:0">${[['res', 'Resumo'], ['mes', 'Mês a mês']].map(([k, t]) => `<button class="chip ${modo === k ? 'on' : ''}" onclick="UI.dreModo='${k}';render()">${t}</button>`).join('')}</div></header>${tabela}</section>
+      <section class="fcard"><header><h3>Leituras do período</h3></header>
+        <div class="leit">${lt.map(x => `<div class="lei lei-${x.k}"><i>${{ cr: '▲', at: '!', ok: '✓', in: 'i' }[x.k]}</i><span>${x.txt}</span></div>`).join('')}</div></section>
+    </div>
+    <section class="fcard"><header><h3>Receita e resultado por mês</h3><span class="muted">12 meses até ${mesCurto(per.fim > hoje ? hoje : per.fim)}</span></header>${dreGrafico(per.fim > hoje ? hoje : per.fim)}</section>
+    <section class="fcard"><header><h3>Resultado por obra no período</h3><span class="muted">antes das despesas fixas</span></header>
+      ${po.length ? `<div class="tbw"><table class="ft dreob"><thead><tr><th>Obra</th><th class="r">Receita</th><th class="r">Impostos</th><th class="r">Custos diretos</th><th class="r">Resultado</th><th class="r">Margem</th></tr></thead><tbody>
+      ${po.map(x => `<tr ${x.o ? `onclick="ir('/fin/obra/${x.o.id}')"` : 'class="nl"'}><td>${x.o ? `<b>${esc(x.o.cod || '')} · ${esc(x.o.nome)}</b><small>${esc(x.o.cliente || '')}</small>` : '<b>Notas sem obra vinculada</b>'}</td><td class="r">${brl(x.rec)}</td><td class="r">${dreV(-x.ded)}</td><td class="r">${dreV(-x.custo)}</td><td class="r ${x.res < -0.004 ? 'neg' : ''}"><b>${dreV(x.res)}</b></td><td class="r">${x.rec ? pctBR(x.res / x.rec * 100) : '—'}</td></tr>`).join('')}
+      <tr class="tot"><td>Total das obras</td><td class="r">${brl(tp('rec'))}</td><td class="r">${dreV(-tp('ded'))}</td><td class="r">${dreV(-tp('custo'))}</td><td class="r">${dreV(tp('res'))}</td><td class="r">${tp('rec') ? pctBR(tp('res') / tp('rec') * 100) : '—'}</td></tr></tbody></table></div>`
+      : '<p class="muted">Nenhuma obra com nota ou custo neste período.</p>'}
+    </section>
+    <p class="muted fnota">Como ler: regime de competência. A receita entra pela data de emissão da nota (aba Contas e notas); os custos e despesas, pela data do lançamento. Reembolsos aprovados da equipe entram como custo da obra. Boletos não entram, porque o gasto já foi lançado no centro de custo.</p>
+  </div>`;
+}
+async function drePdf() {
+  const tipo = UI.dreTipo || 'm', ref = UI.dreRef || mesDe(isoDia()), per = drePer(tipo, ref), ant = dreAnt(tipo, ref), c = dreCalc(per.ini, per.fim), a = dreCalc(ant.ini, ant.fim);
+  const NAVY = '#111143', GOLD = '#B1822A', TX = '#1F2333', MUT = '#6B6E80', LN = '#D9D4C9', FD = '#F5F2EC', VERM = '#B23B3B', VERD = '#2E7D4F';
+  const d = new PdfDoc(), M = 34, W = PDF_W - 2 * M, LIM = PDF_H - 50, logo = await rdoLogo(), iLogo = logo ? d.addImg(logo.bytes, logo.w, logo.h) : -1;
+  const V = v => dreV(v, '- '), sem = s => String(s).replace(/−/g, '-');
+  let y = 0;
+  const cab = () => {
+    d.nova(); d.ret(0, 0, PDF_W, 66, NAVY); d.ret(0, 66, PDF_W, 3, GOLD);
+    let x = M; if (iLogo >= 0) { const h = 30, w = logo.w / logo.h * h; d.img(iLogo, M, 18, w, h); x = M + w + 16; }
+    d.txt(x, 31, 'DEMONSTRAÇÃO DE RESULTADO (DRE)', 13, true, '#FFFFFF'); d.txt(x, 47, `${per.rot}  ·  emitido em ${fmtD(isoDia())}`, 9, false, '#CC9A39'); y = 92;
+  };
+  cab();
+  d.txt(M, y, `Período: ${per.rot}`, 9.5, true, NAVY); d.txt(M, y + 14, `Comparado com: ${ant.rot}  ·  regime de competência (notas pela emissão, custos pela data do lançamento)`, 8, false, MUT); y += 30;
+  // quadro-resumo
+  const kp = [['Receita bruta', brl(c.bruta)], ['Lucro bruto das obras', V(c.lb)], ['Despesas fixas', brl(c.td)], ['Resultado do período', V(c.res)]], kw = W / 4;
+  kp.forEach(([t, v], i) => { const x = M + i * kw, ult = i === 3; d.ret(x, y, kw - 6, 40, ult ? NAVY : FD, ult ? null : LN); d.txt(x + 8, y + 14, t.toUpperCase(), 6.5, true, ult ? '#CC9A39' : MUT); d.txt(x + 8, y + 31, v, 11, true, ult ? '#FFFFFF' : NAVY); });
+  y += 56;
+  const tab = (tit, cols, linhas) => { // linhas: [{cel:[..], k}]
+    const xs = cols.reduce((acc, w, i) => (acc.push(i ? acc[i - 1] + cols[i - 1] : M), acc), []);
+    const hdr = () => { tit.forEach((t, i) => { d.ret(xs[i], y, cols[i], 20, NAVY); d.txt(i ? xs[i] + cols[i] - 5 : xs[i] + 5, y + 13, t, 7.5, true, '#FFFFFF', i ? 'r' : 'l'); }); y += 20; };
+    hdr();
+    linhas.forEach(({ cel, k, cor }) => {
+      const ls = pdfQuebra(sem(cel[0]), 8.5, k !== 's', cols[0] - (k === 's' ? 22 : 10)), h = Math.max(k === 'R' ? 22 : 18, ls.length * 10.5 + 8);
+      if (y + h > LIM) { cab(); hdr(); }
+      const bg = k === 'g' ? FD : k === 'R' ? '#E8E9F3' : null; cols.forEach((w, j) => d.ret(xs[j], y, w, h, bg, LN));
+      const fs = k === 'R' ? 9.5 : 8.5, b = k !== 's', c0 = k === 's' ? TX : NAVY;
+      ls.forEach((t, j) => d.txt(xs[0] + (k === 's' ? 17 : 5), y + 12 + j * 10.5, t, fs, b, c0));
+      cel.slice(1).forEach((s, j) => d.txt(xs[j + 1] + cols[j + 1] - 5, y + 12, sem(s), fs, b && j === 0, (cor && cor[j]) || (j === 0 ? c0 : MUT), 'r'));
+      y += h;
+    });
+  };
+  const L = dreLinhas(c), LA = dreLinhas(a);
+  tab(['Descrição', 'Período', '% receita', 'Anterior', 'Variação'], [W - 320, 90, 60, 90, 80], L.map((l, i) => {
+    const [t, v, k] = l, va = LA[i][1], dv = v - va; if (k === 's' && Math.abs(v) < 0.005 && Math.abs(va) < 0.005) return null;
+    return { k, cel: [t, V(v), drePct(v, k, c.bruta), V(va), Math.abs(dv) < 0.005 ? '—' : (dv > 0 ? '+ ' : '- ') + brl(Math.abs(dv))], cor: [(k === 'r' || k === 'R') && v < -0.004 ? VERM : null, null, null, dv > 0.004 ? VERD : dv < -0.004 ? VERM : null] };
+  }).filter(Boolean));
+  if (c.porObra.length) {
+    y += 20; if (y + 60 > LIM) cab();
+    d.txt(M, y, 'RESULTADO POR OBRA NO PERÍODO (antes das despesas fixas)', 8, true, NAVY); y += 10;
+    const po = c.porObra, tp = k => po.reduce((s, x) => s + x[k], 0);
+    tab(['Obra', 'Receita', 'Impostos', 'Custos diretos', 'Resultado', 'Margem'], [W - 370, 80, 70, 85, 85, 50], [
+      ...po.map(x => ({ k: 's2', cel: [x.o ? `${x.o.cod || ''} · ${x.o.nome}` : 'Notas sem obra vinculada', brl(x.rec), V(-x.ded), V(-x.custo), V(x.res), x.rec ? pctBR(x.res / x.rec * 100) : '—'], cor: [TX, null, null, x.res < -0.004 ? VERM : NAVY, null] })),
+      { k: 'R', cel: ['Total das obras', brl(tp('rec')), V(-tp('ded')), V(-tp('custo')), V(tp('res')), tp('rec') ? pctBR(tp('res') / tp('rec') * 100) : '—'], cor: [NAVY, NAVY, NAVY, NAVY, NAVY] }]);
+  }
+  const lt = dreLeituras(c, a).map(x => x.txt.replace(/<[^>]+>/g, ''));
+  if (lt.length) { y += 20; if (y + 40 > LIM) cab(); d.txt(M, y, 'LEITURAS DO PERÍODO', 8, true, NAVY); y += 8;
+    lt.forEach(t => { const ls = pdfQuebra(sem('• ' + t), 8.5, false, W - 6); if (y + ls.length * 11.5 + 4 > LIM) cab(); ls.forEach(l => { y += 11.5; d.txt(M, y, l, 8.5, false, TX); }); y += 3; }); }
+  d.pgs.forEach((pg, i) => { d.pg = pg; d.linha(M, PDF_H - 34, PDF_W - M, PDF_H - 34, GOLD, 0.8); d.txt(M, PDF_H - 22, 'BRIO ENGENHARIA  ·  documento interno · confidencial', 7, false, MUT); d.txt(PDF_W - M, PDF_H - 22, `DRE · ${per.rot}  ·  Página ${i + 1} de ${d.pgs.length}`, 7, true, NAVY, 'r'); });
+  rdoPdfPronto(d.gerar(`DRE - ${per.rot} - Brio Engenharia`), `DRE Brio - ${nomeArq(per.rot)}.pdf`, 0);
 }
 
 /* ---------- PAINEL ---------- */
@@ -3666,7 +3840,7 @@ async function telaSupLista(app, id) {
   const selUn = (v, i) => `<select class="i" onchange="supItem(${i},'un',this.value)">${SUP_UN.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
   if (!_supVolta.startsWith('/sup/o/') || !_supVolta.endsWith(encodeURIComponent(s.uid))) _supVolta = `/sup/o/${encodeURIComponent(s.uid)}`;
   app.innerHTML = topo({ titulo: `Lista ${supCod(s)}`, sub: `${u.nome} · ${SUP_ST[s.status]}`, voltar: _supVolta,
-    acoes: ehAdmin() ? `<button class="ico" onclick="supPdf('${id}')">${ICO.doc} PDF</button>` : '' }) + `
+    acoes: `<button class="ico" onclick="supPdf('${id}')">${ICO.doc} PDF</button>` }) + `
   <div class="wrap rdoed">
     <div class="card">
       <label class="f">Título / referência</label><input class="i" id="sup-tit" value="${esc(s.titulo || '')}" placeholder="Ex.: Pintura das salas do 2º andar" oninput="supSet('titulo', this.value)">
@@ -3690,14 +3864,15 @@ async function telaSupLista(app, id) {
       <label class="f">Observações para o fornecedor</label><textarea class="i" placeholder="Ex.: entrega pela garagem, horário 8h às 16h, aceitamos similar…" oninput="supSet('obs', this.value)">${esc(s.obs || '')}</textarea>
     </div>
 
-    ${ehAdmin() ? `<div class="card supenv"><h3 class="rdoh">Pedido de cotação</h3>
+    ${ehAdmin() ? '' : `<div class="card"><h3 class="rdoh">Enviar ao escritório</h3><p class="muted">Quando a lista estiver pronta, envie ao escritório, ou peça você mesmo a cotação ao fornecedor logo abaixo.</p>
+      ${s.status === 'mont' ? `<button class="btn gold" onclick="supEnviarEscritorio()">${ICO.share} Enviar lista ao escritório</button>` : `<span class="supst st-${s.status}">${SUP_ST[s.status]}</span>${s.enviadaEm ? ` <span class="muted">em ${fmtTs(s.enviadaEm)}</span>` : ''}`}</div>`}
+    <div class="card supenv"><h3 class="rdoh">Pedido de cotação</h3>
       ${fs ? (fs.length ? `<label class="f">Fornecedor</label><select class="i" id="sup-forn" onchange="$('#sup-telbox').style.display=this.value?'none':''"><option value="">Outro contato (digitar o WhatsApp)</option>${fs.map(p => `<option value="${p.id}">${esc(p.nome)}${p.esp ? ` · ${esc(p.esp)}` : ''}</option>`).join('')}</select>` : '<p class="muted">Nenhum fornecedor com telefone no cadastro. Cadastre em Financeiro › Empreiteiros e fornecedores.</p>')
-        : `<p class="muted">Abra o <a href="#/fin">Financeiro</a> para escolher o fornecedor pelo cadastro, ou digite o WhatsApp abaixo.</p>`}
+        : ehAdmin() ? `<p class="muted">Abra o <a href="#/fin">Financeiro</a> para escolher o fornecedor pelo cadastro, ou digite o WhatsApp abaixo.</p>` : ''}
       <div id="sup-telbox"><label class="f">WhatsApp do fornecedor (opcional)</label><input class="i" id="sup-tel" data-mask="tel" inputmode="tel" placeholder="(21) 99999-9999 · em branco: você escolhe o contato no WhatsApp"></div>
       <div class="acts"><button class="btn gold" onclick="supWhats('${id}')">${ICO.share} Enviar pelo WhatsApp</button><button class="btn" onclick="supPdf('${id}')">${ICO.doc} PDF para cotação</button><button class="btn lt" onclick="supCopiar('${id}')">Copiar texto</button></div>
       ${(s.envios || []).length ? `<div class="supenvs"><b>Enviado para</b>${s.envios.map(e => `<span>${fmtTs(e.ts)} · ${esc(e.forn)}</span>`).join('')}</div>` : ''}
-    </div>` : `<div class="card"><h3 class="rdoh">Enviar ao escritório</h3><p class="muted">Quando a lista estiver pronta, envie ao escritório. A Brio faz a cotação e a compra.</p>
-      ${s.status === 'mont' ? `<button class="btn gold" onclick="supEnviarEscritorio()">${ICO.share} Enviar lista ao escritório</button>` : `<span class="supst st-${s.status}">${SUP_ST[s.status]}</span>${s.enviadaEm ? ` <span class="muted">em ${fmtTs(s.enviadaEm)}</span>` : ''}`}</div>`}
+    </div>
 
     <div class="acts rdofim"><span style="flex:1"></span><button class="btn red" onclick="supExcluir('${id}')">Excluir lista</button></div>
     <p class="muted" style="margin-top:12px">Criada por ${esc(s.criadoPor || '—')} em ${fmtTs(s.criado)} · última modificação: ${esc(s.modPor || '—')} em ${fmtTs(s.upd)}.</p>
