@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.17.2';
+const APP_VERSAO = '3.17.3';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2996,11 +2996,24 @@ async function finImportarCadastros() {
   FIN.importados.push(j.lote); finSalvar();
   if (novos || comp) { toast(`${novos} cadastro(s) importado(s)${comp ? ` · ${comp} completado(s)` : ''}.`, 4000); render(); }
 }
+/* v3.17.3: ajustes que a Clara prepara para o cofre (ela não abre o cofre). O PC publica dados/ajustes-financeiro.json
+   { lote, vincular: [{ cod, uid }] } no repositório privado; com o cofre aberto (admin), o app aplica uma vez por lote:
+   liga o centro de custo (pelo código) à obra do acompanhamento, só se ele ainda não tiver obra ligada. */
+async function finAplicarAjustes() {
+  if (!finAberto() || !ghOk() || !ehAdmin()) return;
+  let j; try { j = (await ghLerJson('dados/ajustes-financeiro.json')).dados; } catch (e) { return; }
+  if (!j || !j.lote || !finAberto()) return;
+  FIN.importados = FIN.importados || []; if (FIN.importados.includes(j.lote)) return;
+  let n = 0;
+  (j.vincular || []).forEach(x => { const o = (FIN.obras || []).find(k => !k.del && k.cod === x.cod); if (o && !o.uid && unidade(x.uid)) { o.uid = x.uid; o.upd = agora(); n++; } });
+  FIN.importados.push(j.lote); finSalvar(); try { ccPublicar(); } catch (e) { }
+  if (n) { toast(`${n} centro(s) de custo ligado(s) à obra do acompanhamento.`, 4000); render(); }
+}
 let _finAvAg = false;
 async function finRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
   _finUlt = agora();
-  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); setTimeout(finImportarCadastros, 1200); }
+  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); setTimeout(finImportarCadastros, 1200); setTimeout(finAplicarAjustes, 1800); }
   if (parts[1] === 'lanc') await telaFinLanc(app);
   else if (parts[1] === 'contas') await telaFinContas(app);
   else if (parts[1] === 'obras') await telaFinObras(app);
