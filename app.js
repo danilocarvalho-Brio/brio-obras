@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.15.0';
+const APP_VERSAO = '3.15.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1568,7 +1568,7 @@ async function telaConfig(app) {
     </div>
     ${ehAdmin() ? `<div class="card"><h2 class="sec" style="margin-top:0">Financeiro · área protegida</h2>
       <p class="muted">Os dados do financeiro são criptografados com a senha do financeiro antes de sair da tela e sincronizam com um repositório próprio, usando um token separado deste acima.</p>
-      <label class="f">Token do financeiro${CFG.tokenFin ? ` — o salvo termina em …${esc(CFG.tokenFin.slice(-4))}` : ' — nenhum salvo (o financeiro fica só neste aparelho)'}</label><input class="i" id="c-tokfin" type="password" value="${esc(CFG.tokenFin || '')}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
+      <label class="f">Token do financeiro${CFG.tokenFin ? ` — o salvo termina em …${esc(CFG.tokenFin.slice(-4))}` : ' — nenhum salvo: usa o token de acesso principal'}</label><input class="i" id="c-tokfin" type="password" value="${esc(CFG.tokenFin || '')}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <div class="acts"><button class="btn" onclick="salvarTokenFin()">Salvar token do financeiro</button>${finAberto() ? `<button class="btn lt" onclick="finTrocarSenha()">Trocar senha do financeiro</button><button class="btn lt" onclick="finBloquear('Financeiro bloqueado.')">Bloquear agora</button>` : ''}</div></div>` : ''}
     <div class="card"><h2 class="sec" style="margin-top:0">Visual do app</h2>
       <div class="chips">${[['exec', 'Executivo (novo)'], ['classico', 'Clássico (anterior)']].map(([k, l]) => `<button class="chip ${tema() === k ? 'on' : ''}" onclick="setTema('${k}')">${l}</button>`).join('')}</div>
@@ -2515,7 +2515,7 @@ async function salvarTokenFin() {
   const v = $('#c-tokfin').value.replace(/\s+/g, '');
   if (v && !/^(github_pat_|ghp_)\w+$/.test(v)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
   CFG.tokenFin = v; await DB.put('cfg', CFG);
-  if (!v) { toast('Token do financeiro removido: o financeiro fica só neste aparelho.'); return render(); }
+  if (!v) { toast('Token do financeiro removido: o financeiro passa a usar o token de acesso principal.'); return render(); }
   try { const r = await finLerNuvem(); toast(r.env ? 'Token OK: o cofre do financeiro já existe na nuvem.' : 'Token OK: o cofre será enviado à nuvem ao abrir o financeiro.', 4000); finSincronizar(false); }
   catch (e) { toast('Token salvo, mas: ' + e.message, 5000); }
   render();
@@ -2562,11 +2562,12 @@ async function finDecifrar(env, key) {
 }
 
 /* ---------- GitHub do financeiro (token próprio, repositório próprio) ---------- */
-const finTemNuvem = () => !!(CFG.tokenFin && ehAdmin());
+const finTok = () => CFG.tokenFin || CFG.token; // sem token próprio, o financeiro usa o token principal (decisão do usuário, 13/12/2026)
+const finTemNuvem = () => !!(finTok() && ehAdmin());
 async function finGh(metodo, corpo) {
   return fetch(`https://api.github.com/repos/${GH_OWNER}/${FIN_REPO}/contents/${encPath(FIN_PATH)}${metodo === 'GET' ? `?ref=main&t=${agora()}` : ''}`, {
     method: metodo, cache: 'no-store',
-    headers: { Authorization: `Bearer ${CFG.tokenFin}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Authorization: `Bearer ${finTok()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
     body: corpo ? JSON.stringify({ branch: 'main', ...corpo }) : undefined,
   });
 }
