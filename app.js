@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.10.0';
+const APP_VERSAO = '3.10.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2537,7 +2537,7 @@ const cx = {
   b64u: b => { const a = new Uint8Array(b); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
   ub64: s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0)),
   async kdf(Z) { const j = n => { const a = new Uint8Array(Z.byteLength + 1); a.set(new Uint8Array(Z)); a[Z.byteLength] = n; return a; }; return [await crypto.subtle.digest('SHA-256', j(1)), await crypto.subtle.digest('SHA-256', j(2))]; },
-  async abrir(privJwk, env) {
+  async abrir(privJwk, env, bin) {
     const m = typeof env === 'string' ? JSON.parse(env) : env;
     const priv = await crypto.subtle.importKey('jwk', privJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
     const eph = await crypto.subtle.importKey('raw', cx.ub64(m.e), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -2546,7 +2546,12 @@ const cx = {
     const hk = await crypto.subtle.importKey('raw', km, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
     if (!await crypto.subtle.verify('HMAC', hk, cx.ub64(m.m), d)) throw new Error('pacote de propostas adulterado ou de outra chave');
     const ak = await crypto.subtle.importKey('raw', ke, 'AES-CBC', false, ['decrypt']);
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, ak, ct));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, ak, ct);
+    return bin ? new Uint8Array(pt) : new TextDecoder().decode(pt);
+  },
+  async abrirBin(privJwk, buf) { // PDF/Excel: chave efêmera (65) | iv (16) | hmac (32) | cifra
+    const b = new Uint8Array(buf); if (b.length < 129 || b[0] !== 4) throw new Error('arquivo inválido');
+    return cx.abrir(privJwk, { e: cx.b64u(b.slice(0, 65)), i: cx.b64u(b.slice(65, 81)), m: cx.b64u(b.slice(81, 113)), c: cx.b64u(b.slice(113)) }, true);
   },
   async selar(pubB64u, txt) {
     const pub = await crypto.subtle.importKey('raw', cx.ub64(pubB64u), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -2618,18 +2623,16 @@ function propAtuais() { // a revisão mais recente de cada proposta (e de cada p
 const propPorK = k => (PROPF.propostas || []).find(p => p.k === k);
 function propCalc(p) {
   const aj = (FIN.propAj || {})[p.k] || {}, d = +aj.d || 0, its = (p.itens || []).filter(i => !i.e);
-  const bdi = p.bdiAdot || p.bdi || 0;
-  let vg0 = 0, cd0 = 0, vg = 0, cd = 0;
+  let vg0 = 0, vg = 0;
   const linhas = its.map(i => {
-    const q0 = +i.q || 0, p0 = +i.p || 0, c = i.r != null ? +i.r : i.c != null ? +i.c : p0 / (1 + bdi); // custo real (referência da COMPOSIÇÃO)
+    const q0 = +i.q || 0, p0 = +i.p || 0;
     const a = (aj.it || {})[i.i] || {}, q = a.q != null ? +a.q : q0, pu = a.p != null ? +a.p : p0, pf = Math.round(pu * (1 - d / 100) * 100) / 100;
     const t = Math.round(q * pf * 100) / 100;
-    vg0 += Math.round(q0 * p0 * 100) / 100; cd0 += q0 * c; vg += t; cd += q * c;
-    return { ...i, q0, p0, c, q, pu, pf, tt: t, mud: q !== q0 || pu !== p0 };
+    vg0 += Math.round(q0 * p0 * 100) / 100; vg += t;
+    return { ...i, q0, p0, q, pu, pf, tt: t, mud: q !== q0 || pu !== p0 };
   });
-  if (!its.length) { vg0 = vg = +p.vg || 0; cd0 = cd = +p.cd || 0; }
-  const imp = p.imp != null ? +p.imp : 0, lucro0 = vg0 * (1 - imp) - cd0, lucro = vg * (1 - imp) - cd; // resultado após impostos, antes da administração central
-  return { aj, d, linhas, vg0, cd0, vg, cd, imp, lucro0, lucro, mudou: Math.abs(vg - vg0) > 0.004 || linhas.some(l => l.mud), difReg: its.length && Math.abs(vg0 - (+p.vg || 0)) > 1 };
+  if (!its.length) { vg0 = vg = +p.vg || 0; }
+  return { aj, d, linhas, vg0, vg, mudou: Math.abs(vg - vg0) > 0.004 || linhas.some(l => l.mud), difReg: its.length && Math.abs(vg0 - (+p.vg || 0)) > 1 };
 }
 const dataBR = d => d ? d.slice(0, 10).split('-').reverse().join('/') : '—';
 const propChip = s => `<span class="fst fst-${PROP_CHIP[s] || 'in'}">${s}</span>`;
@@ -2638,12 +2641,13 @@ const propChip = s => `<span class="fst fst-${PROP_CHIP[s] || 'in'}">${s}</span>
 function propTopo(titulo, sub, at, voltar) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
   return topo({ titulo, sub, voltar: voltar || '/', acoes: `<span id="fin-selo" class="finselo"></span><button class="ico" onclick="finBloquear()" title="Bloquear">${ICO.cadeado}</button>` })
-    + `<div class="wrap fin">${at ? `<div class="fintabs">${a('reg', '/prop', 'Registro')}${a('cli', '/prop/cli', 'Por cliente')}</div>` : ''}`;
+    + `<div class="wrap fin">${at ? `<div class="fintabs">${a('reg', '/prop', 'Registro')}${a('cli', '/prop/cli', 'Por cliente')}${a('arq', '/prop/arq', 'Arquivos')}</div>` : ''}`;
 }
 async function propRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
   _finUlt = agora();
   if (parts[1] === 'cli') await telaPropCli(app);
+  else if (parts[1] === 'arq') await telaPropArq(app);
   else if (parts[1] === 'p' && parts[2]) await telaFinPropDet(app, parts[2]);
   else await telaFinProp(app);
   finSelo();
@@ -2675,7 +2679,7 @@ async function telaFinProp(app) {
         <div class="pl1"><b>${esc(p.cliente)}</b><span class="muted">${esc(p.cod)} · ${esc(p.rev)}${p.data ? ' · ' + dataBR(p.data) : ''}</span></div>
         <div class="pl2 muted">${esc(p.obj || '')}</div>
         <div class="pl3">${propChip(s)}${aj ? '<span class="fst fst-at">ajustada</span>' : ''}${(FIN.propAj || {})[p.k] && FIN.propAj[p.k].revisao ? '<span class="fst fst-in">revisão pedida</span>' : ''}<span class="pv">${aj ? `<s>${brl(c.vg0)}</s> ` : ''}<b>${brl(c.vg)}</b></span></div></a>`; }).join('') || '<p class="muted">Nenhuma proposta neste filtro.</p>'}</div>
-    <p class="muted fnota"><button class="lnk" onclick="propRecarregar()">Buscar de novo</button> · Valores e itens vêm das planilhas oficiais (cifrados no PC). Ajustes e decisões ficam no cofre e voltam para o PC: as decisões entram no REGISTRO e a Clara gera a revisão oficial.</p>
+    <p class="muted fnota"><button class="lnk" onclick="propRecarregar()">Buscar de novo</button> · Valores e itens vêm das planilhas oficiais, cifrados no PC. As decisões entram no REGISTRO e os pedidos de revisão vão para a Clara.</p>
   </div>`;
   finSelo();
 }
@@ -2690,23 +2694,23 @@ async function telaFinPropDet(app, k) {
   const blocos = etapas.length ? etapas.map(e => { const ls = c.linhas.filter(l => l.i.split('.')[0] === e.i); const st = ls.reduce((a, l) => a + l.tt, 0);
     return `<div class="propet"><div class="pet"><b>${esc(e.i)} · ${esc(e.d)}</b><span>${brl(st)}</span></div>${ls.map(l => propItemHtml(l)).join('')}</div>`; }).join('')
     : c.linhas.map(l => propItemHtml(l)).join('') || '<p class="muted">Esta proposta não tem planilha detalhada no PC (só o valor global do REGISTRO).</p>';
-  const dv = c.vg - c.vg0, mg = c.vg ? c.lucro / c.vg * 100 : null;
+  const dv = c.vg - c.vg0, vC = +dec.valor || (dec.status ? 0 : +p.vContr || 0);
   app.innerHTML = propTopo(`${p.cod} · ${p.rev}`, p.cliente, '', '/prop') + `
     <div class="card"><div class="prophd"><div><small class="muted">${esc(p.contratante || '')}</small><h3 class="rdoh" style="margin:2px 0 6px">${esc(p.cliente)}</h3><div class="muted">${esc(p.obj || '')}</div></div>${propChip(s)}</div>
-      <div class="propmeta muted"><span>Emissão ${dataBR(p.data)}</span>${p.val ? `<span>Validade ${p.val} dias (${dataBR(propVence(p))})</span>` : ''}${p.prazo ? `<span>Prazo ${p.prazo} dias</span>` : ''}${p.base ? `<span>${esc(p.base)}</span>` : ''}</div></div>
+      <div class="propmeta muted"><span>Emissão ${dataBR(p.data)}</span>${p.val ? `<span>Validade ${p.val} dias (${dataBR(propVence(p))})</span>` : ''}${p.prazo ? `<span>Prazo ${p.prazo} dias</span>` : ''}</div></div>
     <div class="fk pqfk propk">
       <div class="fkc fh"><small>Valor ${c.mudou ? 'ajustado' : 'da proposta'}</small><b>${brl(c.vg)}</b><span>${c.mudou ? `original ${brl(c.vg0)} · ${dv < 0 ? '−' : '+'}${brl(Math.abs(dv))} (${pctBR(Math.abs(dv) / (c.vg0 || 1) * 100)})` : 'sem ajustes'}</span></div>
-      <div class="fkc"><small>Custo de referência</small><b>${brl(c.cd)}</b><span>${c.mudou && Math.abs(c.cd - c.cd0) > 0.01 ? `era ${brl(c.cd0)}` : 'custo real dos serviços (COMPOSIÇÃO)'}</span></div>
-      <div class="fkc"><small>Resultado após impostos</small><b class="${c.lucro < 0 ? 'neg' : ''}">${brl(c.lucro)}</b><span>${pctBR(mg)} da venda${c.mudou ? ` · ajuste: ${c.lucro - c.lucro0 < 0 ? '−' : '+'}${brl(Math.abs(c.lucro - c.lucro0))}` : ''}</span></div>
+      ${vC ? `<div class="fkc"><small>Valor contratado</small><b>${brl(vC)}</b><span>${propSt(p) === 'Aprovada' ? 'aprovada' : ''}</span></div>` : ''}
     </div>
     ${c.difReg ? `<div class="aviso">A soma dos itens da planilha (${brl(c.vg0)}) difere do valor do REGISTRO (${brl(p.vg)}). Confira a planilha oficial.</div>` : ''}
+    ${propArqsHtml(p)}
     <div class="card"><h3 class="rdoh">Ajuste rápido</h3>
       <div class="row2"><div><label class="f">Desconto geral (%)</label><input class="i" inputmode="decimal" value="${c.d ? String(c.d).replace('.', ',') : ''}" placeholder="0" onchange="propAjD(this.value)"></div>
         <div><label class="f">Fechar no valor (R$)</label><input class="i" data-mask="rs" inputmode="numeric" placeholder="${valBR(c.vg)}" onchange="propAlvo(this.value)"></div></div>
-      <p class="muted" style="margin:8px 0 0">O desconto vale para todos os itens. Para mudar um item, altere a quantidade ou o preço unitário na lista abaixo.${c.imp ? ` Resultado = valor × (1 − ${pctBR(c.imp * 100)} de impostos) − custo de referência, antes da administração central.${p.lucro != null ? ` Lucro previsto no REGISTRO: ${brl(p.lucro)}.` : ''}` : ''}</p>
+      <p class="muted" style="margin:8px 0 0">O desconto vale para todos os itens. Para mudar um item, altere a quantidade ou o preço unitário na lista abaixo.</p>
       ${c.mudou ? `<div class="acts"><button class="btn sm lt" onclick="propCopiar()">Copiar resumo</button><button class="btn sm lt" onclick="propDesfazer()">Desfazer ajustes</button></div>` : ''}
     </div>
-    <div class="card"><h3 class="rdoh">Itens <span class="muted">${c.linhas.length} serviço(s) · preço unitário já com BDI</span></h3>${blocos}</div>
+    <div class="card"><h3 class="rdoh">Itens <span class="muted">${c.linhas.length} serviço(s)</span></h3>${blocos}</div>
     <div class="card"><h3 class="rdoh">Decisão do cliente</h3>
       <div class="propdec">${['Enviada', 'Em negociação', 'Aprovada', 'Recusada', 'Cancelada'].map(x => `<button class="${propSt(p) === x ? 'on' : ''} pd-${PROP_CHIP[x]}" onclick="propDecidir('${x}')">${x}</button>`).join('')}</div>
       ${dec.status ? `<p class="muted" style="margin:10px 0 0">${esc(dec.status)} em ${dataBR(dec.data)}${dec.valor ? ` · valor contratado ${brl(dec.valor)}` : ''}${dec.motivo ? ` · ${esc(dec.motivo)}` : ''}. Vai para o REGISTRO na próxima atualização do PC.</p>` : `<p class="muted" style="margin:10px 0 0">No REGISTRO: ${esc(p.status || '—')}${p.envio ? ` · enviada em ${dataBR(p.envio)}` : ''}.</p>`}
@@ -2729,7 +2733,7 @@ function propItemHtml(l) {
       <label>Preço unit.<input class="i" data-mask="rs" inputmode="numeric" value="${valBR(l.pu)}" onchange="propAjIt('${esc(l.i)}','p',this.value)"></label>
       <div class="ptot"><small>Total</small><b>${brl(l.tt)}</b></div>
     </div>
-    <div class="pcus muted">Custo ${brl(l.c)}/${esc(l.u || 'un')}${l.mud ? ` · original: ${String(l.q0).replace('.', ',')} × ${brl(l.p0)}` : ''}${l.pf < l.c - 0.004 && l.p0 >= l.c - 0.004 ? ' · <b style="color:var(--can)">o ajuste deixou abaixo do custo</b>' : l.pf < l.c - 0.004 ? ' · abaixo do custo de referência' : ''}${l.q ? '' : ' · <b>fora da proposta</b>'}</div>
+    ${l.mud || !l.q ? `<div class="pcus muted">${l.mud ? `Original: ${String(l.q0).replace('.', ',')} × ${brl(l.p0)}` : ''}${l.q ? '' : ' · <b>fora da proposta</b>'}</div>` : ''}
   </div>`;
 }
 /* ---------- ações ---------- */
@@ -2813,6 +2817,47 @@ async function telaPropCli(app) {
   </div>`;
   finSelo();
 }
+
+/* ---------- arquivos oficiais (PDF e Excel), cifrados, em pasta por cliente ---------- */
+const _propArqCache = new Map();
+const propTam = n => n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const propArqBtn = a => `<button class="propfile" onclick="propArqAbrir('${esc(a.c).replace(/'/g, "\\'")}')"><span class="pft pft-${a.t}">${a.t === 'pdf' ? 'PDF' : 'XLS'}</span><span class="pfn">${esc(a.n)}</span><small class="muted">${propTam(a.tam || 0)}</small></button>`;
+function propArqsHtml(p) {
+  const ls = p.arqs || []; if (!ls.length) return `<div class="card"><h3 class="rdoh">Arquivos</h3><p class="muted">O PC não achou o PDF nem o Excel desta revisão.</p></div>`;
+  return `<div class="card"><h3 class="rdoh">Arquivos <span class="muted">${esc(p.contratante || '')}${p.cliente ? ' / ' + esc(p.cliente) : ''}</span></h3><div class="propfiles">${ls.map(propArqBtn).join('')}</div></div>`;
+}
+async function propArqAbrir(c) {
+  const a = (PROPF.propostas || []).flatMap(p => p.arqs || []).find(x => x.c === c); if (!a) return;
+  let blob = _propArqCache.get(c);
+  if (!blob) {
+    toast('Baixando e abrindo o arquivo…');
+    try {
+      const r = await gh('GET', c, null, 'application/vnd.github.raw'); if (!r.ok) throw new Error(r.status === 404 ? 'ainda não enviado pelo PC' : 'GitHub ' + r.status);
+      const b = await cx.abrirBin(FIN.propCh.priv, await r.arrayBuffer());
+      blob = new Blob([b], { type: a.t === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); _propArqCache.set(c, blob);
+    } catch (e) { return toast('Não consegui abrir: ' + e.message, 4000); }
+  }
+  const arq = new File([blob], a.n, { type: blob.type }), url = URL.createObjectURL(blob), comp = navigator.canShare && navigator.canShare({ files: [arq] });
+  window._propArq = arq;
+  modal(`<div class="modal"><h3>${a.t === 'pdf' ? 'PDF' : 'Excel'} da proposta</h3><p><b>${esc(a.n)}</b><br><span class="muted">${propTam(blob.size)}</span></p>
+    <div class="acts">${comp ? `<button class="btn gold" onclick="navigator.share({files:[window._propArq],title:window._propArq.name}).catch(()=>{})">${ICO.share} Enviar ou salvar</button>` : ''}<a class="btn" href="${url}" download="${esc(a.n)}">Baixar</a>${a.t === 'pdf' ? `<a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a>` : ''}<button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 60000));
+}
+async function telaPropArq(app) {
+  if (!await propEsperar(app, 'arq')) return;
+  const q = (UI.propAq || '').toLowerCase(), ab = UI.propPasta || {}, g = new Map(); let n = 0;
+  (PROPF.propostas || []).forEach(p => (p.arqs || []).forEach(a => { if (q && !`${p.contratante} ${p.cliente} ${p.cod} ${a.n}`.toLowerCase().includes(q)) return;
+    const c = p.contratante || 'Sem contratante', u = p.cliente || '—'; if (!g.has(c)) g.set(c, new Map()); const gc = g.get(c); if (!gc.has(u)) gc.set(u, new Map()); gc.get(u).set(a.c, { a, p }); n++; }));
+  const pastas = [...g.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  app.innerHTML = propTopo('Arquivos das propostas', `${n} arquivo(s) · ${pastas.length} cliente(s)`, 'arq') + `
+    <div class="propbar"><input class="i" id="prop-aq" placeholder="Buscar cliente, unidade, código…" value="${esc(UI.propAq || '')}" oninput="UI.propAq=this.value;clearTimeout(window._paT);window._paT=setTimeout(()=>{render();setTimeout(()=>{const i=$('#prop-aq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0)},350)"></div>
+    ${pastas.map(([c, us]) => { const k = 'c:' + c, open = q || ab[k], tot = [...us.values()].reduce((s, m) => s + m.size, 0);
+      return `<div class="card propcli"><button class="pch" onclick="propPasta('${esc(k).replace(/'/g, "\\'")}')"><div><b>📁 ${esc(c)}</b><span class="muted">${us.size} unidade(s) · ${tot} arquivo(s)</span></div><em>${open ? '▾' : '▸'}</em></button>
+      ${open ? [...us.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([u, m]) => `<div class="proppasta"><div class="ppn">📂 ${esc(u)}</div><div class="propfiles">${[...m.values()].sort((a, b) => String(b.p.cod + b.p.rev).localeCompare(String(a.p.cod + a.p.rev))).map(x => propArqBtn(x.a)).join('')}</div></div>`).join('') : ''}</div>`; }).join('') || '<div class="card"><p class="muted">Nenhum arquivo ainda. O PC envia o PDF e o Excel de cada proposta na próxima atualização.</p></div>'}
+    <p class="muted fnota">Só o PDF e o Excel oficiais de cada proposta, cifrados no PC. Pastas por contratante e unidade.</p>
+  </div>`;
+  finSelo();
+}
+function propPasta(k) { UI.propPasta = UI.propPasta || {}; UI.propPasta[k] = !UI.propPasta[k]; render(); }
 
 /* ---------- RESULTADOS GERAIS (DRE) · regime de competência ----------
    Receita = notas emitidas (data de emissão). Impostos = linha "Impostos" das obras. Custos diretos = demais linhas
