@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.17.1';
+const APP_VERSAO = '3.17.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1900,7 +1900,7 @@ function rbCentros() {
 }
 const rbCCNome = r => { const c = r && r.ccId && (S.ccs || []).find(x => x.id === r.ccId); return c ? c.nome : nomeUnidade(r && r.uid); };
 const rbCCKey = r => r.ccId ? 'cc:' + r.ccId : 'u:' + r.uid;
-const fornLista = () => (S.fornPub || []).filter(f => !f.del).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+const fornLista = () => { const vistos = new Set(); return (S.fornPub || []).filter(f => !f.del).sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).filter(f => { const k = normNome(f.nome); if (vistos.has(k)) return false; vistos.add(k); return true; }); }; // nunca repete o mesmo nome na lista
 function ccPublicar() { // administração com o financeiro aberto: atualiza a lista pública (só nomes)
   if (!finAberto() || !ehAdmin()) return; let mud = false;
   const sinc = (lista, itens) => {
@@ -1914,6 +1914,35 @@ function ccPublicar() { // administração com o financeiro aberto: atualiza a l
   S.ccs = sinc(S.ccs, obrasProj().map(o => ({ id: o.id, cod: o.cod || '', nome: o.nome || o.cod || '', uid: o.uid || '', st: o.status || '' })));
   S.fornPub = sinc(S.fornPub, finPessoas('forn').map(p => ({ id: p.id, nome: p.nome })));
   if (mud) salvar();
+}
+/* v3.17.2: cadastros repetidos (a lista de fornecedores foi importada em dois cofres que depois foram unidos).
+   Une pelo mesmo tipo + mesmo nome (sem acento/maiúsculas) ou mesmo CPF/CNPJ; fica o mais usado (ou o mais antigo),
+   completa os campos vazios com os da cópia e passa lançamentos, contratos e reembolsos para ele. Roda sozinho, sem perder nada. */
+const normNome = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function finUnirRepetidos() {
+  if (!finAberto() || !ehAdmin()) return 0;
+  const vivos = (FIN.pessoas || []).filter(p => !p.del), grupo = new Map(), chave = new Map();
+  vivos.forEach(p => {
+    const ks = [p.tipo + '|n:' + normNome(p.nome)], dig = String(p.doc || '').replace(/\D/g, ''); if (dig.length >= 11) ks.push(p.tipo + '|d:' + dig);
+    let g = ks.map(k => chave.get(k)).find(Boolean); if (!g) { g = []; grupo.set(p.id, g); }
+    g.push(p); ks.forEach(k => chave.set(k, g));
+  });
+  const usos = id => (FIN.lanc || []).filter(l => !l.del && l.pid === id).length + (FIN.contratos || []).filter(c => !c.del && c.pid === id).length;
+  let n = 0;
+  new Set(chave.values()).forEach(g => {
+    if (g.length < 2) return;
+    const [fica, ...saem] = [...g].sort((a, b) => usos(b.id) - usos(a.id) || (a.criado || a.upd || 0) - (b.criado || b.upd || 0));
+    saem.forEach(d => {
+      ['doc', 'pix', 'tel', 'email', 'resp', 'esp'].forEach(k => { if (!fica[k] && d[k]) fica[k] = d[k]; });
+      (FIN.lanc || []).forEach(l => { if (l.pid === d.id) { l.pid = fica.id; l.forn = fica.nome; l.upd = agora(); } });
+      (FIN.contratos || []).forEach(c => { if (c.pid === d.id) { c.pid = fica.id; c.upd = agora(); } });
+      (S.reembolsos || []).forEach(r => { if (r.fornId === d.id) { r.fornId = fica.id; r.fornNome = fica.nome; tocar(r); } });
+      d.del = true; d.unidoA = fica.id; d.upd = agora(); n++;
+    });
+    fica.upd = agora();
+  });
+  if (n) { log(`${n} cadastro(s) repetido(s) unido(s).`); finSalvar(); salvar(); }
+  return n;
 }
 function rbImportarForn() { // fornecedor cadastrado na hora pela equipe → entra no cadastro do financeiro (sem duplicar)
   if (!finAberto() || !ehAdmin()) return; let n = 0, mud = false;
@@ -2728,7 +2757,7 @@ async function finSincronizar(manual) {
       catch (e) { if (!e.conf || tent === 2) throw e; }
     }
     _finSync.ult = agora(); if (manual) toast('Financeiro sincronizado (criptografado).');
-    try { rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
+    try { finUnirRepetidos(); rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
   } catch (e) { _finSync.erro = e.message; log('Financeiro: ' + e.message); if (manual) toast('Financeiro: ' + e.message, 4500); }
   _finSync.rodando = false; finSelo();
 }
@@ -2793,7 +2822,7 @@ async function finAbrir() {
     }
     if (uniu) { await DB.put('fin-antigo', null); finSalvar(); toast('Os lançamentos deste aparelho foram unidos ao financeiro principal.', 4500); }
     if (!(await DB.get('fin')) || (await DB.get('fin')).salt !== env.salt) await DB.put('fin', await finCifrar(FIN));
-    try { rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
+    try { finUnirRepetidos(); rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
     render(); finSincronizar(false);
   } catch (e) {
     _finErros++; if (_finErros >= 5) { _finEspera = agora() + 30000; _finErros = 0; }
