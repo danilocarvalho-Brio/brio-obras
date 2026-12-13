@@ -1,5 +1,5 @@
 // Service worker: deixa o app 100% offline depois da primeira abertura.
-const VERSAO = 'brio-obras-v32';
+const VERSAO = 'brio-obras-v33';
 const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'logo.png', 'logo-branco.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'dados-iniciais.js'];
 
