@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.3.0';
+const APP_VERSAO = '2.4.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -320,9 +320,9 @@ async function receberFotos(files) {
       await DB.fotoPut(f); n++;
     } catch (e) { console.error(e); }
   }
-  if (n) { registrar(p, 'foto-' + fase, `Fotos adicionadas (${FASES[fase]})`); tocar(p); }
+  if (n) { registrar(p, 'foto-' + fase, `${n} foto(s) adicionada(s)`); tocar(p); }
   S.alterado = agora(); await DB.put('state', S);
-  toast(`${n} foto(s) salva(s) em ${p.item} · ${FASES[fase]}`);
+  toast(`${n} foto(s) salva(s) em ${p.item}`);
   syncAgendar(3000); render();
 }
 
@@ -553,7 +553,7 @@ async function telaProjeto(app, uid, pid) {
   const u = unidade(uid), p = projeto(u, pid); if (!p) return ir('/');
   if (!Array.isArray(p.checklist)) { garantirChecklist(p); tocar(p); salvar(); }
   const fotos = (await DB.fotosPor('proj', pid)).filter(f => !f.del).sort((a, b) => a.data.localeCompare(b.data));
-  const tab = UI.faseTab; const vis = fotos.filter(f => tab === 'todas' || f.fase === tab);
+  const vis = fotos;
   const ck = chkStatus(p);
   const idx = u.projetos.indexOf(p); const ant = u.projetos[idx - 1], prox = u.projetos[idx + 1];
   const link = q => q ? `#/p/${encodeURIComponent(uid)}/${encodeURIComponent(q.id)}` : '';
@@ -599,13 +599,13 @@ async function telaProjeto(app, uid, pid) {
 
     <div class="card">
       <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Fotos (${fotos.length})</h2>
-        <button class="btn sm gold" onclick="pedirFotos('${esc(uid)}','${esc(pid)}','${tab === 'todas' ? '' : tab}')">${ICO.cam} Adicionar fotos</button></div>
-      <div class="tabs">${[['todas', 'Todas'], ...Object.entries(FASES)].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="UI.faseTab='${k}';render()">${l} (${k === 'todas' ? fotos.length : fotos.filter(f => f.fase === k).length})</button>`).join('')}</div>
+        <button class="btn sm gold" onclick="pedirFotos('${esc(uid)}','${esc(pid)}')">${ICO.cam} Adicionar fotos</button></div>
+
       <div class="fotos">
         ${vis.map(f => thumbHtml(f)).join('')}
-        <button class="addf" onclick="pedirFotos('${esc(uid)}','${esc(pid)}','${tab === 'todas' ? '' : tab}')">${ICO.cam}<span>Tirar / escolher</span><span class="muted">${tab === 'todas' ? 'fase automática' : FASES[tab]}</span></button>
+        <button class="addf" onclick="pedirFotos('${esc(uid)}','${esc(pid)}')">${ICO.cam}<span>Tirar / escolher</span></button>
       </div>
-      <p class="muted">Fase automática: não iniciado → Antes · em andamento → Durante · concluído → Depois. Toque na foto para legenda, fase e relatório.</p>
+      <p class="muted">As fotos ficam em ordem de data. Toque na foto para escrever uma legenda ou tirá-la do relatório.</p>
     </div>
 
     <div class="card">
@@ -636,7 +636,7 @@ async function telaProjeto(app, uid, pid) {
 }
 function thumbHtml(f) {
   const src = f.thumb ? urlDe(f.thumb) : f.blob ? urlDe(f.blob) : '';
-  return `<button class="fth" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : '<span style="top:40%;bottom:auto">na nuvem</span>'}<span>${FASES[f.fase] || f.fase}</span>${f.noRel ? '' : '<i class="nr">fora do relatório</i>'}${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>`;
+  return `<button class="fth" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : '<span style="top:40%;bottom:auto">na nuvem</span>'}<span>${fmtDH(f.data).slice(0, 5)}</span>${f.noRel ? '' : '<i class="nr">fora do relatório</i>'}${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>`;
 }
 /* ---------- pendências do projeto ---------- */
 function pendHtml(x) {
@@ -734,13 +734,13 @@ async function verFoto(id) {
   modal(`<div class="modal viewer">${src ? `<img src="${src}">` : ''}<div class="vb">
     <b>${esc(p ? p.item + ' · ' + p.desc : '')}</b><div class="muted">${fmtDH(f.data)} · ${esc(u ? u.nome : '')}</div>
     <label class="f">Legenda</label><input class="i" id="fv-leg" value="${esc(f.legenda || '')}" placeholder="Descreva o que a foto mostra">
-    <div class="row2"><div><label class="f">Fase</label><select class="i" id="fv-fase">${Object.entries(FASES).map(([k, l]) => `<option value="${k}" ${f.fase === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row2"><div><label class="f">Data</label><div style="padding:10px 0">${fmtDH(f.data)}</div></div>
     <div><label class="f">Relatório</label><label style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="fv-rel" ${f.noRel ? 'checked' : ''} style="width:22px;height:22px"> Incluir no relatório</label></div></div>
     <div class="acts"><button class="btn red" onclick="excluirFoto('${f.id}')">Excluir</button><span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarFoto('${f.id}')">Salvar</button></div>
   </div></div>`, () => src && URL.revokeObjectURL(src));
 }
 async function salvarFoto(id) {
-  const f = await DB.fotoGet(id); f.legenda = $('#fv-leg').value.trim(); f.fase = $('#fv-fase').value; f.noRel = $('#fv-rel').checked; f.upd = agora();
+  const f = await DB.fotoGet(id); f.legenda = $('#fv-leg').value.trim(); f.noRel = $('#fv-rel').checked; f.upd = agora();
   await DB.fotoPut(f); S.alterado = agora(); await DB.put('state', S); fecharModal(); syncAgendar(4000); render();
 }
 async function excluirFoto(id) {
@@ -759,7 +759,7 @@ async function telaFotosUnidade(app, uid) {
   u.projetos.forEach(p => {
     const fs = fotos.filter(f => f.projetoId === p.id); if (!fs.length) return;
     html += `<div class="card"><div class="chkhead"><b style="color:var(--navy)">${esc(p.item)} · ${esc(p.desc)}</b><span class="muted">${fs.length} foto(s)</span></div>
-      ${Object.entries(FASES).map(([k, l]) => { const ff = fs.filter(f => f.fase === k); return ff.length ? `<div class="etapa">${l}</div><div class="fotos">${ff.map(thumbHtml).join('')}</div>` : ''; }).join('')}</div>`;
+      <div class="fotos">${fs.map(thumbHtml).join('')}</div></div>`;
   });
   app.innerHTML = topo({ titulo: `Fotos · ${u.nome}`, sub: `${fotos.length} foto(s), organizadas por projeto e fase`, voltar: `/u/${encodeURIComponent(uid)}`,
     acoes: `<button class="ico" onclick="exportarZipUnidade('${esc(uid)}')">Baixar ZIP</button>` }) +
@@ -1130,14 +1130,12 @@ async function fotosRel(uid) {
   return fs.filter(f => f.blob).sort((a, b) => a.data.localeCompare(b.data));
 }
 function blocoProjRel(p, todasFotos, sem) {
-  const fotoNoPeriodo = f => f.fase === 'antes' || UI.relFotosTodas || naSemana(sem, f.data);
+  const fotoNoPeriodo = f => UI.relFotosTodas || naSemana(sem, f.data);
   const ck = chkStatus(p); const pa = UI.relPend ? pendAbertas(p) : [];
   const fsP = todasFotos.filter(f => f.projetoId === p.id && fotoNoPeriodo(f));
-  const fasesHtml = Object.entries(FASES).map(([k, l]) => {
-    let ff = fsP.filter(f => f.fase === k); if (!ff.length) return '';
-    if (UI.relMax) ff = k === 'antes' ? ff.slice(0, UI.relMax) : ff.slice(-UI.relMax);
-    return `<div class="rfase"><div class="rfl">${l}${k !== 'antes' && sem && !UI.relFotosTodas ? ' — fotos da semana' : ''} (${ff.length})</div><div class="rfotos">${ff.map(f => `<figure><img src="${urlDe(f.blob)}"><figcaption><b>${esc(p.item)} · ${esc(p.desc.length > 46 ? p.desc.slice(0, 44) + '…' : p.desc)}</b><br>${FASES[f.fase] || ''} · ${fmtDH(f.data)}${f.legenda ? '<br>' + esc(f.legenda) : ''}</figcaption></figure>`).join('')}</div></div>`;
-  }).join('');
+  // fotos do projeto em ordem de data (as mais recentes, se houver limite), sem classificação por fase
+  const ffP = UI.relMax ? fsP.slice(-UI.relMax) : fsP;
+  const fasesHtml = ffP.length ? `<div class="rfase"><div class="rfl">${sem && !UI.relFotosTodas ? 'Fotos da semana' : 'Fotos'} (${ffP.length}${ffP.length < fsP.length ? ` de ${fsP.length}` : ''})</div><div class="rfotos">${ffP.map(f => `<figure><img src="${urlDe(f.blob)}"><figcaption><b>${esc(p.item)} · ${esc(p.desc.length > 46 ? p.desc.slice(0, 44) + '…' : p.desc)}</b><br>${fmtDH(f.data)}${f.legenda ? '<br>' + esc(f.legenda) : ''}</figcaption></figure>`).join('')}</div></div>` : '';
   const chkLista = UI.relChk && ck.n ? (ck.resp
     ? `<div class="rchk">${p.checklist.map(i => `<div><span>${RES_MARCA[i.res || '']}</span><span>${esc(i.txt)}${i.nota ? ` <i>(${esc(i.nota)})</i>` : ''}</span></div>`).join('')}</div>
        <div class="ck">${ck.ok ? '<b style="color:#2e7d4f">Verificação final aprovada.</b>' : `${ck.resp}/${ck.n} itens verificados${ck.nc ? ` · <b style="color:#b23b3b">${ck.nc} não conforme(s) em correção</b>` : ''}.`}${p.verifPor ? ` Verificado por ${esc(p.verifPor)}` : ''}${p.verifData ? ` em ${fmtD(p.verifData)}` : ''}</div>`
@@ -1157,8 +1155,8 @@ async function relUnidade(app, uid) {
   const hoje = isoDia(), ref = sem ? (sem.fim < hoje ? sem.fim : hoje) : hoje;
   const temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, ref), sitU = situacao(kc.desvio);
   const todasFotos = await fotosRel(uid);
-  // "antes" sempre entra como referência; durante/depois só os do período escolhido (ou todos, se UI.relFotosTodas)
-  const fotoNoPeriodo = f => f.fase === 'antes' || UI.relFotosTodas || naSemana(sem, f.data);
+  // fotos do período escolhido (ou todas, se UI.relFotosTodas), em ordem de data
+  const fotoNoPeriodo = f => UI.relFotosTodas || naSemana(sem, f.data);
   document.title = `BRIO - Relatório ${sem ? 'semanal' : 'de andamento'} - ${u.nome}${sem ? ' - Semana ' + sem.n : ''}`;
   let tab = '', et = null;
   u.projetos.forEach(p => {
@@ -1181,7 +1179,7 @@ async function relUnidade(app, uid) {
   app.innerHTML = relBarra(`/u/${encodeURIComponent(uid)}`, `${seletoresRel(u)}
     <label><input type="checkbox" ${UI.relFotos ? 'checked' : ''} onchange="UI.relFotos=this.checked;render()"> Fotos</label>
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
-    <label>Por fase <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
     <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
   <div class="rel"><div class="pg">${relTopo(sem ? 'RELATÓRIO SEMANAL DE ANDAMENTO' : 'RELATÓRIO DE ANDAMENTO')}<div class="pg-in">
@@ -1202,7 +1200,7 @@ async function relUnidade(app, uid) {
       <div class="ck">${concluidosSem.length ? `<b>${concluidosSem.length} projeto(s) concluído(s):</b> ${concluidosSem.map(p => esc(p.item + ' ' + p.desc)).join('; ')}.` : 'Nenhum projeto concluído nesta semana.'}</div>
       ${evs.length ? `<table class="rt"><thead><tr><th style="width:26mm">Data</th><th style="width:12mm">Item</th><th>Atualização</th></tr></thead><tbody>${evs.map(e => `<tr><td>${fmtTs(e.ts)}</td><td>${esc(e.p.item)}</td><td>${esc(e.txt)}<br><span style="color:#6b6e80;font-size:8pt">${esc(e.p.desc)}</span></td></tr>`).join('')}</tbody></table>` : '<div class="ck" style="color:#6b6e80">Sem atualizações registradas no período.</div>'}` : ''}
     ${UI.relPend ? tabelaPend([u], false) : ''}
-    <div class="rsec">Registro por projeto${UI.relFotos ? ' — fotos antes, durante e depois' : ''}</div>${det}
+    <div class="rsec">Registro por projeto${UI.relFotos ? ' — com fotos' : ''}</div>${det}
     ${semRegistro.length ? `<div class="rproj"><h4><span>Projetos ainda não iniciados (${semRegistro.length})</span></h4><div class="ck">${semRegistro.map(p => `<b>${esc(p.item)}</b> ${esc(p.desc)}`).join(' · ')}</div></div>` : ''}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
@@ -1241,7 +1239,7 @@ async function relCrono(app, uid) {
   let det = '';
   gs.forEach(g => {
     const blocos = g.ps.filter(p => {
-      const fotosP = todasFotos.some(f => f.projetoId === p.id && (UI.relFotosTodas || !sem || f.fase === 'antes' ? true : naSemana(sem, f.data)));
+      const fotosP = todasFotos.some(f => f.projetoId === p.id && (UI.relFotosTodas || !sem ? true : naSemana(sem, f.data)));
       const fotosPer = todasFotos.some(f => f.projetoId === p.id && (UI.relFotosTodas || naSemana(sem, f.data)));
       const mexeu = mov.some(x => x.p === p);
       return sem ? (fotosPer || mexeu || postsDe(p, sem).length || pendAbertas(p).length || (p.status === 'con' && naSemana(sem, p.dtConclusao))) : (fotosP || (p.posts || []).length || pendAbertas(p).length || p.status !== 'nao');
@@ -1251,7 +1249,7 @@ async function relCrono(app, uid) {
   app.innerHTML = relBarra(`/u/${encodeURIComponent(uid)}`, `${seletoresRel(u)}
     <label><input type="checkbox" ${UI.relFotos ? 'checked' : ''} onchange="UI.relFotos=this.checked;render()"> Fotos</label>
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
-    <label>Por fase <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
     <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO SEMANAL DE OBRA')}<div class="pg-in">
