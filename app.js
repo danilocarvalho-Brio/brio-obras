@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.4.0';
+const APP_VERSAO = '2.5.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -21,7 +21,7 @@ const PEND_TIPOS = {
   infra: 'Validação Infra Salta', forn: 'Reunião com fornecedor', fechar: 'Falta fechar / definir',
   aprov: 'Aprovação do cliente', mat: 'Material / entrega', equipe: 'Equipe / mão de obra', proj: 'Projeto / detalhamento', outro: 'Outro',
 };
-const pendAbertas = p => (p.pend || []).filter(x => !x.ok);
+const pendAbertas = p => []; // pendências retiradas do app (v2.5): o que faltar vai no campo de observações
 
 /* ---------------- utilidades ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -151,7 +151,7 @@ const DB = {
 /* ---------------- estado ---------------- */
 let S = { schema: 1, unidades: [], removidos: [], alterado: 0 };
 let CFG = { owner: 'danilocarvalho-Brio', repo: 'brio-obras-dados', branch: 'main', token: '', ultimaSync: 0, auto: true };
-let UI = { marca: 'Todas', filtroStatus: 'todos', faseTab: 'todas', relFotos: true, relChk: true, relMax: 6, relProj: true, relPend: true, pendTipo: '' };
+let UI = { marca: 'Todas', filtroStatus: 'todos', faseTab: 'todas', relFotos: true, relChk: true, relMax: 6, relProj: true, relPend: false, pendTipo: '' };
 
 let _salvarT = null;
 function salvar() {
@@ -382,7 +382,6 @@ async function telaPainel(app) {
     <div class="janela"><b>${esc(jTxt)}</b><div class="bar"><span style="width:${j.pct}%"></span></div><span class="muted">${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}</span></div>
     <div class="kpis">
       <div class="kpi dest"><small>Avanço físico</small><b>${pctTxt(r.pct)}</b></div>
-      <div class="kpi" onclick="document.getElementById('sec-pend').scrollIntoView({behavior:'smooth'})"><small>Pendências abertas</small><b style="${npend ? 'color:var(--can)' : ''}">${npend}</b></div>
       <div class="kpi"><small>Projetos</small><b>${r.ativos}</b></div>
       <div class="kpi"><small><span class="dot con"></span> Concluídos</small><b>${r.c.con}</b></div>
       <div class="kpi"><small><span class="dot and"></span> Em andamento</small><b>${r.c.and}</b></div>
@@ -394,8 +393,6 @@ async function telaPainel(app) {
     <div class="chips">${marcas.map(m => `<button class="chip ${UI.marca === m ? 'on' : ''}" onclick="UI.marca='${esc(m)}';render()">${esc(m)}</button>`).join('')}
       ${ehAdmin() ? `<span style="flex:1"></span><button class="chip" onclick="modalUnidade()">${ICO.plus} Nova unidade</button>` : ''}</div>
     <div class="grid">${lista.map(u => cardUnidade(u, nf[u.id] || 0)).join('')}</div>
-    <h2 class="sec" id="sec-pend">Pendências em aberto (${npend})</h2>
-    ${pendPainelHtml(lista)}
     <h2 class="sec">Últimas atualizações</h2>
     ${feedHtml(lista)}
     <p class="muted" style="margin-top:18px">Avanço ponderado pelo peso de cada projeto na proposta da unidade; cancelados não entram no cálculo.</p>
@@ -517,7 +514,7 @@ async function telaUnidade(app, uid) {
       </div>
     </div>
     <h2 class="sec">Projetos</h2>
-    <div class="chips">${[['todos', 'Todos'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label]), ['pend', `Com pendência (${u.projetos.filter(p => pendAbertas(p).length).length})`]].map(([k, l]) => `<button class="chip ${filtro === k ? 'on' : ''}" onclick="UI.filtroStatus='${k}';render()">${l}</button>`).join('')}</div>
+    <div class="chips">${[['todos', 'Todos'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])].map(([k, l]) => `<button class="chip ${filtro === k ? 'on' : ''}" onclick="UI.filtroStatus='${k}';render()">${l}</button>`).join('')}</div>
     ${html || '<div class="vazio">Nenhum projeto neste filtro.</div>'}
   </div>`;
 }
@@ -588,7 +585,7 @@ async function telaProjeto(app, uid, pid) {
         <button class="x" onclick="editPost('${x.id}')" title="editar">✎</button><button class="x" onclick="delPost('${x.id}')" title="excluir">✕</button></div><div class="pt">${esc(x.txt).replace(/\n/g, '<br>')}</div></div>`).join('') || '<p class="muted">Nenhuma observação publicada ainda.</p>'}</div>
     </div>
 
-    <div class="card">
+    <div class="card" style="display:none">
       <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Pendências — o que falta (${pendAbertas(p).length} aberta(s))</h2></div>
       <div class="chkhead" style="margin-top:8px"><b style="color:var(--navy)">Registrar o que falta${(p.pend || []).length > pendAbertas(p).length ? ` · ${(p.pend || []).length - pendAbertas(p).length} resolvida(s)` : ''}</b>
         <button class="btn sm gold" onclick="modalPend()">${ICO.plus} Pendência</button></div>
@@ -870,7 +867,6 @@ async function telaCrono(app, uid) {
     atraso: ['Em atraso', p => emAtraso(p, hoje)],
     and: ['Em andamento', p => p.status === 'and'],
     con: ['Concluídas', p => p.status === 'con'],
-    pend: ['Com pendência', p => pendAbertas(p).length > 0],
   };
   const passa = (FIL[filtro] || FIL.todas)[1];
   const opts = v => { const vals = [...Array(21).keys()].map(i => i * 5); if (!vals.includes(v)) vals.push(v); return vals.sort((a, b) => a - b).map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${x}%</option>`).join(''); };
@@ -932,9 +928,7 @@ async function telaCrono(app, uid) {
       <div class="chead"><span>Item</span><span>Atividade</span>${escalaG(u)}<span>% exec.</span></div>
       ${html || '<div class="vazio">Nenhuma atividade neste filtro.</div>'}
     </div>
-    <p class="muted">Lance o % executado de cada atividade no seletor à direita (o status muda sozinho: 0% não iniciada, 100% concluída). Toque na atividade para fotos, observações, pendências, checklist e para ajustar as datas previstas. A linha azul marca hoje; a barra dourada é o executado dentro do período previsto.</p>
-    <h2 class="sec">Pendências da obra</h2>
-    ${pendPainelHtml([u])}
+    <p class="muted">Lance o % executado de cada atividade no seletor à direita (o status muda sozinho: 0% não iniciada, 100% concluída). Toque na atividade para fotos, observações, checklist e para ajustar as datas previstas. A linha azul marca hoje; a barra dourada é o executado dentro do período previsto.</p>
     <h2 class="sec">Últimas atualizações</h2>
     ${feedHtml([u], 12)}
   </div>`;
@@ -1181,7 +1175,7 @@ async function relUnidade(app, uid) {
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
     <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
-    <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
+`) + `
   <div class="rel"><div class="pg">${relTopo(sem ? 'RELATÓRIO SEMANAL DE ANDAMENTO' : 'RELATÓRIO DE ANDAMENTO')}<div class="pg-in">
     <div class="rtitle">${esc(u.nome)}</div><div class="rsub"><b style="color:var(--gold)">${nomeSem(sem)}</b> · ${esc(u.marca)} · ${esc(u.proposta || '')}</div>
     <div class="rbox"><div><small>Contratante</small>${esc(u.contratante || '—')}</div><div><small>Proposta</small>${esc(u.proposta || '—')}</div><div><small>Período da obra</small>${fmtD(u.inicio)} a ${fmtD(u.termino)}</div>
@@ -1251,7 +1245,7 @@ async function relCrono(app, uid) {
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
     <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
-    <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
+`) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO SEMANAL DE OBRA')}<div class="pg-in">
     <div class="rtitle">${esc(u.nome)}</div><div class="rsub"><b style="color:var(--gold)">${nomeSem(sem)}</b> · situação em ${fmtD(ref)} · ${esc(u.proposta || '')}</div>
     <div class="rbox"><div><small>Contratante</small>${esc(u.contratante || '—')}</div><div><small>Proposta</small>${esc(u.proposta || '—')}</div><div><small>Prazo da obra</small>${fmtD(u.inicio)} a ${fmtD(u.termino)}</div>
@@ -1288,7 +1282,7 @@ async function relGeral(app) {
     <table class="rt"><tbody>${u.projetos.map(p => `<tr><td style="width:12mm">${esc(p.item)}</td><td>${esc(p.desc)}${(p.posts || []).length ? (x => `<br><span style="color:#6b6e80;font-size:8pt">${fmtTs(x.ts)} — ${esc(x.txt.split('\n')[0].slice(0, 160))}</span>`)([...p.posts].sort((a, b) => b.ts - a.ts)[0]) : ''}</td><td class="c" style="width:26mm">${stTag(p)}</td><td class="r" style="width:14mm">${pctTxt(avancoProj(p))}</td></tr>`).join('')}</tbody></table></div>`).join('') : '';
   const j = janelaInfo();
   app.innerHTML = relBarra(HOME_OBRAS(), `<label><input type="checkbox" ${UI.relProj ? 'checked' : ''} onchange="UI.relProj=this.checked;render()"> Lista de projetos por unidade</label>
-    <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
+`) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO GERAL DE ANDAMENTO')}<div class="pg-in">
     <div class="rtitle">Obras de Fim de Ano 26/27</div><div class="rsub">Situação em ${fmtD(isoDia())} · janela ${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}${!j.antes && !j.depois ? ` · dia ${j.dia} de ${j.tot}` : ''}</div>
     <div class="rk"><div class="d"><b>${pctTxt(r.pct)}</b><small>Avanço físico geral</small></div><div><b>${us.length}</b><small>Unidades</small></div><div><b>${r.c.con}/${r.ativos}</b><small>Projetos concluídos</small></div><div><b>${r.c.and}</b><small>Em andamento</small></div><div><b>${r.c.nao}</b><small>Não iniciados</small></div></div>
@@ -1614,8 +1608,8 @@ const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome ||
 function navLado(rota) {
   const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
-  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a>${pend}<a href="#/fin" ${on(rota === 'fin')}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
-    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a>${pend}<a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
+  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(rota === 'fin')}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
+    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
 }
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
@@ -1695,28 +1689,28 @@ async function telaInicio(app) {
   const rs = rbs(), aAprovar = rs.filter(x => x.status === 'pend'), aPagar = rs.filter(x => x.status === 'apr');
   const mes = mesDe(hoje), pagosMes = rs.filter(x => x.status === 'pago' && mesDe(x.pagoEm) === mes);
   const custoMes = rs.filter(x => (x.status === 'apr' || x.status === 'pago') && mesDe(x.data) === mes);
-  const atencao = us.map(u => { const k = ehCrono(u) || false /* cronograma só nas obras em modo cronograma (Eleva) */ ? cronoK(u.projetos, hoje) : null; const np = u.projetos.reduce((b, p) => b + pendAbertas(p).length, 0); return { u, k, np, atr: k && k.desvio < -10 }; }).filter(x => x.atr || x.np);
   const eq = S.equipe || [];
+  const atencao = us.map(u => { const k = ehCrono(u) || false /* cronograma só nas obras em modo cronograma (Eleva) */ ? cronoK(u.projetos, hoje) : null; const np = u.projetos.reduce((b, p) => b + pendAbertas(p).length, 0); return { u, k, np, atr: k && k.desvio < -10 }; }).filter(x => x.atr || x.np);
   app.innerHTML = topo({ titulo: 'Brio Engenharia', sub: `Visão geral · ${fmtD(hoje)}`, acoes: `<button class="ico" onclick="ir('/config')">${ICO.gear}</button>` }) + `
   <div class="wrap">
     ${!S.unidades.length ? `<div class="card vazio"><b>Nenhum dado neste aparelho ainda.</b><br><br>Configure a sincronização para receber as obras.<br><br><button class="btn" onclick="ir('/config')">${ICO.gear} Abrir configurações</button></div>` : ''}
     <div class="kpis">
       <div class="kpi dest" onclick="ir('/fda')"><small>Avanço · fim de ano</small><b>${pctTxt(r.pct)}</b></div>
       <div class="kpi" onclick="ir('/fda')"><small>Obras ativas</small><b>${us.length}</b></div>
-      <div class="kpi" onclick="ir('/fda');setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},300)"><small>Pendências abertas</small><b style="${npend ? 'color:var(--can)' : ''}">${npend}</b></div>
+      <div class="kpi" onclick="ir('/equipe')"><small>Equipe de campo</small><b>${eq.length}</b></div>
       <div class="kpi" onclick="ir('/fin')"><small>Reembolsos a aprovar</small><b style="${aAprovar.length ? 'color:var(--and)' : ''}">${aAprovar.length}</b><span class="kv">${brl(soma(aAprovar))}</span></div>
     </div>
     <h2 class="sec">Áreas</h2>
     <div class="mods">
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
-        <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)} · ${npend} pendência(s)</span></div><em>›</em></a>
+        <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
       <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro</b><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
       <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
-      <a class="mod" href="#/rel/geral"><i>${ICO.doc}</i><div><b>Relatório geral</b><span>Andamento de todas as unidades, pendências e projetos (PDF).</span></div><em>›</em></a>
+      <a class="mod" href="#/rel/geral"><i>${ICO.doc}</i><div><b>Relatório geral</b><span>Andamento de todas as unidades e projetos (PDF).</span></div><em>›</em></a>
     </div>
     <h2 class="sec">Precisa de atenção</h2>
-    ${atencao.length ? `<div class="card hist">${atencao.map(x => `<div><b>${x.atr ? `<span class="nc-badge">Atrasada</span><br>${ppTxt(x.k.desvio)}` : `${x.np} pendência(s)`}</b><span><a href="#/u/${encodeURIComponent(x.u.id)}"><b>${esc(x.u.nome)}</b></a> · ${esc(x.u.acomp || '')}<br>${x.atr ? `Previsto ${pctTxt(x.k.prev)} · realizado ${pctTxt(x.k.real)}` : ''}${x.atr && x.np ? ' · ' : ''}${x.np ? `${x.np} pendência(s) aberta(s)` : ''}</span></div>`).join('')}</div>` : '<div class="card muted">Tudo em dia: nenhuma obra atrasada e nenhuma pendência aberta.</div>'}
+    ${atencao.length ? `<div class="card hist">${atencao.map(x => `<div><b>${x.atr ? `<span class="nc-badge">Atrasada</span><br>${ppTxt(x.k.desvio)}` : `${x.np} pendência(s)`}</b><span><a href="#/u/${encodeURIComponent(x.u.id)}"><b>${esc(x.u.nome)}</b></a> · ${esc(x.u.acomp || '')}<br>${x.atr ? `Previsto ${pctTxt(x.k.prev)} · realizado ${pctTxt(x.k.real)}` : ''}${x.atr && x.np ? ' · ' : ''}${x.np ? `${x.np} pendência(s) aberta(s)` : ''}</span></div>`).join('')}</div>` : '<div class="card muted">Tudo em dia: nenhuma obra atrasada.</div>'}
     <h2 class="sec">Últimas atualizações das obras</h2>
     ${feedHtml(us, 8)}
   </div>`;
