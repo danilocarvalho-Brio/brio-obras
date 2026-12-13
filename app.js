@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.4.2';
+const APP_VERSAO = '3.4.3';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2367,6 +2367,15 @@ function moNome() {
     const cli = $('#mo-cli'); if (cli && !cli.value.trim()) cli.value = v.contratante || '';
   }, 250);
 }
+/* liga a obra do financeiro à unidade do acompanhamento sozinho, pelo nome (ex.: "Reforma pH Jockey" ↔ "pH Jockey"):
+   traz o avanço físico, o alerta de gasto adiantado e os reembolsos aprovados da equipe. Só liga se houver uma única unidade livre. */
+function uidPorNome(nome, oid) {
+  const n = ' ' + semAc(nome).replace(/[^a-z0-9]+/g, ' ') + ' ', usados = new Set(finObras().filter(x => x.id !== oid && x.uid).map(x => x.uid));
+  const c = unidadesOrdenadas().filter(u => !usados.has(u.id) && u.nome && n.includes(' ' + semAc(u.nome).replace(/[^a-z0-9]+/g, ' ').trim() + ' '));
+  if (!c.length) return '';
+  const max = Math.max(...c.map(u => u.nome.length)), top = c.filter(u => u.nome.length === max); // "Elite Campo Grande 1" vence "Elite Campo Grande"
+  return top.length === 1 ? top[0].id : '';
+}
 /* código da obra nas notas fiscais: sequência CO### (CO008 já foi usado antes do app) */
 function proxCodNota() {
   const ns = [...(FIN.obras || []).map(o => o.codNota), ...(FIN.receb || []).map(r => r.codObra)].map(c => (String(c || '').toUpperCase().match(/^CO(\d+)$/) || [])[1]).filter(Boolean).map(Number);
@@ -2382,8 +2391,7 @@ function modalObra(id) {
     <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey" oninput="moNome()">
     <div class="row2"><div><label class="f">Proposta aprovada</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="preenchida pelo nome" oninput="_moPropMan=!!this.value.trim()"></div>
       <div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div></div>
-    <div class="row2"><div><label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div><label class="f">Ligar ao acompanhamento</label><select class="i" id="mo-uid"><option value="">Nenhum</option>${unidadesOrdenadas().filter(u => !usados.has(u.id) || u.id === o.uid).map(u => `<option value="${u.id}" ${o.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
+    <label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="row2"><div><label class="f">Início</label><input class="i" type="date" id="mo-ini" value="${esc(o.ini || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mo-fim" value="${esc(o.fim || '')}"></div></div>
     <div class="fbox"><label class="f" style="margin-top:0">Valor da obra (venda) *</label><div class="money"><span>R$</span><input class="i" id="mo-val" inputmode="decimal" value="${valBR(o.valor)}" placeholder="0,00" oninput="moCalc()"></div>
       <div class="row2"><div><label class="f">Meta de resultado líquido (LL %)</label><input class="i" id="mo-meta" inputmode="decimal" value="${pctIn(o.meta)}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}" oninput="moCalc()"></div>
@@ -2405,7 +2413,7 @@ function salvarObra(id) {
   const nome = $('#mo-nome').value.trim(); if (!nome) return toast('Informe o nome da obra.');
   const mt = $('#mo-meta').value.trim(), ip = $('#mo-imp').value.trim();
   let o = id ? finObra(id) : null; if (!o) { o = { id: novoId(), cod: proxCodigo(), criado: agora() }; FIN.obras.push(o); }
-  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc: {}, meta: mt === '' ? '' : numBR(mt), imp: ip === '' ? '' : numBR(ip), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
+  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: o.uid || uidPorNome(nome, o.id), ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc: {}, meta: mt === '' ? '' : numBR(mt), imp: ip === '' ? '' : numBR(ip), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`Obra ${o.cod} salva.`); ir(`/fin/obra/${o.id}`); render();
 }
 function excluirObra(id) {
@@ -2425,7 +2433,7 @@ async function telaFinObra(app, id) {
         <div class="mt"><span style="width:${n.V ? Math.max(0, Math.min(100, (n.margProj || 0) / Math.max(n.meta, 1) * 100)) : 0}%"></span><i style="left:100%"></i></div><em class="${s.k === 'ok' ? 'ok' : 'nok'}">${s.i} ${s.t}</em></div>
       <div class="fkc"><small>Valor da obra</small><b>${brl(n.V)}</b><span>${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
       <div class="fkc"><small>Custo realizado</small><b>${brl(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl(n.O)} ${n.porMeta ? 'do teto' : 'orçado'}` : n.porMeta ? 'informe o valor da obra' : 'sem orçamento'}${n.aPagar ? ` · ${brl(n.aPagar)} a pagar` : ''}</span></div>
-      <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'ligue ao acompanhamento para medir'}</span></div>
+      <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'fora do acompanhamento de campo'}</span></div>
     </div>
     ${n.porMeta ? blocoTeto(o, n) : `<div class="fgrid">
       <section class="fcard"><header><h3>Orçado × realizado por linha</h3></header>${graficoLinhas(n.orc, n.real)}</section>
