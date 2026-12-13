@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.15.1';
+const APP_VERSAO = '3.16.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1869,6 +1869,21 @@ document.addEventListener('input', e => { // fase de captura: formata antes dos 
 const iniciais = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || 'EQ';
 const rbs = () => (S.reembolsos || []).filter(r => !r.del);
 /* v3.14: a administração (Danilo, financeiro) também pede reembolso — fica registrado e passa pela mesma aprovação */
+/* v3.16: Danilo e Financeiro usam o mesmo token; cada aparelho da administração diz uma vez quem o usa.
+   Os dois veem exatamente a mesma coisa; muda só quem aparece nas decisões e quem recebe os avisos. */
+function quemAparelhoModal(depois) {
+  const ls = rbPessoasEscr();
+  modal(`<div class="modal"><h3>Quem usa este aparelho?</h3>
+    <p class="muted" style="margin:0 0 10px">Você e o financeiro veem exatamente as mesmas informações. Isto só serve para registrar quem aprovou ou recusou cada reembolso e para avisar a pessoa certa. Dá para trocar depois na Agenda.</p>
+    <div class="acts" style="flex-wrap:wrap">${ls.map(p => `<button class="btn gold" onclick="quemAparelhoOk('${esc(p.id)}')">${esc(p.nome)}</button>`).join('')}</div></div>`);
+  quemAparelhoModal._depois = depois;
+}
+async function quemAparelhoOk(id) {
+  const p = rbPessoasEscr().find(x => x.id === id); if (!p) return;
+  if (p.novo) { S.agPessoas = S.agPessoas || []; S.agPessoas.push({ id: p.id, nome: p.nome, adm: true, topico: agTopico(), upd: agora() }); salvar(); }
+  CFG.agEu = id; await DB.put('cfg', CFG); fecharModal(); toast(`Este aparelho: ${p.nome}.`);
+  const f = quemAparelhoModal._depois; quemAparelhoModal._depois = null; if (f) f(); else render();
+}
 function rbPessoasEscr() {
   const ls = agPessoas().filter(p => p.adm || !(S.equipe || []).some(a => a.id === p.id)).map(p => ({ id: p.id, nome: p.nome }));
   if (!ls.some(p => /financeiro/i.test(p.nome))) ls.push({ id: 'adm-financeiro', nome: 'Financeiro', novo: true });
@@ -1970,6 +1985,20 @@ async function avisarDecisoes() {
   if (!ehAdmin()) return; let n = 0;
   if (!CFG.decAvIni) { rbs().forEach(r => { const k = rbChaveDec(r); if (k && r.avisoDec !== k && (r.upd || 0) < _rbCarga) { r.avisoDec = k; tocar(r); n++; } }); CFG.decAvIni = agora(); await DB.put('cfg', CFG); } // decisões de antes da v3.13 não geram aviso
   if (navigator.onLine) agGarantir();
+  // v3.16: decisão (aprovar/recusar) tomada por outra pessoa da administração (ex.: Financeiro) avisa o Danilo.
+  // Mesmo token, aparelhos diferentes: quem decidiu fica em r.decisao.porId ("Quem usa este aparelho"); só o aparelho de quem decidiu envia.
+  const dan = agVivos(S.agPessoas).find(x => x.id === 'danilo');
+  for (const r of navigator.onLine && dan && dan.topico ? rbs() : []) {
+    if (!(r.status === 'apr' || r.status === 'rec') || !r.decisao || !r.decisao.porId || r.decisao.porId === 'danilo' || r.decisao.porId !== agEuId()) continue;
+    const k = rbChaveDec(r); if (!k || r.avisoAdm === k) continue;
+    const desc = String(r.desc || CATS[r.cat] || '').slice(0, 60), ob = nomeUnidade(r.uid), quem = agPrim(r.decisao.por || agNome(r.decisao.porId)), de = r.pessoaNome || nomePessoa(r.pessoaId);
+    const m = r.status === 'apr' ? { t: `${quem} aprovou o reembolso ${r.num}`, b: `Pedido de ${de}: ${desc} · ${ob}.`, tag: 'white_check_mark' }
+      : { t: `${quem} recusou o reembolso ${r.num}`, b: `Pedido de ${de}: ${desc} · ${ob}.\nMotivo: ${r.motivo || '-'}`, tag: 'x' };
+    try {
+      const res = await fetch('https://ntfy.sh/' + encodeURIComponent(dan.topico), { method: 'POST', body: m.b, headers: { Title: m.t.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: m.tag, Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } });
+      if (res.ok) { r.avisoAdm = k; tocar(r); n++; }
+    } catch (e) { break; }
+  }
   for (const r of navigator.onLine ? rbs() : []) {
     const k = rbChaveDec(r); if (!k || r.avisoDec === k || !r.pessoaId) continue;
     if (r.pessoaId === agEuId()) { r.avisoDec = k; tocar(r); n++; continue; } // o próprio pedido: não avisa a si mesmo
@@ -2381,9 +2410,10 @@ const ST_ACAO = { apr: 'Aprovado', rec: 'Recusado', pago: 'Pago', pend: 'Voltou 
 function rbDecidir(id, st, lote) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
   if (st === 'rec' && !lote && !r._motivoOk) return rbRecusarModal(id);
+  if (ehAdmin() && !CFG.agEu && !lote) return quemAparelhoModal(() => rbDecidir(id, st, lote)); // precisa saber quem decide (mesmo token para Danilo e Financeiro)
   delete r._motivoOk;
-  const quem = CFG.nome || 'Brio';
-  if (st === 'apr' || st === 'rec') r.decisao = { por: quem, ts: agora() };
+  const quem = ehAdmin() ? agNome(agEuId()) : (CFG.nome || 'Brio');
+  if (st === 'apr' || st === 'rec') r.decisao = { por: quem, porId: agEuId(), ts: agora() };
   if (st === 'pago') r.pagoEm = isoDia(); else delete r.pagoEm;
   if (st === 'pend') { delete r.decisao; r.motivo = ''; }
   r.status = st; (r.hist = r.hist || []).push({ ts: agora(), txt: `${ST_ACAO[st]} por ${quem}${st === 'rec' && r.motivo ? ' · motivo: ' + r.motivo : ''}` });
@@ -2401,7 +2431,9 @@ function rbRecusarOk(id) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return; r.motivo = m; r._motivoOk = true; fecharModal(); rbDecidir(id, 'rec');
 }
 function rbLote(ids, st, txt) {
-  if (!ids.length || !confirm(txt)) return;
+  if (!ids.length) return;
+  if (ehAdmin() && !CFG.agEu) return quemAparelhoModal(() => rbLote(ids, st, txt));
+  if (!confirm(txt)) return;
   ids.forEach(id => rbDecidir(id, st, true)); salvar(); render(); toast(`${ids.length} pedido(s) atualizado(s). Avisando quem pediu…`); avisarDecisoes().then(() => syncAgora(false)).catch(() => {});
 }
 function tabelaCentros(ls) {
@@ -4906,6 +4938,7 @@ async function iniciar() {
   $('#file-import').addEventListener('change', e => { if (e.target.files[0]) importarArquivo(e.target.files[0]); e.target.value = ''; });
   window.addEventListener('online', () => { atualizarSelo(); syncAgendar(1500); });
   window.addEventListener('offline', atualizarSelo);
+  if (ehAdmin() && CFG.token && !CFG.agEu) setTimeout(() => { if (!CFG.agEu && !$('#modal-root').innerHTML) quemAparelhoModal(); }, 2500); // v3.16: pergunta uma vez quem usa o aparelho
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAgendar(1500); });
   setInterval(() => { if ((S.alterado || 0) > (CFG.ultimaSync || 0)) syncAgendar(100); }, 120000);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
