@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.12.0';
+const APP_VERSAO = '3.12.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2044,14 +2044,14 @@ async function telaAgenda(app) {
   const fut = todos.filter(x => x.data >= ini && x.data <= fim && !(x.src === 'plan' && x.feito && x.data >= hoje && false)).sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')));
   const dias = [...new Set(fut.map(x => x.data))];
   const linha = x => `<div class="agli ${x.src === 'plan' && x.feito ? 'feito' : ''}" onclick="${x.src === 'plan' ? `planModal('${esc(x.uid)}','${esc(x.id)}')` : `agModal('${esc(x.id)}')`}">
-    <div class="agh">${x.hora ? esc(x.hora) : '<span class="muted">dia</span>'}</div><i class="agc" style="background:${agCor(x.dono)}"></i>
+    <div class="agh">${x.hora ? esc(x.hora) + (x.horaFim ? `<small>até ${esc(x.horaFim)}</small>` : '') : '<span class="muted">dia</span>'}</div><i class="agc" style="background:${agCor(x.dono)}"></i>
     <div class="agt"><b>${x.src === 'plan' ? (PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro)[1] + ' ' : ''}${esc(agTxtItem(x))}</b>
-      <span class="muted">${esc(agPrim(agNome(x.dono)))}${x.src === 'plan' ? ' · ' + esc(nomeUnidade(x.uid)) : ''}${x.local ? ' · ' + esc(x.local) : ''}${x.priv ? ' · 🔒 só você' : ''}${x.src === 'plan' && x.feito ? ' · feito' : ''}</span></div></div>`;
+      <span class="muted">${esc(agPrim(agNome(x.dono)))}${x.src === 'plan' ? ' · ' + esc(nomeUnidade(x.uid)) : ''}${x.local ? ' · ' + esc(x.local) : ''}${x.prev ? ' · horário previsto' : ''}${x.priv ? ' · 🔒 só você' : ''}${x.src === 'plan' && x.feito ? ' · feito' : ''}</span></div></div>`;
   const rotDia = d => d === hoje ? 'Hoje' : d === somaDias(hoje, 1) ? 'Amanhã' : `${diaSem(d)}, ${fmtD(d).slice(0, 5)}`;
   app.innerHTML = topo({ titulo: 'Agenda', sub: `${ps.length} pessoa(s) · ${ehAdmin() ? 'você: ' + agNome(me) : agNome(me)}` }) + `
   <div class="wrap">
     <div class="agbar"><div class="lsum propf"><button class="${f === 'todos' ? 'on' : ''}" onclick="UI.agQuem='todos';render()">Todos</button>${ps.map(p => `<button class="${f === p.id ? 'on' : ''}" onclick="UI.agQuem='${esc(p.id)}';render()"><i class="agc" style="background:${agCor(p.id)}"></i>${esc(agPrim(p.nome))}${p.id === me ? ' (você)' : ''}</button>`).join('')}</div>
-      <button class="btn gold" onclick="agModal()">${ICO.plus} Compromisso</button></div>
+      <div class="agbt"><button class="btn lt" onclick="agTicket()">${ICO.share} Enviar agenda</button><button class="btn gold" onclick="agModal()">${ICO.plus} Compromisso</button></div></div>
     ${atr.length ? `<div class="card"><h3 class="rdoh plat">Atrasados do planejamento <span class="muted">${atr.length}</span></h3>${atr.sort((a, b) => a.data.localeCompare(b.data)).map(x => `<div class="agdatr">${fmtD(x.data).slice(0, 5)}</div>${linha(x)}`).join('')}</div>` : ''}
     <div class="card agcal">${dias.length ? dias.map(d => `<div class="agdia ${d === hoje ? 'hj' : ''} ${d < hoje ? 'pass' : ''}">${rotDia(d)}</div>${fut.filter(x => x.data === d).map(linha).join('')}`).join('') : `<p class="muted">Nada marcado nos próximos ${UI.agDias || 45} dias${f !== 'todos' ? ' para ' + esc(agPrim(agNome(f))) : ''}.</p>`}
       <div class="acts"><button class="btn sm lt" onclick="UI.agPass=!UI.agPass;render()">${UI.agPass ? 'Esconder' : 'Ver'} os últimos 30 dias</button><button class="btn sm lt" onclick="UI.agDias=(UI.agDias||45)+60;render()">Ver mais adiante</button></div></div>
@@ -2073,7 +2073,9 @@ function agModal(id) {
   const x = id ? agVivos(S.agenda).find(a => a.id === id) : null, me = agEuId(), meu = !x || x.dono === me || ehAdmin();
   modal(`<div class="modal"><h3>${x ? (meu ? 'Editar compromisso' : 'Compromisso') : 'Novo compromisso'}</h3>
     <label class="f">O quê?</label><input class="i" id="ag-tit" value="${esc(x ? x.titulo : '')}" placeholder="Ex.: reunião com a Infra da Salta" ${meu ? '' : 'disabled'}>
-    <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="ag-data" value="${esc(x ? x.data : isoDia())}" ${meu ? '' : 'disabled'}></div><div><label class="f">Hora</label><input class="i" type="time" id="ag-hora" value="${esc(x ? x.hora || '' : '')}" ${meu ? '' : 'disabled'}></div></div>
+    <label class="f">Data</label><input class="i" type="date" id="ag-data" value="${esc(x ? x.data : isoDia())}" ${meu ? '' : 'disabled'}>
+    <div class="row2"><div><label class="f">Início</label><input class="i" type="time" id="ag-hora" value="${esc(x ? x.hora || '' : '')}" ${meu ? '' : 'disabled'}></div><div><label class="f">Até (opcional)</label><input class="i" type="time" id="ag-fim" value="${esc(x ? x.horaFim || '' : '')}" ${meu ? '' : 'disabled'}></div></div>
+    <label class="chkl"><input type="checkbox" id="ag-prev" ${x && x.prev ? 'checked' : ''} ${meu ? '' : 'disabled'}> Horário previsto (pode sofrer ajuste)</label>
     <label class="f">Local</label><input class="i" id="ag-loc" value="${esc(x ? x.local || '' : '')}" placeholder="Ex.: Elite Tijuca / online" ${meu ? '' : 'disabled'}>
     ${ehAdmin() ? `<label class="f">De quem é o compromisso</label><select class="i" id="ag-dono">${agPessoas().map(p => `<option value="${esc(p.id)}" ${(x ? x.dono : me) === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>` : ''}
     <label class="f">Observações</label><textarea class="i" id="ag-obs" rows="2" ${meu ? '' : 'disabled'}>${esc(x ? x.obs || '' : '')}</textarea>
@@ -2085,9 +2087,101 @@ function agSalvar(id) {
   const tit = $('#ag-tit').value.trim(), data = $('#ag-data').value; if (!tit) return toast('Descreva o compromisso.'); if (!data) return toast('Informe a data.');
   S.agenda = S.agenda || []; let x = id ? S.agenda.find(a => a.id === id) : null;
   if (!x) { x = { id: 'ag-' + novoId(), criado: agora(), por: agEuId() }; S.agenda.push(x); }
-  Object.assign(x, { titulo: tit, data, hora: $('#ag-hora').value, local: $('#ag-loc').value.trim(), obs: $('#ag-obs').value.trim(), priv: $('#ag-priv').checked, dono: $('#ag-dono') ? $('#ag-dono').value : agEuId(), upd: agora() });
+  Object.assign(x, { titulo: tit, data, hora: $('#ag-hora').value, horaFim: $('#ag-fim').value, prev: $('#ag-prev').checked, local: $('#ag-loc').value.trim(), obs: $('#ag-obs').value.trim(), priv: $('#ag-priv').checked, dono: $('#ag-dono') ? $('#ag-dono').value : agEuId(), upd: agora() });
   salvar(); fecharModal(); render(); toast('Compromisso salvo.');
 }
+/* ---------- "ticket" da agenda: texto pronto para o WhatsApp, no formato que o usuário já usa com a equipe ---------- */
+const AG_DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const agH = h => { if (!h) return ''; const [a, b] = h.split(':'); return `${+a}h${b && b !== '00' ? b : ''}`; };
+function agSemana(desloc) { // segunda a domingo; no fim de semana, a semana que vem
+  const d = new Date(isoDia() + 'T12:00'), w = d.getDay(), seg = somaDias(isoDia(), (w === 0 ? 1 : w === 6 ? 2 : 1 - w) + 7 * (desloc || 0)); return [seg, somaDias(seg, 6)];
+}
+function agTicketTexto() {
+  const quem = $('#tk-quem').value, per = $('#tk-per').value, comPlan = $('#tk-plan').checked;
+  let [ini, fim] = per === 'sem' ? agSemana(0) : per === 'prox' ? agSemana(1) : per === 'hoje' ? [isoDia(), isoDia()] : per === '7' ? [isoDia(), somaDias(isoDia(), 6)] : [$('#tk-ini').value, $('#tk-fim').value];
+  $('#tk-datas').style.display = per === 'pers' ? '' : 'none'; if (!ini || !fim) return;
+  const ls = agItens().filter(x => x.dono === quem && !x.priv && x.data >= ini && x.data <= fim && (comPlan || x.src !== 'plan') && !(x.src === 'plan' && x.feito))
+    .sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')));
+  const dias = [...new Set(ls.map(x => x.data))], d1 = dias[0] || ini, d2 = dias[dias.length - 1] || fim, eu1 = quem === agEuId();
+  const lin = x => { const h = x.hora ? agH(x.hora) + (x.horaFim ? ' às ' + agH(x.horaFim) : '') : '';
+    const gen = /^visita t[ée]cnica$/i.test(String(x.titulo || '').trim());
+    const partes = x.src === 'plan' ? [nomeUnidade(x.uid), `${(PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro)[0].toLowerCase()}: ${x.titulo}${x.com ? ' com ' + x.com : ''}`]
+      : [x.local || x.titulo, x.local && !gen ? String(x.titulo) : ''];
+    if (x.prev) partes.push('horário previsto');
+    return `${h ? h + ' • ' : '• '}${partes.filter(Boolean).join(', ')}`; };
+  const per2 = d1 === d2 ? `de ${fmtD(d1).slice(0, 5)}` : `de ${fmtD(d1).slice(0, 2)}${d1.slice(5, 7) !== d2.slice(5, 7) ? '/' + d1.slice(5, 7) : ''} a ${fmtD(d2).slice(0, 5)}`;
+  const t = !ls.length ? `Nada marcado ${per2}.` : [`Equipe, segue ${eu1 ? 'minha agenda' : 'a agenda de ' + agPrim(agNome(quem))} ${per2}:`, '',
+    ...dias.flatMap(d => [`*${AG_DIAS[new Date(d + 'T12:00').getDay()]}, ${fmtD(d).slice(0, 5)}*`, ...ls.filter(x => x.data === d).map(lin), '']),
+    ...(ls.some(x => x.prev) ? ['Os horários previstos podem sofrer ajustes. Visitas extras serão alinhadas conforme o andamento do dia.'] : [])].join('\n').trim();
+  $('#tk-txt').value = t;
+  window._tk = { nome: agNome(quem), eu1, per: per2.replace(/^de /, ''), ano: d2.slice(0, 4), dias: dias.map(d => ({ rot: `${AG_DIAS[new Date(d + 'T12:00').getDay()]}, ${fmtD(d).slice(0, 5)}`, ls: ls.filter(x => x.data === d).map(x => { const s = lin(x); const i = s.indexOf(' • '); return { h: x.hora ? s.slice(0, i) : '', t: s.slice(i + 3).replace(/, horário previsto$/, ''), prev: !!x.prev }; }) })), prev: ls.some(x => x.prev) };
+  clearTimeout(window._tkT); window._tkT = setTimeout(agTicketImg, 150);
+}
+function agTicket() {
+  const me = agEuId();
+  modal(`<div class="modal"><h3>Enviar agenda</h3>
+    <div class="row2"><div><label class="f">De quem</label><select class="i" id="tk-quem" onchange="agTicketTexto()">${agPessoas().map(p => `<option value="${esc(p.id)}" ${p.id === me ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
+      <div><label class="f">Período</label><select class="i" id="tk-per" onchange="agTicketTexto()"><option value="sem">Esta semana</option><option value="prox">Próxima semana</option><option value="7">Próximos 7 dias</option><option value="hoje">Hoje</option><option value="pers">Escolher datas</option></select></div></div>
+    <div class="row2" id="tk-datas" style="display:none"><div><label class="f">De</label><input class="i" type="date" id="tk-ini" value="${isoDia()}" onchange="agTicketTexto()"></div><div><label class="f">Até</label><input class="i" type="date" id="tk-fim" value="${somaDias(isoDia(), 6)}" onchange="agTicketTexto()"></div></div>
+    <label class="chkl"><input type="checkbox" id="tk-plan" checked onchange="agTicketTexto()"> Incluir os itens do planejamento das obras</label>
+    <div class="tkprev"><img id="tk-img" alt="Agenda"></div>
+    <div class="acts" style="margin-top:8px"><button class="btn gold" onclick="agTicketEnviarImg()">${ICO.share} Enviar imagem</button><a class="btn lt" id="tk-baixar">Baixar imagem</a></div>
+    <details class="tkdet"><summary>Mandar só o texto</summary><label class="f">Mensagem (pode editar)</label><textarea class="i tktxt" id="tk-txt" rows="12"></textarea>
+    <div class="acts"><button class="btn lt" onclick="agTicketCopiar()">Copiar</button>${navigator.share ? `<button class="btn lt" onclick="navigator.share({text:$('#tk-txt').value}).catch(()=>{})">${ICO.share} Compartilhar</button>` : ''}<button class="btn" onclick="window.open('https://wa.me/?text='+encodeURIComponent($('#tk-txt').value),'_blank')">WhatsApp</button></div></details>
+    <p class="muted" style="margin:8px 0 0">Compromissos "só eu" não entram.</p><div class="acts"><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`);
+  agTicketTexto();
+}
+/* imagem do ticket (identidade Brio: azul-marinho #111143, dourado #B1822A, Arial) */
+function agTkQuebra(c, t, larg) { const ps = String(t).split(' '), ls = []; let l = ''; ps.forEach(p => { const n = l ? l + ' ' + p : p; if (c.measureText(n).width > larg && l) { ls.push(l); l = p; } else l = n; }); if (l) ls.push(l); return ls; }
+async function agTicketImg() {
+  const k = window._tk, el = $('#tk-img'); if (!k || !el) return;
+  const W = 1080, P = 64, NAVY = '#111143', GOLD = '#B1822A', c0 = document.createElement('canvas').getContext('2d');
+  // altura
+  c0.font = 'bold 30px Arial'; const TW = Math.max(150, ...k.dias.flatMap(d => d.ls.map(x => c0.measureText(x.h || 'Dia').width))) + 48;
+  c0.font = '30px Arial'; let h = 300 + 40;
+  k.dias.forEach(d => { h += 78; d.ls.forEach(x => { h += Math.max(1, agTkQuebra(c0, x.t, W - P * 2 - TW - 24).length) * 40 + (x.prev ? 32 : 0) + 22; }); h += 18; });
+  if (!k.dias.length) h += 80;
+  c0.font = '24px Arial'; const nota = k.prev ? agTkQuebra(c0, 'Os horários previstos podem sofrer ajustes. Visitas extras serão alinhadas conforme o andamento do dia.', W - P * 2) : [];
+  h += 40 + nota.length * 34 + 120;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = h; const c = cv.getContext('2d');
+  c.fillStyle = '#F6F6FA'; c.fillRect(0, 0, W, h);
+  // cabeçalho
+  c.fillStyle = NAVY; c.fillRect(0, 0, W, 300); c.fillStyle = GOLD; c.fillRect(0, 300, W, 8);
+  const logo = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = 'logo-branco.png'; });
+  if (logo) { const lh = 74, lw = logo.width * lh / logo.height; c.drawImage(logo, P, 52, lw, lh); }
+  c.textBaseline = 'alphabetic'; c.fillStyle = GOLD; c.font = 'bold 24px Arial'; c.textAlign = 'right'; c.fillText('AGENDA DA SEMANA', W - P, 96); c.textAlign = 'left';
+  c.fillStyle = '#FFFFFF'; c.font = 'bold 46px Arial'; c.fillText(k.eu1 ? 'Minha agenda' : 'Agenda de ' + agPrim(k.nome), P, 206);
+  c.fillStyle = GOLD; c.font = '32px Arial'; c.fillText(`${k.nome} · ${k.per}/${k.ano}`, P, 256);
+  // dias
+  let y = 340;
+  if (!k.dias.length) { c.fillStyle = '#6b6e80'; c.font = '30px Arial'; c.fillText('Nada marcado neste período.', P, y + 50); y += 80; }
+  k.dias.forEach(d => {
+    c.fillStyle = GOLD; c.fillRect(P, y + 14, 8, 44); c.fillStyle = NAVY; c.font = 'bold 34px Arial'; c.fillText(d.rot, P + 26, y + 50); y += 78;
+    d.ls.forEach(x => {
+      c.fillStyle = '#FFFFFF'; const ln = (c.font = '30px Arial', agTkQuebra(c, x.t, W - P * 2 - TW - 24)); const bh = Math.max(1, ln.length) * 40 + (x.prev ? 32 : 0) + 12;
+      c.beginPath(); c.roundRect ? c.roundRect(P, y - 4, W - P * 2, bh, 14) : c.rect(P, y - 4, W - P * 2, bh); c.fill();
+      c.fillStyle = GOLD; c.font = 'bold 30px Arial'; c.fillText(x.h || 'Dia', P + 24, y + 34);
+      c.fillStyle = NAVY; c.font = '30px Arial'; ln.forEach((l, i) => c.fillText(l, P + TW, y + 34 + i * 40));
+      if (x.prev) { c.fillStyle = '#8a8ca0'; c.font = 'italic 22px Arial'; c.fillText('horário previsto', P + TW, y + 34 + ln.length * 40 - 4); }
+      y += bh + 10;
+    });
+    y += 18;
+  });
+  // rodapé
+  y += 10; nota.forEach(l => { c.fillStyle = '#55586b'; c.font = '24px Arial'; c.fillText(l, P, y + 24); y += 34; });
+  c.fillStyle = NAVY; c.fillRect(0, h - 86, W, 86); c.fillStyle = GOLD; c.fillRect(0, h - 86, W, 4);
+  c.fillStyle = '#FFFFFF'; c.font = '22px Arial'; c.textAlign = 'center'; c.fillText(CONTATO.replace(/\s+·\s+/g, '  ·  '), W / 2, h - 36); c.textAlign = 'left';
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  window._tkArq = new File([blob], `Agenda ${agPrim(k.nome)} ${k.per.replace(/\//g, '-')}.png`, { type: 'image/png' });
+  if (el._url) URL.revokeObjectURL(el._url); el._url = URL.createObjectURL(blob); el.src = el._url;
+  const b = $('#tk-baixar'); if (b) { b.href = el._url; b.download = window._tkArq.name; }
+}
+function agTicketEnviarImg() {
+  const f = window._tkArq; if (!f) return;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: f.name }).catch(() => {});
+  else { const a = $('#tk-baixar'); if (a) a.click(); toast('Imagem baixada. Anexe no WhatsApp.'); }
+}
+function agTicketCopiar() { const t = $('#tk-txt').value; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Agenda copiada. Cole no WhatsApp.'), () => { $('#tk-txt').select(); document.execCommand('copy'); toast('Agenda copiada.'); }); }
 function agExcluir(id) { if (!confirm('Excluir este compromisso?')) return; const x = (S.agenda || []).find(a => a.id === id); if (x) { x.del = true; x.upd = agora(); salvar(); } fecharModal(); render(); }
 function agPesNovo() { const n = $('#ag-novo').value.trim(); if (!n) return toast('Informe o nome.'); S.agPessoas = S.agPessoas || []; S.agPessoas.push({ id: 'adm-' + novoId(), nome: n, adm: true, topico: agTopico(), upd: agora() }); salvar(); render(); toast(`${n} entrou na agenda.`); }
 function agPesExcluir(id) { const p = (S.agPessoas || []).find(x => x.id === id); if (!p || !confirm(`Remover ${p.nome} da agenda?`)) return; p.del = true; p.upd = agora(); salvar(); render(); }
