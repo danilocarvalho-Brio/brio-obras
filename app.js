@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.10.2';
+const APP_VERSAO = '3.11.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2611,7 +2611,13 @@ async function propRetornoEnviar() { // ajustes e decisões, cifrados para a cha
 }
 
 /* ---------- cálculos ---------- */
-const propSt = p => ((FIN.propDec || {})[p.k] || {}).status || p.status || 'Em elaboração';
+const propDecV = p => { const d = (FIN.propDec || {})[p.k]; return d && d.status && !(+p.stEm > +d.upd) ? d : null; }; // vale a marcação mais recente: app (celular/computador) ou REGISTRO
+const propSt = p => (propDecV(p) || {}).status || p.status || 'Em elaboração';
+function propHist(p) { // histórico de situação: REGISTRO/PC + app, sem repetir
+  const ev = [...(p.hist || []), ...(((FIN.propDec || {})[p.k] || {}).hist || [])], vis = new Set();
+  return ev.filter(e => { const k = e.s + '|' + (e.d || ''); if (vis.has(k)) return false; vis.add(k); return true; })
+    .sort((a, b) => String(a.d || '').localeCompare(String(b.d || '')) || (+a.em || 0) - (+b.em || 0));
+}
 const propVence = p => p.data && p.val ? isoDia(new Date(new Date(p.data + 'T12:00').getTime() + p.val * 864e5)) : '';
 const propStVis = p => { const s = propSt(p); return PROP_ABERTA.includes(s) && propVence(p) && propVence(p) < isoDia() ? 'Vencida' : s; };
 const propRevN = r => parseInt(String(r || '').replace(/\D/g, '')) || 0;
@@ -2641,7 +2647,7 @@ const propChip = s => `<span class="fst fst-${PROP_CHIP[s] || 'in'}">${s}</span>
 function propTopo(titulo, sub, at, voltar) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
   return topo({ titulo, sub, voltar: voltar || '/', acoes: `<span id="fin-selo" class="finselo"></span><button class="ico" onclick="finBloquear()" title="Bloquear">${ICO.cadeado}</button>` })
-    + `<div class="wrap fin">${at ? `<div class="fintabs">${a('reg', '/prop', 'Registro')}${a('cli', '/prop/cli', 'Por cliente')}${a('arq', '/prop/arq', 'Arquivos')}</div>` : ''}`;
+    + `<div class="wrap fin">${at ? `<div class="fintabs">${a('reg', '/prop', 'Registro')}${a('cli', '/prop/cli', 'Por cliente')}${a('arq', '/prop/arq', 'Pastas')}</div>` : ''}`;
 }
 async function propRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
@@ -2662,7 +2668,7 @@ async function telaFinProp(app) {
   if (!await propEsperar(app, 'reg')) return;
   const at = propAtuais(), f = UI.propF || 'abertas', q = (UI.propQ || '').toLowerCase();
   const abertas = at.filter(p => PROP_ABERTA.includes(propSt(p))), semResp = at.filter(p => propSt(p) === 'Enviada'), aprov = at.filter(p => propSt(p) === 'Aprovada'), perd = at.filter(p => ['Recusada', 'Cancelada'].includes(propSt(p)));
-  const vAb = abertas.reduce((s, p) => s + propCalc(p).vg, 0), vAp = aprov.reduce((s, p) => s + (+((FIN.propDec || {})[p.k] || {}).valor || +p.vContr || propCalc(p).vg), 0);
+  const vAb = abertas.reduce((s, p) => s + propCalc(p).vg, 0), vAp = aprov.reduce((s, p) => s + (+(propDecV(p) || {}).valor || +p.vContr || propCalc(p).vg), 0);
   const ls = (f === 'abertas' ? abertas : f === 'sem' ? semResp : f === 'aprov' ? aprov : f === 'perd' ? perd : at)
     .filter(p => !q || `${p.cod} ${p.rev} ${p.cliente} ${p.contratante} ${p.obj}`.toLowerCase().includes(q))
     .sort((a, b) => String(b.data).localeCompare(String(a.data)) || b._i - a._i);
@@ -2688,7 +2694,7 @@ async function telaFinPropDet(app, k) {
   app.innerHTML = propTopo('Proposta', '', '', '/prop') + '<div class="card"><p class="muted">Abrindo…</p></div></div>';
   const P = await propCarregar(); const p = P && propPorK(k); if (!p) { app.innerHTML = propTopo('Proposta', '', '', '/prop') + `<div class="card"><p class="muted">${esc(_propErro || 'Proposta não encontrada.')}</p></div></div>`; finSelo(); return; }
   telaFinPropDet.k = k;
-  const c = propCalc(p), s = propStVis(p), dec = (FIN.propDec || {})[p.k] || {}, aj = c.aj;
+  const c = propCalc(p), s = propStVis(p), dec = propDecV(p) || {}, aj = c.aj;
   const outras = (PROPF.propostas || []).filter(x => x.cod === p.cod && x.k !== p.k);
   const etapas = (p.itens || []).filter(i => i.e);
   const blocos = etapas.length ? etapas.map(e => { const ls = c.linhas.filter(l => l.i.split('.')[0] === e.i); const st = ls.reduce((a, l) => a + l.tt, 0);
@@ -2714,6 +2720,7 @@ async function telaFinPropDet(app, k) {
     <div class="card"><h3 class="rdoh">Decisão do cliente</h3>
       <div class="propdec">${['Enviada', 'Em negociação', 'Aprovada', 'Recusada', 'Cancelada'].map(x => `<button class="${propSt(p) === x ? 'on' : ''} pd-${PROP_CHIP[x]}" onclick="propDecidir('${x}')">${x}</button>`).join('')}</div>
       ${dec.status ? `<p class="muted" style="margin:10px 0 0">${esc(dec.status)} em ${dataBR(dec.data)}${dec.valor ? ` · valor contratado ${brl(dec.valor)}` : ''}${dec.motivo ? ` · ${esc(dec.motivo)}` : ''}. Vai para o REGISTRO na próxima atualização do PC.</p>` : `<p class="muted" style="margin:10px 0 0">No REGISTRO: ${esc(p.status || '—')}${p.envio ? ` · enviada em ${dataBR(p.envio)}` : ''}.</p>`}
+      ${propHistHtml(propHist(p))}
     </div>
     <div class="card"><h3 class="rdoh">Revisão oficial</h3>
       <label class="chkl"><input type="checkbox" ${aj.revisao ? 'checked' : ''} onchange="propRev(this.checked)"> Pedir à Clara a revisão oficial (${esc(proxRev(p))}) com estes ajustes</label>
@@ -2722,6 +2729,11 @@ async function telaFinPropDet(app, k) {
     ${outras.length ? `<div class="card"><h3 class="rdoh">Outras revisões</h3>${outras.map(o => `<a class="propli sm" href="#/prop/p/${encodeURIComponent(o.k)}"><div class="pl1"><b>${esc(o.rev)}</b><span class="muted">${dataBR(o.data)}</span></div><div class="pl3">${propChip(propStVis(o))}<span class="pv"><b>${brl(propCalc(o).vg)}</b></span></div></a>`).join('')}</div>` : ''}
   </div>`;
   finSelo();
+}
+const PROP_ORIG = { app: 'no app', PC: 'no REGISTRO (PC)', REGISTRO: 'no REGISTRO' };
+function propHistHtml(h, comNome) {
+  if (!h.length) return '';
+  return `<div class="prophist"><small class="muted">HISTÓRICO</small>${h.slice().reverse().map(e => `<div class="phe"><i class="phd pd-${PROP_CHIP[e.s] || 'in'}"></i><div><b>${esc(e.s)}</b>${comNome ? ` · <a href="#/prop/p/${encodeURIComponent(e.k)}">${esc(e.nome)}</a>` : ''}<span class="muted"> · ${dataBR(e.d)}${e.v ? ' · ' + brl(e.v) : ''}${e.m ? ' · ' + esc(e.m) : ''} · ${PROP_ORIG[e.o] || ''}</span></div></div>`).join('')}</div>`;
 }
 const proxRev = p => { const n = Math.max(...(PROPF.propostas || []).filter(x => x.cod === p.cod).map(x => propRevN(x.rev))); return 'R' + String(n + 1).padStart(2, '0'); };
 function propItemHtml(l) {
@@ -2747,13 +2759,13 @@ function propAlvo(v) { const alvo = numBR(v); if (!(alvo > 0)) return; const p =
 function propDesfazer() { if (!confirm('Desfazer todos os ajustes desta proposta?')) return; const k = telaFinPropDet.k; delete FIN.propAj[k]; FIN.propAj[k] = { it: {}, d: 0, upd: agora(), limpo: true }; finSalvar(); propRetornoAgendar(); render(); }
 function propRev(v) { propAjMud(a => { a.revisao = !!v; if (v) a.pedidaEm = agora(); }); if (v) toast('Pedido registrado. A Clara vê no PC e gera a revisão oficial.', 3500); }
 function propObs(v) { propAjMud(a => { a.obs = v.trim(); }); }
-function propDecidir(st) {
-  const p = propPorK(telaFinPropDet.k), c = propCalc(p); let valor = 0, motivo = '';
+function propDecGravar(p, o) { FIN.propDec = FIN.propDec || {}; const ant = FIN.propDec[p.k] || {}; const hist = [...(ant.hist || [])]; hist.push({ s: o.status, d: o.data, o: 'app', em: o.upd, ...(o.valor ? { v: o.valor } : {}), ...(o.motivo ? { m: o.motivo } : {}) }); FIN.propDec[p.k] = { ...o, hist }; finSalvar(); propRetornoAgendar(); render(); }
+function propDecidir(st, k) {
+  const p = propPorK(k || telaFinPropDet.k), c = propCalc(p); let valor = 0, motivo = ''; if (!p || !st) return;
   if (st === 'Aprovada') { const v = prompt('Valor contratado (R$):', valBR(c.vg)); if (v === null) return; valor = numBR(v); if (!(valor > 0)) return toast('Informe o valor contratado.'); }
-  else if (st === 'Enviada') { const d = prompt('Data de envio ao cliente (dd/mm/aaaa):', dataBR(isoDia())); if (d === null) return; const m = d.match(/(\d{2})\/(\d{2})\/(\d{4})/); if (!m) return toast('Data inválida.'); FIN.propDec = FIN.propDec || {}; FIN.propDec[p.k] = { status: st, data: `${m[3]}-${m[2]}-${m[1]}`, envio: `${m[3]}-${m[2]}-${m[1]}`, upd: agora() }; finSalvar(); propRetornoAgendar(); render(); return toast('Marcada como enviada.'); }
+  else if (st === 'Enviada') { const d = prompt('Data de envio ao cliente (dd/mm/aaaa):', dataBR(isoDia())); if (d === null) return; const m = d.match(/(\d{2})\/(\d{2})\/(\d{4})/); if (!m) return toast('Data inválida.'); propDecGravar(p, { status: st, data: `${m[3]}-${m[2]}-${m[1]}`, envio: `${m[3]}-${m[2]}-${m[1]}`, upd: agora() }); return toast('Marcada como enviada (aguardando resposta).'); }
   else { const m = prompt(st === 'Em negociação' ? 'O que está em negociação? (opcional)' : `Motivo (${st.toLowerCase()}):`, ''); if (m === null) return; motivo = m.trim(); if (st !== 'Em negociação' && !motivo) return toast('Informe o motivo.'); }
-  FIN.propDec = FIN.propDec || {}; FIN.propDec[p.k] = { status: st, data: isoDia(), valor, motivo, upd: agora() };
-  finSalvar(); propRetornoAgendar(); render(); toast(`${st}. O REGISTRO é atualizado na próxima atualização do PC.`, 3500);
+  const env0 = ((FIN.propDec || {})[p.k] || {}).envio; propDecGravar(p, { status: st, data: isoDia(), valor, motivo, upd: agora(), ...(env0 ? { envio: env0 } : {}) }); toast(`${st}. O REGISTRO é atualizado na próxima atualização do PC.`, 3500);
 }
 function propCopiar() {
   const p = propPorK(telaFinPropDet.k), c = propCalc(p);
@@ -2764,9 +2776,9 @@ function propCopiar() {
 
 /* ---------- indicadores por cliente: o que envio, o que aprova, o que recusa e o que fica sem resposta ---------- */
 const propDiasEntre = (a, b) => a && b ? Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5) : null;
-const propEnvio = p => ((FIN.propDec || {})[p.k] || {}).envio || p.envio || '';
-const propDecData = p => { const d = (FIN.propDec || {})[p.k]; return d && ['Aprovada', 'Recusada', 'Cancelada'].includes(d.status) ? d.data : p.decisao || ''; };
-const propValAprov = p => +((FIN.propDec || {})[p.k] || {}).valor || +p.vContr || propCalc(p).vg;
+const propEnvio = p => (propDecV(p) || {}).envio || p.envio || '';
+const propDecData = p => { const d = propDecV(p); return d && ['Aprovada', 'Recusada', 'Cancelada'].includes(d.status) ? d.data : p.decisao || ''; };
+const propValAprov = p => +(propDecV(p) || {}).valor || +p.vContr || propCalc(p).vg;
 function propInd(ls) {
   const r = { n: ls.length, elab: 0, env: 0, vEnv: 0, apr: 0, vApr: 0, neg: 0, vNeg: 0, sem: 0, vSem: 0, rec: 0, vRec: 0, semVelhas: [], tempos: [] };
   ls.forEach(p => { const s = propSt(p), v = propCalc(p).vg;
@@ -2809,6 +2821,7 @@ async function telaPropCli(app) {
       <div class="pckv">${kv('Aprovadas', `${r.apr}`, brl(r.vApr))}${kv('Em negociação', `${r.neg}`, brl(r.vNeg))}${kv('Sem resposta', `${r.sem}`, brl(r.vSem))}${kv('Recusadas', `${r.rec}`, brl(r.vRec))}
         ${kv('Taxa de resposta', pctBR(r.txResp, 0), `${r.env - r.sem} de ${r.env} enviadas`)}${kv('Aprovação', pctBR(r.txApr, 0), r.txAprV == null ? 'nenhuma decidida' : `${pctBR(r.txAprV, 0)} em valor`)}${kv('Tempo de resposta', dias(r.tResp), r.tempos.length ? `${r.tempos.length} decidida(s) com data` : 'sem datas')}${kv('Em elaboração', `${r.elab}`, '')}</div>
       ${r.semVelhas.length ? `<div class="aviso" style="margin-top:10px">Sem resposta há mais de 15 dias: ${r.semVelhas.sort((a, b) => b.d - a.d).map(x => `<a href="#/prop/p/${encodeURIComponent(x.p.k)}">${esc(x.p.cliente)} (${esc(x.p.cod.slice(-4))}, ${x.d} dias)</a>`).join(' · ')}</div>` : ''}
+      ${aberto[ix] ? propHistHtml(ls.flatMap(p => propHist(p).map(e => ({ ...e, k: p.k, nome: `${p.cliente} · ${p.cod.slice(-4)} ${p.rev}` }))).sort((a, b) => String(a.d || '').localeCompare(String(b.d || ''))).slice(-30), true) : ''}
       ${aberto[ix] ? `<div class="pcls">${ls.sort((a, b) => String(b.data).localeCompare(String(a.data))).map(p => { const s = propStVis(p), c = propCalc(p), e = propEnvio(p), dd = s === 'Enviada' ? propDiasEntre(e || p.data, isoDia()) : null;
         return `<a class="propli sm" href="#/prop/p/${encodeURIComponent(p.k)}"><div class="pl1"><b>${esc(p.cliente)}</b><span class="muted">${esc(p.cod)} · ${esc(p.rev)}</span></div><div class="pl2 muted">${esc(p.obj || '')}</div>
           <div class="pl3">${propChip(s)}<span class="muted">${e ? 'enviada ' + dataBR(e) : 'emitida ' + dataBR(p.data)}${dd != null ? ` · aguardando há ${dd} dias` : ''}</span><span class="pv"><b>${brl(c.vg)}</b></span></div></a>`; }).join('')}</div>` : ''}
@@ -2845,18 +2858,23 @@ async function propArqAbrir(c) {
 async function telaPropArq(app) {
   if (!await propEsperar(app, 'arq')) return;
   const q = (UI.propAq || '').toLowerCase(), ab = UI.propPasta || {}, g = new Map(); let n = 0;
-  (PROPF.propostas || []).forEach(p => (p.arqs || []).forEach(a => { if (q && !`${p.contratante} ${p.cliente} ${p.cod} ${a.n}`.toLowerCase().includes(q)) return;
-    const c = p.contratante || 'Sem contratante', u = a.pa || p.cliente || '—'; if (!g.has(c)) g.set(c, new Map()); const gc = g.get(c); if (!gc.has(u)) gc.set(u, new Map()); gc.get(u).set(a.c, { a, p }); n++; }));
+  propAtuais().forEach(p => { const arqs = (PROPF.propostas || []).filter(x => propGrupo(x) === propGrupo(p)).flatMap(x => x.arqs || []); if (q && !`${p.contratante} ${p.cliente} ${p.cod} ${p.obj} ${arqs.map(a => a.n).join(' ')}`.toLowerCase().includes(q)) return;
+    const c = p.contratante || 'Sem contratante', sf = PROP_PASTA[propStVis(p)] || PROP_PASTA['Em elaboração']; if (!g.has(c)) g.set(c, new Map()); const gc = g.get(c); if (!gc.has(sf)) gc.set(sf, []); gc.get(sf).push({ p, arqs, pa: (arqs[0] || {}).pa || `${p.cliente} (${p.cod})` }); n++; });
   const pastas = [...g.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  app.innerHTML = propTopo('Arquivos das propostas', `${n} arquivo(s) · ${pastas.length} cliente(s)`, 'arq') + `
+  app.innerHTML = propTopo('Propostas por pasta', `${n} proposta(s) · ${pastas.length} cliente(s)`, 'arq') + `
     <div class="propbar"><input class="i" id="prop-aq" placeholder="Buscar cliente, unidade, código…" value="${esc(UI.propAq || '')}" oninput="UI.propAq=this.value;clearTimeout(window._paT);window._paT=setTimeout(()=>{render();setTimeout(()=>{const i=$('#prop-aq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0)},350)"></div>
-    ${pastas.map(([c, us]) => { const k = 'c:' + c, open = q || ab[k], tot = [...us.values()].reduce((s, m) => s + m.size, 0);
-      return `<div class="card propcli"><button class="pch" onclick="propPasta('${esc(k).replace(/'/g, "\\'")}')"><div><b>📁 ${esc(c)}</b><span class="muted">${us.size} pasta(s) · ${tot} arquivo(s)</span></div><em>${open ? '▾' : '▸'}</em></button>
-      ${open ? [...us.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([u, m]) => `<div class="proppasta"><div class="ppn">📂 ${esc(u)}</div><div class="propfiles">${[...m.values()].sort((a, b) => String(b.p.cod + b.p.rev).localeCompare(String(a.p.cod + a.p.rev))).map(x => propArqBtn(x.a)).join('')}</div></div>`).join('') : ''}</div>`; }).join('') || '<div class="card"><p class="muted">Nenhum arquivo ainda. O PC envia o PDF e o Excel de cada proposta na próxima atualização.</p></div>'}
-    <p class="muted fnota">Só o PDF e o Excel oficiais de cada proposta, cifrados no PC. Uma pasta por cliente e, dentro, uma por proposta (unidade e assunto). Por enquanto: as propostas das obras cadastradas; as novas entram automaticamente.</p>
+    ${pastas.map(([c, us]) => { const k = 'c:' + c, open = q || ab[k], tot = [...us.values()].reduce((s, m) => s + m.length, 0);
+      return `<div class="card propcli"><button class="pch" onclick="propPasta('${esc(k).replace(/'/g, "\\'")}')"><div><b>📁 ${esc(c)}</b><span class="muted">${tot} proposta(s) · ${PROP_PASTAS.filter(x => us.has(x)).map(x => `${x.toLowerCase()} ${us.get(x).length}`).join(' · ')}</span></div><em>${open ? '▾' : '▸'}</em></button>
+      ${open ? PROP_PASTAS.filter(x => us.has(x)).map(sf => { const ks = k + '|' + sf, op2 = q || ab[ks] !== false; return `<div class="proppasta"><button class="ppn" onclick="propPasta2('${esc(ks).replace(/'/g, "\\'")}')">${op2 ? '▾' : '▸'} 📂 ${esc(sf)} <span class="muted">(${us.get(sf).length})</span></button>${op2 ? us.get(sf).sort((a, b) => String(b.p.data).localeCompare(String(a.p.data))).map(x => `<div class="proppa"><div class="ppa1"><a href="#/prop/p/${encodeURIComponent(x.p.k)}">📄 ${esc(x.pa)}</a><b>${brl(propCalc(x.p).vg)}</b></div>
+          <div class="ppa2"><select class="i sm" onchange="propDecidir(this.value,'${esc(x.p.k)}');this.value=''"><option value="">Marcar situação: ${esc(propStVis(x.p))}</option>${['Enviada', 'Em negociação', 'Aprovada', 'Recusada', 'Cancelada'].map(s => `<option value="${s}">${s === 'Enviada' ? 'Enviada (aguardando resposta)' : s}</option>`).join('')}</select><span class="muted">${esc(x.p.rev)} · ${dataBR(x.p.data)}</span></div>
+          <div class="propfiles">${x.arqs.map(propArqBtn).join('') || '<span class="muted">PDF e Excel ainda não enviados pelo PC.</span>'}</div></div>`).join('') : ''}</div>`; }).join('') : ''}</div>`; }).join('') || '<div class="card"><p class="muted">Nenhum arquivo ainda. O PC envia o PDF e o Excel de cada proposta na próxima atualização.</p></div>'}
+    <p class="muted fnota">Uma pasta por cliente e, dentro, pastas por situação. Ao marcar a situação, a proposta muda de pasta e o histórico é guardado; dá para marcar aqui, na própria proposta ou pedir à Clara no computador. PDF e Excel oficiais cifrados no PC. Por enquanto: as propostas das obras cadastradas; as novas entram automaticamente.</p>
   </div>`;
   finSelo();
 }
+const PROP_PASTAS = ['Propostas aprovadas', 'Em negociação', 'Aguardando resposta', 'Em elaboração', 'Vencidas', 'Recusadas / canceladas'];
+const PROP_PASTA = { Aprovada: 'Propostas aprovadas', 'Em negociação': 'Em negociação', Enviada: 'Aguardando resposta', 'Em elaboração': 'Em elaboração', Vencida: 'Vencidas', Recusada: 'Recusadas / canceladas', Cancelada: 'Recusadas / canceladas' };
+function propPasta2(k) { UI.propPasta = UI.propPasta || {}; UI.propPasta[k] = UI.propPasta[k] === false; render(); }
 function propPasta(k) { UI.propPasta = UI.propPasta || {}; UI.propPasta[k] = !UI.propPasta[k]; render(); }
 
 /* ---------- RESULTADOS GERAIS (DRE) · regime de competência ----------
