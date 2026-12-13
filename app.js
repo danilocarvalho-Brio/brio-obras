@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.7.1';
+const APP_VERSAO = '3.7.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1026,8 +1026,9 @@ function modalUnidade(uid) {
   modal(`<div class="modal"><h3>${uid ? 'Editar unidade' : 'Nova unidade'}</h3>
     <div class="row2">${campo('nome', 'Nome da unidade')}${campo('marca', 'Marca (Elite, Pensi, pH, Eleva…)')}</div>
     <div class="row2">${campo('sigla', 'Sigla')}${campo('proposta', 'Proposta (BEO-…)')}</div>
-    <div class="row2">${campo('contratante', 'Contratante')}${campo('acomp', 'Acompanhamento')}</div>
-    <div class="row2">${campo('encarregado', 'Encarregado / equipe')}${campo('endereco', 'Endereço / local da obra')}</div>
+    <div class="row2">${campo('contratante', 'Contratante')}${campo('encarregado', 'Encarregado / equipe')}</div>
+    <div class="row2">${campo('acomp', 'Acompanhamento (responsável na obra)')}<div><label class="f">Telefone do acompanhamento</label><input class="i" id="mu-acompTel" data-mask="tel" inputmode="tel" value="${esc(u.acompTel ? MASCARAS.tel(u.acompTel) : '')}" placeholder="(21) 99999-9999"></div></div>
+    <div class="row2 rowcep"><div><label class="f">CEP</label><input class="i" id="mu-cep" data-mask="cep" inputmode="numeric" value="${esc(u.cep || '')}" placeholder="00000-000" oninput="cepBuscar(this.value)"></div>${campo('endereco', 'Endereço completo (rua, nº, complemento, bairro, cidade/UF)')}</div>
     <div class="row2">${campo('inicio', 'Início', 'date')}${campo('termino', 'Término', 'date')}</div>
     ${uid ? '' : `<label class="f">Projetos (opcional) — um por linha</label><textarea class="i" id="mu-projs" placeholder="Pintura das salas&#10;Troca do piso do pátio&#10;Novo quadro elétrico"></textarea>`}
     <div class="acts">${uid && ehAdmin() ? `<button class="btn red" onclick="excluirUnidade('${esc(uid)}')">Excluir unidade</button><span style="flex:1"></span>` : ''}
@@ -1038,7 +1039,7 @@ function salvarUnidade(uid) {
   if (!g('nome')) return toast('Informe o nome da unidade.');
   let u = uid ? unidade(uid) : null;
   if (!u) { u = { id: 'u-' + novoId(), projetos: [], ordem: S.unidades.length + 1 }; S.unidades.push(u); }
-  ['nome', 'marca', 'sigla', 'proposta', 'contratante', 'acomp', 'encarregado', 'endereco', 'inicio', 'termino'].forEach(k => u[k] = g(k));
+  ['nome', 'marca', 'sigla', 'proposta', 'contratante', 'acomp', 'acompTel', 'cep', 'encarregado', 'endereco', 'inicio', 'termino'].forEach(k => u[k] = g(k));
   if (!u.marca) u.marca = 'Outras';
   const pj = $('#mu-projs');
   if (pj) pj.value.split('\n').map(s => s.trim()).filter(Boolean).forEach((d, i) => u.projetos.push(novoProjeto(u, d, '', `${i + 1}`)));
@@ -1620,6 +1621,7 @@ const agrupar = (d, tam, sep) => { let o = '', i = 0; tam.forEach((t, k) => { if
 const MASCARAS = {
   rs: v => { const d = v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13); return d ? (Number(d) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; },
   doc: v => { const d = v.replace(/\D/g, '').slice(0, 14); return d.length <= 11 ? agrupar(d, [3, 3, 3, 2], ['.', '.', '-']) : agrupar(d, [2, 3, 3, 4, 2], ['.', '.', '/', '-']); },
+  cep: v => agrupar(v.replace(/\D/g, '').slice(0, 8), [5, 3], ['-']),
   tel: v => { let d = v.replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); d = d.slice(0, 11); if (d.length <= 2) return d ? `(${d}` : ''; const r = d.slice(2); return `(${d.slice(0, 2)}) ` + (r.length <= 4 ? r : r.length <= 8 ? `${r.slice(0, 4)}-${r.slice(4)}` : `${r.slice(0, 5)}-${r.slice(5)}`); },
 };
 document.addEventListener('input', e => { // fase de captura: formata antes dos oninput de cada campo (que já leem o valor formatado)
@@ -3195,6 +3197,24 @@ function prazoRdo(u, dia) {
   const tot = difDias(u.inicio, u.termino) + 1;
   return { tot, dec: Math.max(0, Math.min(tot, difDias(u.inicio, dia) + 1)), venc: Math.max(0, difDias(dia, u.termino)) };
 }
+/* ---------- endereço completo da obra (com CEP) e acompanhamento: usados no diário de obra e nos suprimentos ---------- */
+const endCompleto = u => !u ? '' : [String(u.endereco || '').trim(), u.cep ? `CEP ${u.cep}` : ''].filter(Boolean).join(' · ');
+const acompTxt = u => !u || !u.acomp ? '' : u.acomp + (u.acompTel ? ` · ${MASCARAS.tel(u.acompTel)}` : '');
+// responsável do RDO = acompanhamento da obra (o padrão antigo era o nome do Danilo; um nome digitado à mão é mantido)
+const rdoResp = (r, u) => r.resp && r.resp !== RESPONSAVEL ? r.resp : (u && u.acomp) || RESPONSAVEL;
+const locOuEnd = (loc, u) => loc && (!u || loc.trim() !== String(u.endereco || '').trim()) ? loc : endCompleto(u) || loc || ''; // o endereço antigo sem CEP vira o completo
+const supLocal = (s, u) => locOuEnd(s.local, u);
+const supReceb = (s, u) => s.receb != null && s.receb !== '' ? s.receb : acompTxt(u);
+let _cepT = null;
+function cepBuscar(v) { // CEP completo → preenche rua, bairro e cidade/UF (número e complemento ficam com você)
+  const d = String(v).replace(/\D/g, ''), en = $('#mu-endereco'); clearTimeout(_cepT); if (d.length !== 8 || !en) return;
+  _cepT = setTimeout(async () => { try {
+    const r = await fetch(`https://viacep.com.br/ws/${d}/json/`).then(x => x.json()); if (!r || r.erro) return toast('CEP não encontrado.');
+    const resto = [r.bairro, `${r.localidade}/${r.uf}`].filter(Boolean).join(', ');
+    const novo = r.logradouro ? `${r.logradouro}, nº , ${resto}` : resto;
+    if (!en.value.trim() || confirm(`Trocar o endereço por:\n${novo}?`)) { en.value = novo; en.focus(); }
+  } catch (e) { toast('Sem conexão para buscar o CEP.'); } }, 300);
+}
 let _rdoId = null;
 function rdoNovo(uid) {
   const u = unidade(uid); if (!u) return;
@@ -3205,7 +3225,7 @@ function rdoNovo(uid) {
     clima: { manha: { tempo: 'Claro', cond: 'Praticável' }, tarde: { tempo: 'Claro', cond: 'Praticável' } },
     mo: ant ? JSON.parse(JSON.stringify(ant.mo || [])) : [{ f: 'Encarregado', q: 1, tipo: 'Própria' }],
     eq: ant ? JSON.parse(JSON.stringify(ant.eq || [])) : [{ n: 'Ferramentas diversas', q: 1 }],
-    atv: [], ocor: '', obs: '', local: (ant && ant.local) || u.endereco || '', resp: (ant && ant.resp) || RESPONSAVEL,
+    atv: [], ocor: '', obs: '', local: endCompleto(u) || (ant && ant.local) || '', resp: u.acomp || RESPONSAVEL,
     criadoPor: quemSou(), criado: agora(), modPor: quemSou(), upd: agora() };
   (S.rdos = S.rdos || []).push(r); salvar();
   if (ant) toast('Equipe e equipamentos copiados do RDO anterior. Ajuste o que mudou.', 3200);
@@ -3285,9 +3305,9 @@ async function telaRdo(app, uid, rid) {
       <div class="rdo3">
         <div><label class="f">Data do relatório</label><input class="i" type="date" value="${r.data}" onchange="rdoSet('data', this.value, true)"></div>
         <div><label class="f">Situação</label><select class="i" onchange="rdoSet('status', this.value)">${Object.entries(RDO_ST).map(([k, v]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-        <div><label class="f">Responsável</label><input class="i" value="${esc(r.resp || '')}" oninput="rdoSet('resp', this.value)"></div>
+        <div><label class="f">Responsável (acompanhamento)</label><input class="i" value="${esc(rdoResp(r, u))}" oninput="rdoSet('resp', this.value)"></div>
       </div>
-      <label class="f">Local / endereço da obra</label><input class="i" value="${esc(r.local || '')}" placeholder="Ex.: Av. Rio Branco, 138 - 14º andar" oninput="rdoSet('local', this.value)">
+      <label class="f">Local / endereço da obra</label><input class="i" value="${esc(locOuEnd(r.local, u))}" placeholder="Ex.: Av. Rio Branco, 138 - 14º andar" oninput="rdoSet('local', this.value)">
       <div class="rdokv"><span>Prazo contratual <b>${pz ? `${pz.tot} dias` : '—'}</b></span><span>Decorrido <b>${pz ? `${pz.dec} dias` : '—'}</b></span><span>A vencer <b>${pz ? `${pz.venc} dias` : '—'}</b></span><span class="muted">${u.inicio ? `${fmtD(u.inicio)} a ${fmtD(u.termino)}` : 'Informe início e término em “Editar dados” da obra'}</span></div>
     </div>
 
@@ -3438,9 +3458,9 @@ async function rdoPdf(rid) {
   const linhas = [
     ['Obra', u.nome, 'Data do relatório', fmtD(r.data)],
     ['Contratante', u.contratante || '—', 'Dia da semana', diaSemana(r.data)],
-    ['Local', r.local || u.endereco || '—', 'Prazo contratual', pz ? `${pz.tot} dias (${fmtD(u.inicio)} a ${fmtD(u.termino)})` : '—'],
+    ['Local', locOuEnd(r.local, u) || '—', 'Prazo contratual', pz ? `${pz.tot} dias (${fmtD(u.inicio)} a ${fmtD(u.termino)})` : '—'],
     ['Proposta / contrato', u.proposta || '—', 'Prazo decorrido', pz ? `${pz.dec} dias` : '—'],
-    ['Responsável', r.resp || RESPONSAVEL, 'Prazo a vencer', pz ? `${pz.venc} dias` : '—'],
+    ['Responsável', rdoResp(r, u), 'Prazo a vencer', pz ? `${pz.venc} dias` : '—'],
     ['Preenchido por', r.criadoPor || '—', 'Emitido em', fmtDH(new Date().toISOString())],
   ];
   linhas.forEach(([l1, a, l2, b]) => {
@@ -3518,7 +3538,7 @@ async function rdoPdf(rid) {
   // assinaturas
   cabe(96); y += 46;
   const sw = W / 2 - 30;
-  [[M + 10, r.resp || RESPONSAVEL, 'Brio Engenharia · responsável'], [M + W / 2 + 20, 'Contratante / fiscalização', u.contratante || '']].forEach(([x, a, b]) => {
+  [[M + 10, rdoResp(r, u), 'Brio Engenharia · responsável'], [M + W / 2 + 20, 'Contratante / fiscalização', u.contratante || '']].forEach(([x, a, b]) => {
     d.linha(x, y, x + sw, y, '#8A8CA0', 0.8); d.txt(x + sw / 2, y + 12, a, 8.5, true, NAVY, 'c'); if (b) d.txt(x + sw / 2, y + 23, b, 7.5, false, MUT, 'c');
   });
   y += 38; d.txt(M, y, `Criado por ${r.criadoPor || '—'} em ${fmtTs(r.criado)}  ·  última modificação: ${r.modPor || '—'} em ${fmtTs(r.upd)}`, 7, false, MUT);
@@ -3557,7 +3577,7 @@ function supNova(uid) {
       <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="const v=$('#sup-obra').value;fecharModal();supNova(v)">Criar lista</button></div></div>`); }
   const u = unidade(uid); if (!u) return;
   const n = 1 + Math.max(0, ...(S.supr || []).filter(s => s.uid === uid).map(s => +s.n || 0));
-  const s = { id: 'sup-' + novoId(), uid, n, titulo: '', data: isoDia(), prazo: '', local: u.endereco || '', status: 'mont', itens: [{ id: novoId(), d: '', q: 1, un: 'un' }], obs: '', envios: [],
+  const s = { id: 'sup-' + novoId(), uid, n, titulo: '', data: isoDia(), prazo: '', local: endCompleto(u), status: 'mont', itens: [{ id: novoId(), d: '', q: 1, un: 'un' }], obs: '', envios: [],
     criadoPor: quemSou(), criado: agora(), modPor: quemSou(), upd: agora() };
   (S.supr = S.supr || []).push(s); salvar(); ir(`/sup/${s.id}`);
   setTimeout(() => { const el = $('#sup-tit'); if (el) el.focus(); }, 150);
@@ -3600,7 +3620,7 @@ function supEnviarEscritorio() { supMud(s => { s.status = 'sol'; s.enviadaEm = a
 function supTexto(s, nomeForn) {
   const u = unidade(s.uid), it = supItens(s), fq = q => (+q || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
   return [`*BRIO ENGENHARIA — Pedido de cotação ${supCod(s)}*`, 'Olá! Tudo bem?', 'Poderia nos passar a cotação dos itens abaixo?', '',
-    `*Obra:* ${u ? u.nome : ''}`, s.local ? `*Entrega:* ${s.local}` : '', s.prazo ? `*Necessidade:* até ${fmtD(s.prazo)}` : '', s.titulo ? `*Referência:* ${s.titulo}` : '', '',
+    `*Obra:* ${u ? u.nome : ''}`, supLocal(s, u) ? `*Entrega:* ${supLocal(s, u)}` : '', supReceb(s, u) ? `*Procurar na entrega:* ${supReceb(s, u)}` : '', s.prazo ? `*Necessidade:* até ${fmtD(s.prazo)}` : '', s.titulo ? `*Referência:* ${s.titulo}` : '', '',
     '*Itens:*', ...it.map((i, k) => `${k + 1}. ${i.d} — *${fq(i.q)} ${i.un}*`), '',
     s.obs ? `*Observações:* ${s.obs}\n` : '',
     'Favor informar preço unitário, prazo de entrega, frete, condição de pagamento e validade da proposta.', '',
@@ -3655,7 +3675,9 @@ async function telaSupLista(app, id) {
         <div><label class="f">Situação</label><select class="i" onchange="supSet('status', this.value, true)">${Object.entries(SUP_ST).map(([k, v]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div><label class="f">Obra</label><div class="supobra">${esc(u.nome)}</div></div>
       </div>
-      <label class="f">Local de entrega</label><input class="i" value="${esc(s.local || '')}" placeholder="Endereço da obra" oninput="supSet('local', this.value)">
+      <label class="f">Local de entrega (endereço completo com CEP)</label><input class="i" value="${esc(supLocal(s, u))}" placeholder="Rua, nº, bairro, cidade/UF · CEP" oninput="supSet('local', this.value)">
+      ${endCompleto(u) ? '' : `<p class="muted" style="margin:4px 0 0">Cadastre o endereço e o CEP em “Editar dados” da obra para preencher automaticamente.</p>`}
+      <label class="f">Quem procurar na entrega</label><input class="i" value="${esc(supReceb(s, u))}" placeholder="Acompanhamento da obra · telefone" oninput="supSet('receb', this.value)">
     </div>
 
     <div class="card"><h3 class="rdoh">Itens <span class="muted">${supItens(s).length}</span></h3>
@@ -3697,7 +3719,7 @@ async function supPdf(id) {
   };
   cab();
   const c1 = 92, v1 = W - c1;
-  [['Solicitante', `Brio Engenharia · ${RESPONSAVEL}`], ['Contato', CONTATO], ['Obra', u.nome], ['Local de entrega', s.local || u.endereco || '—'], ['Necessidade', s.prazo ? `até ${fmtD(s.prazo)}` : 'a combinar'], ...(s.titulo ? [['Referência', s.titulo]] : [])].forEach(([a, b]) => {
+  [['Solicitante', `Brio Engenharia · ${RESPONSAVEL}`], ['Contato', CONTATO], ['Obra', u.nome], ['Local de entrega', supLocal(s, u) || '—'], ['Procurar na entrega', supReceb(s, u) || '—'], ['Necessidade', s.prazo ? `até ${fmtD(s.prazo)}` : 'a combinar'], ...(s.titulo ? [['Referência', s.titulo]] : [])].forEach(([a, b]) => {
     const lb = pdfQuebra(b, 8.5, false, v1 - 10), h = lb.length * 11 + 8;
     d.ret(M, y, c1, h, FD, LN); d.ret(M + c1, y, v1, h, null, LN); d.txt(M + 5, y + 12, a, 8, true, NAVY); lb.forEach((t, i) => d.txt(M + c1 + 5, y + 12 + i * 11, t, 8.5, a === 'Obra', TX)); y += h;
   });
