@@ -1,6 +1,6 @@
 {
-  "name": "Brio Engenharia · Acompanhamento de Obras",
-  "short_name": "Brio Obras",
+  "name": "Brio Engenharia",
+  "short_name": "Brio",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
