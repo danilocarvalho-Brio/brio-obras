@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.6.0';
+const APP_VERSAO = '3.7.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -350,7 +350,8 @@ async function render() {
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
-    else if (parts[0] === 'rdo' && parts[1]) await (parts[2] ? telaRdo(app, parts[1], parts[2]) : telaRdoLista(app, parts[1]));
+    else if (parts[0] === 'rdo') await (parts[2] ? telaRdo(app, parts[1], parts[2]) : parts[1] ? telaRdoLista(app, parts[1]) : telaRdoGeral(app));
+    else if (parts[0] === 'sup') await (parts[1] === 'o' && parts[2] ? telaSup(app, parts[2]) : parts[1] ? telaSupLista(app, parts[1]) : telaSup(app));
     else if (parts[0] === 'config') await telaConfig(app);
     else await (ehAdmin() ? telaInicio : telaPainel)(app);
   } catch (e) { console.error(e); app.innerHTML = `<div class="wrap"><div class="card">Erro: ${esc(e.message)}</div></div>`; }
@@ -489,6 +490,7 @@ async function telaUnidade(app, uid) {
         <div class="legend" style="margin-top:8px">${['con', 'and', 'nao', 'can'].map(k => `<span><i class="dot ${k}"></i>${STATUS[k].label}: ${r.c[k]}</span>`).join('')}</div>
         <div class="acts">
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
+          <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório da unidade</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
@@ -917,6 +919,7 @@ async function telaCrono(app, uid) {
         <div class="acts">
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório semanal</button>
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
+          <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn" onclick="ir('/vist/${encodeURIComponent(uid)}')">✓ Vistoria final (${vs.resp}/${vs.n})</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
@@ -1450,7 +1453,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr),
     equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso };
 }
 
@@ -1529,10 +1532,10 @@ async function syncCiclo() {
   await verificarAcesso();
   log('Lendo dados da nuvem…');
   const { sha, dados } = await ghLerJson(ARQ_DADOS);
-  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []);
+  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1557,7 +1560,7 @@ async function syncCiclo() {
   }
   // grava dados mesclados
   const todas = [...mapa.values()];
-  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), rdos: ordId(S.rdos), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
+  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), rdos: ordId(S.rdos), supr: ordId(S.supr), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
   const novo = JSON.stringify(saida, null, 1);
   const mudouNuvem = !dados || canon(dados) !== canon(S) || JSON.stringify((dados.fotos || []).map(f => f.id + f.upd).sort()) !== JSON.stringify(saida.fotos.map(f => f.id + f.upd).sort());
   if (mudouNuvem) { log('Gravando dados na nuvem…'); await ghGravar(ARQ_DADOS, new TextEncoder().encode(novo), `${NOME_AP} ${new Date().toLocaleString('pt-BR')}`, sha); }
@@ -1567,10 +1570,10 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
-  await avisarReembolsos();
+  await avisarReembolsos(); await avisarSupr();
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
-  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
+  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
 }
 async function baixarFoto(f) {
   if (!ghOk() || !navigator.onLine) return false;
@@ -1596,6 +1599,8 @@ Object.assign(ICO, {
   obra: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/></svg>',
   fin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
   equipe: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.3 1.9 5 5.4"/></svg>',
+  diario: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v4M16 3v4M8 11h8M8 15h5"/></svg>',
+  caixa: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>',
   recibo: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
 });
 const ehAdmin = () => CFG.perfil !== 'acomp';
@@ -1628,7 +1633,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -1670,20 +1675,20 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos });
-        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)) },
-          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)) });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr });
+        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
+          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
-        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos];
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
-        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))),
+        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
       _eqInfo[a.id] = { ok: true, ts: agora(), dele: dados && dados.origem !== 'Brio · administração' ? dados.atualizadoEm : (_eqInfo[a.id] || {}).dele };
@@ -1730,6 +1735,7 @@ async function telaInicio(app) {
     <div class="mods">
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
+      <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
       <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
       <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
@@ -3528,6 +3534,232 @@ function rdoPdfPronto(blob, nome, faltam) {
 }
 function rdoCompartilhar() { if (_rdoArq) navigator.share({ files: [_rdoArq], title: _rdoArq.name }).catch(() => {}); }
 
+/* ================= SUPRIMENTOS: listas de material por obra + pedido de cotação =================
+   As listas ficam em S.supr (sem preços: quantidades e descrições), mescladas por id/upd e enviadas à equipe de
+   campo junto com as obras dela. A equipe monta a lista e envia ao escritório (aviso no ntfy). A administração
+   gera o pedido de cotação: mensagem pronta no WhatsApp do fornecedor (telefone vindo do cadastro do financeiro,
+   quando ele está aberto) e PDF com colunas em branco para o fornecedor preencher os preços. */
+const SUP_ST = { mont: 'Em montagem', sol: 'Enviada ao escritório', cot: 'Em cotação', comp: 'Comprada', entr: 'Entregue', can: 'Cancelada' };
+const SUP_UN = ['un', 'pç', 'm', 'm²', 'm³', 'kg', 'L', 'gl', 'lata', 'sc', 'cx', 'rolo', 'barra', 'par', 'kit', 'cj', 'tb', 'saco', 'verba'];
+const supLs = () => (S.supr || []).filter(s => !s.del && unidade(s.uid));
+const supPorId = id => (S.supr || []).find(s => s.id === id);
+const supCod = s => { const u = unidade(s.uid); return `PC-${String((u && (u.sigla || iniciais(u.nome))) || 'OB').toUpperCase().replace(/\s+/g, '')}-${rdoN3(s.n)}`; };
+const supItens = s => (s.itens || []).filter(i => (i.d || '').trim());
+let _supId = null, _supVolta = '/sup';
+function supNova(uid) {
+  if (!uid) { const us = unidadesOrdenadas(); if (!us.length) return toast('Nenhuma obra cadastrada.');
+    return modal(`<div class="modal"><h3>Nova lista de material</h3><label class="f">Obra</label><select class="i" id="sup-obra">${us.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select>
+      <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="const v=$('#sup-obra').value;fecharModal();supNova(v)">Criar lista</button></div></div>`); }
+  const u = unidade(uid); if (!u) return;
+  const n = 1 + Math.max(0, ...(S.supr || []).filter(s => s.uid === uid).map(s => +s.n || 0));
+  const s = { id: 'sup-' + novoId(), uid, n, titulo: '', data: isoDia(), prazo: '', local: u.endereco || '', status: 'mont', itens: [{ id: novoId(), d: '', q: 1, un: 'un' }], obs: '', envios: [],
+    criadoPor: quemSou(), criado: agora(), modPor: quemSou(), upd: agora() };
+  (S.supr = S.supr || []).push(s); salvar(); ir(`/sup/${s.id}`);
+  setTimeout(() => { const el = $('#sup-tit'); if (el) el.focus(); }, 150);
+}
+function supMud(fn, red) { const s = supPorId(_supId); if (!s) return; fn(s); s.upd = agora(); s.modPor = quemSou(); salvar(); if (red) render(); }
+const supSet = (k, v, red) => supMud(s => { s[k] = v; }, red);
+const supItem = (i, k, v) => supMud(s => { if (s.itens[i]) s.itens[i][k] = v; });
+function supAdd() { supMud(s => { s.itens.push({ id: novoId(), d: '', q: 1, un: 'un' }); }, true); setTimeout(() => { const el = $$('[data-l="sup"]').pop(); if (el) el.focus(); }, 60); }
+function supDel(i) { supMud(s => { s.itens.splice(i, 1); }, true); }
+function supMover(i, d) { supMud(s => { const j = i + d; if (j < 0 || j >= s.itens.length) return; [s.itens[i], s.itens[j]] = [s.itens[j], s.itens[i]]; }, true); }
+/* colar uma lista pronta: uma linha por item ("10 sc cimento CP-II", "cimento - 10 sc" ou só a descrição) */
+function supColar() {
+  modal(`<div class="modal"><h3>Colar lista de material</h3><p class="muted">Uma linha por item. Exemplos: <b>10 sc cimento CP-II</b> · <b>Tinta acrílica branco neve 18 L - 4 lata</b> · <b>fita crepe 48 mm</b></p>
+    <textarea class="i" id="sup-colar" style="min-height:180px" placeholder="Cole aqui (do WhatsApp, e-mail, planilha…)"></textarea>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="supColarOk()">Adicionar itens</button></div></div>`);
+}
+function supInterpretar(l) {
+  l = l.replace(/^\s*(?:[-•*]|\d+[.)-])\s+/, '').trim(); if (!l) return null;
+  const un = SUP_UN.map(x => x.replace(/[²³]/g, m => m === '²' ? '[²2]' : '[³3]')).join('|');
+  const num = '(\\d+(?:[.,]\\d+)?)';
+  let m = l.match(new RegExp(`^${num}\\s*(${un})?\\.?\\s+(?:de\\s+)?(.+)$`, 'i'));
+  if (m) return { d: m[3].trim(), q: numBR(m[1]), un: supUn(m[2]) };
+  m = l.match(new RegExp(`^(.+?)\\s*[-–:x]\\s*${num}\\s*(${un})?\\.?$`, 'i'));
+  if (m) return { d: m[1].trim(), q: numBR(m[2]), un: supUn(m[3]) };
+  return { d: l, q: 1, un: 'un' };
+}
+function supUn(t) { if (!t) return 'un'; const x = t.toLowerCase().replace('m2', 'm²').replace('m3', 'm³'); return SUP_UN.find(u => u.toLowerCase() === x) || 'un'; }
+function supColarOk() {
+  const novos = $('#sup-colar').value.split(/\r?\n/).map(supInterpretar).filter(Boolean); if (!novos.length) return toast('Nada para adicionar.');
+  supMud(s => { s.itens = s.itens.filter(i => (i.d || '').trim()); novos.forEach(x => s.itens.push({ id: novoId(), ...x })); }, false);
+  fecharModal(); render(); toast(`${novos.length} item(ns) adicionado(s). Confira quantidades e unidades.`, 3000);
+}
+function supExcluir(id) {
+  const s = supPorId(id); if (!s || !confirm(`Excluir a lista ${supCod(s)}?`)) return;
+  s.del = true; s.upd = agora(); s.modPor = quemSou(); salvar(); ir(`/sup/o/${encodeURIComponent(s.uid)}`);
+}
+function supEnviarEscritorio() { supMud(s => { s.status = 'sol'; s.enviadaEm = agora(); s.avisado = false; }, true); toast('Lista enviada ao escritório. Eles recebem um aviso quando o app sincronizar.', 3200); syncAgendar(1500); }
+
+/* ---------- texto do pedido de cotação (WhatsApp) ---------- */
+function supTexto(s, nomeForn) {
+  const u = unidade(s.uid), it = supItens(s), fq = q => (+q || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  return [`*BRIO ENGENHARIA — Pedido de cotação ${supCod(s)}*`, 'Olá! Tudo bem?', 'Poderia nos passar a cotação dos itens abaixo?', '',
+    `*Obra:* ${u ? u.nome : ''}`, s.local ? `*Entrega:* ${s.local}` : '', s.prazo ? `*Necessidade:* até ${fmtD(s.prazo)}` : '', s.titulo ? `*Referência:* ${s.titulo}` : '', '',
+    '*Itens:*', ...it.map((i, k) => `${k + 1}. ${i.d} — *${fq(i.q)} ${i.un}*`), '',
+    s.obs ? `*Observações:* ${s.obs}\n` : '',
+    'Favor informar preço unitário, prazo de entrega, frete, condição de pagamento e validade da proposta.', '',
+    `${RESPONSAVEL} · Brio Engenharia`, CONTATO].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n').trim();
+}
+const supTel = t => { let d = String(t || '').replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) d = '55' + d; return d; };
+function supFornecedores() { if (!(typeof finAberto === 'function' && finAberto())) return null; return finPessoas('forn').filter(p => p.tel); }
+function supWhats(id) {
+  const s = supPorId(id); if (!s) return; if (!supItens(s).length) return toast('A lista está vazia.');
+  const sel = $('#sup-forn'), man = $('#sup-tel'), fs = supFornecedores() || [];
+  const f = sel && sel.value ? fs.find(p => p.id === sel.value) : null, tel = f ? f.tel : man ? man.value : '';
+  const url = `https://wa.me/${supTel(tel)}?text=${encodeURIComponent(supTexto(s, f ? f.nome : ''))}`;
+  window.open(url, '_blank');
+  supMud(x => { x.envios = x.envios || []; x.envios.push({ ts: agora(), forn: f ? f.nome : (tel ? MASCARAS.tel(tel) : 'contato escolhido no WhatsApp'), por: quemSou() }); if (x.status === 'mont' || x.status === 'sol') x.status = 'cot'; }, true);
+}
+function supCopiar(id) { const s = supPorId(id); const t = supTexto(s, ''); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Texto copiado. Cole no WhatsApp ou e-mail.'), () => prompt('Copie o texto:', t)); }
+
+/* ---------- telas ---------- */
+async function telaSup(app, uidFixo) {
+  if (uidFixo && !unidade(uidFixo)) return ir('/');
+  const us = unidadesOrdenadas(), fo = uidFixo || (UI.supObra && unidade(UI.supObra) ? UI.supObra : ''), f = UI.supSt || 'abertas', ls = supLs().filter(s => !fo || s.uid === fo).filter(s => f === 'todas' || (f === 'abertas' ? !['entr', 'can'].includes(s.status) : s.status === f))
+    .sort((a, b) => (b.upd || 0) - (a.upd || 0));
+  const nSol = supLs().filter(s => s.status === 'sol').length;
+  _supVolta = uidFixo ? `/sup/o/${encodeURIComponent(uidFixo)}` : '/sup';
+  app.innerHTML = topo({ titulo: 'Suprimentos', sub: uidFixo ? `${nomeUnidade(uidFixo)} · listas de material e cotações` : 'Todas as obras · listas de material e cotações', voltar: uidFixo ? `/u/${encodeURIComponent(uidFixo)}` : '/' }) + `
+  <div class="wrap">
+    <div class="card rdohero"><div><b>Lista de material</b><span class="muted">${ehAdmin() ? 'Monte a lista da obra (ou cole uma pronta) e envie o pedido de cotação pelo WhatsApp do fornecedor, com PDF para ele preencher os preços.' : 'Monte a lista de material da obra e envie ao escritório para cotação e compra.'}</span></div>
+      <button class="btn gold" onclick="supNova('${esc(fo)}')">${ICO.plus} Nova lista</button></div>
+    ${ehAdmin() && nSol ? `<div class="card supalerta"><b>${nSol} lista(s) enviada(s) pela equipe aguardando cotação.</b></div>` : ''}
+    ${uidFixo ? '' : `<div class="supfil"><select class="i" onchange="UI.supObra=this.value;render()"><option value="">Todas as obras</option>${us.map(u => `<option value="${esc(u.id)}" ${fo === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>`}
+    <div class="chips">${[['abertas', 'Abertas'], ...Object.entries(SUP_ST), ['todas', 'Todas']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" onclick="UI.supSt='${k}';render()">${l}</button>`).join('')}</div>
+    ${ls.length ? ls.map(s => { const u = unidade(s.uid), it = supItens(s); return `<div class="card rdoc" onclick="ir('/sup/${s.id}')">
+      <div class="rdon"><small>${esc(supCod(s).split('-').slice(0, 2).join('-'))}</small><b>${rdoN3(s.n)}</b></div>
+      <div class="rdoi"><b>${esc(s.titulo || 'Lista de material')}</b><span>${fo ? '' : esc(u.nome) + ' · '}${it.length} item(ns)${s.prazo ? ` · precisa até ${fmtD(s.prazo)}` : ''}</span><span class="muted">por ${esc(s.criadoPor || '—')} · atualizada ${fmtTs(s.upd)}${(s.envios || []).length ? ` · ${(s.envios || []).length} envio(s) para cotação` : ''}</span></div>
+      <div class="rdoa"><span class="supst st-${s.status}">${SUP_ST[s.status] || ''}</span></div></div>`; }).join('') : '<div class="vazio">Nenhuma lista neste filtro.</div>'}
+  </div>`;
+}
+async function telaSupLista(app, id) {
+  const s = supPorId(id); const u = s && unidade(s.uid); if (!u || s.del) return ir('/sup');
+  _supId = id;
+  const it = s.itens || [], fs = ehAdmin() ? supFornecedores() : null;
+  const descs = [...new Set(supLs().flatMap(x => (x.itens || []).map(i => (i.d || '').trim())).filter(Boolean))].slice(0, 300);
+  const selUn = (v, i) => `<select class="i" onchange="supItem(${i},'un',this.value)">${SUP_UN.map(x => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+  if (!_supVolta.startsWith('/sup/o/') || !_supVolta.endsWith(encodeURIComponent(s.uid))) _supVolta = `/sup/o/${encodeURIComponent(s.uid)}`;
+  app.innerHTML = topo({ titulo: `Lista ${supCod(s)}`, sub: `${u.nome} · ${SUP_ST[s.status]}`, voltar: _supVolta,
+    acoes: ehAdmin() ? `<button class="ico" onclick="supPdf('${id}')">${ICO.doc} PDF</button>` : '' }) + `
+  <div class="wrap rdoed">
+    <div class="card">
+      <label class="f">Título / referência</label><input class="i" id="sup-tit" value="${esc(s.titulo || '')}" placeholder="Ex.: Pintura das salas do 2º andar" oninput="supSet('titulo', this.value)">
+      <div class="rdo3">
+        <div><label class="f">Precisa até</label><input class="i" type="date" value="${s.prazo || ''}" onchange="supSet('prazo', this.value)"></div>
+        <div><label class="f">Situação</label><select class="i" onchange="supSet('status', this.value, true)">${Object.entries(SUP_ST).map(([k, v]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div><label class="f">Obra</label><div class="supobra">${esc(u.nome)}</div></div>
+      </div>
+      <label class="f">Local de entrega</label><input class="i" value="${esc(s.local || '')}" placeholder="Endereço da obra" oninput="supSet('local', this.value)">
+    </div>
+
+    <div class="card"><h3 class="rdoh">Itens <span class="muted">${supItens(s).length}</span></h3>
+      <datalist id="sup-descs">${descs.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+      <div class="suphd"><span>Descrição / especificação</span><span>Qtd</span><span>Un</span><span></span></div>
+      ${it.map((i, k) => `<div class="supit"><span class="supn">${k + 1}</span><input class="i" data-l="sup" list="sup-descs" placeholder="Material, marca, cor, medida…" value="${esc(i.d || '')}" oninput="supItem(${k},'d',this.value)">
+        <input class="i" inputmode="decimal" value="${(+i.q || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}" oninput="supItem(${k},'q',numBR(this.value))">${selUn(i.un, k)}
+        <div class="supb"><button class="rdox lt" title="Subir" onclick="supMover(${k},-1)">↑</button><button class="rdox" title="Remover" onclick="supDel(${k})">✕</button></div></div>`).join('')}
+      <div class="acts" style="margin-top:8px"><button class="btn sm lt" onclick="supAdd()">${ICO.plus} Item</button><button class="btn sm lt" onclick="supColar()">Colar lista pronta</button></div>
+      <label class="f">Observações para o fornecedor</label><textarea class="i" placeholder="Ex.: entrega pela garagem, horário 8h às 16h, aceitamos similar…" oninput="supSet('obs', this.value)">${esc(s.obs || '')}</textarea>
+    </div>
+
+    ${ehAdmin() ? `<div class="card supenv"><h3 class="rdoh">Pedido de cotação</h3>
+      ${fs ? (fs.length ? `<label class="f">Fornecedor</label><select class="i" id="sup-forn" onchange="$('#sup-telbox').style.display=this.value?'none':''"><option value="">Outro contato (digitar o WhatsApp)</option>${fs.map(p => `<option value="${p.id}">${esc(p.nome)}${p.esp ? ` · ${esc(p.esp)}` : ''}</option>`).join('')}</select>` : '<p class="muted">Nenhum fornecedor com telefone no cadastro. Cadastre em Financeiro › Empreiteiros e fornecedores.</p>')
+        : `<p class="muted">Abra o <a href="#/fin">Financeiro</a> para escolher o fornecedor pelo cadastro, ou digite o WhatsApp abaixo.</p>`}
+      <div id="sup-telbox"><label class="f">WhatsApp do fornecedor (opcional)</label><input class="i" id="sup-tel" data-mask="tel" inputmode="tel" placeholder="(21) 99999-9999 · em branco: você escolhe o contato no WhatsApp"></div>
+      <div class="acts"><button class="btn gold" onclick="supWhats('${id}')">${ICO.share} Enviar pelo WhatsApp</button><button class="btn" onclick="supPdf('${id}')">${ICO.doc} PDF para cotação</button><button class="btn lt" onclick="supCopiar('${id}')">Copiar texto</button></div>
+      ${(s.envios || []).length ? `<div class="supenvs"><b>Enviado para</b>${s.envios.map(e => `<span>${fmtTs(e.ts)} · ${esc(e.forn)}</span>`).join('')}</div>` : ''}
+    </div>` : `<div class="card"><h3 class="rdoh">Enviar ao escritório</h3><p class="muted">Quando a lista estiver pronta, envie ao escritório. A Brio faz a cotação e a compra.</p>
+      ${s.status === 'mont' ? `<button class="btn gold" onclick="supEnviarEscritorio()">${ICO.share} Enviar lista ao escritório</button>` : `<span class="supst st-${s.status}">${SUP_ST[s.status]}</span>${s.enviadaEm ? ` <span class="muted">em ${fmtTs(s.enviadaEm)}</span>` : ''}`}</div>`}
+
+    <div class="acts rdofim"><span style="flex:1"></span><button class="btn red" onclick="supExcluir('${id}')">Excluir lista</button></div>
+    <p class="muted" style="margin-top:12px">Criada por ${esc(s.criadoPor || '—')} em ${fmtTs(s.criado)} · última modificação: ${esc(s.modPor || '—')} em ${fmtTs(s.upd)}.</p>
+  </div>`;
+}
+
+/* ---------- PDF do pedido de cotação (colunas de preço em branco para o fornecedor) ---------- */
+async function supPdf(id) {
+  const s = supPorId(id), u = s && unidade(s.uid); if (!u) return; const it = supItens(s); if (!it.length) return toast('A lista está vazia.');
+  const NAVY = '#111143', GOLD = '#B1822A', TX = '#1F2333', MUT = '#6B6E80', LN = '#D9D4C9', FD = '#F5F2EC';
+  const d = new PdfDoc(), M = 34, W = PDF_W - 2 * M, LIM = PDF_H - 50, cod = supCod(s);
+  const logo = await rdoLogo(), iLogo = logo ? d.addImg(logo.bytes, logo.w, logo.h) : -1;
+  let y = 0;
+  const cab = () => {
+    d.nova(); d.ret(0, 0, PDF_W, 66, NAVY); d.ret(0, 66, PDF_W, 3, GOLD);
+    let x = M; if (iLogo >= 0) { const h = 30, w = logo.w / logo.h * h; d.img(iLogo, M, 18, w, h); x = M + w + 16; }
+    d.txt(x, 31, 'PEDIDO DE COTAÇÃO', 13, true, '#FFFFFF'); d.txt(x, 47, `${u.nome}  ·  emitido em ${fmtD(isoDia())}`, 9, false, '#CC9A39');
+    d.txt(PDF_W - M, 25, 'Pedido', 8, false, '#FFFFFF', 'r'); d.txt(PDF_W - M, 49, cod, 15, true, '#CC9A39', 'r'); y = 86;
+  };
+  cab();
+  const c1 = 92, v1 = W - c1;
+  [['Solicitante', `Brio Engenharia · ${RESPONSAVEL}`], ['Contato', CONTATO], ['Obra', u.nome], ['Local de entrega', s.local || u.endereco || '—'], ['Necessidade', s.prazo ? `até ${fmtD(s.prazo)}` : 'a combinar'], ...(s.titulo ? [['Referência', s.titulo]] : [])].forEach(([a, b]) => {
+    const lb = pdfQuebra(b, 8.5, false, v1 - 10), h = lb.length * 11 + 8;
+    d.ret(M, y, c1, h, FD, LN); d.ret(M + c1, y, v1, h, null, LN); d.txt(M + 5, y + 12, a, 8, true, NAVY); lb.forEach((t, i) => d.txt(M + c1 + 5, y + 12 + i * 11, t, 8.5, a === 'Obra', TX)); y += h;
+  });
+  y += 16;
+  // tabela de itens: Item | Descrição | Qtd | Un | Preço unit. | Total
+  const cols = [26, W - 26 - 50 - 36 - 78 - 82, 50, 36, 78, 82], xs = cols.reduce((a, w, i) => (a.push(i ? a[i - 1] + cols[i - 1] : M), a), []);
+  const hdr = () => { ['Item', 'Descrição / especificação', 'Qtd', 'Un', 'Preço unit. (R$)', 'Total (R$)'].forEach((t, i) => { d.ret(xs[i], y, cols[i], 20, NAVY); d.txt(i === 1 ? xs[i] + 5 : xs[i] + cols[i] / 2, y + 13, t, 7.5, true, '#FFFFFF', i === 1 ? 'l' : 'c'); }); y += 20; };
+  hdr();
+  it.forEach((i, k) => {
+    const ls = pdfQuebra(i.d, 8.5, false, cols[1] - 10), h = Math.max(20, ls.length * 11 + 9);
+    if (y + h > LIM - 40) { cab(); hdr(); }
+    cols.forEach((w, c) => d.ret(xs[c], y, w, h, k % 2 ? FD : null, LN));
+    d.txt(xs[0] + cols[0] / 2, y + 13, String(k + 1), 8.5, true, NAVY, 'c'); ls.forEach((t, j) => d.txt(xs[1] + 5, y + 13 + j * 11, t, 8.5, false, TX));
+    d.txt(xs[2] + cols[2] / 2, y + 13, (+i.q || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 }), 8.5, true, TX, 'c'); d.txt(xs[3] + cols[3] / 2, y + 13, i.un || 'un', 8.5, false, TX, 'c');
+    y += h;
+  });
+  // linhas para o fornecedor preencher
+  const campos = ['Frete (R$)', 'Total geral (R$)'];
+  campos.forEach(t => { if (y + 20 > LIM) cab(); d.ret(xs[4], y, cols[4], 20, FD, LN); d.ret(xs[5], y, cols[5], 20, null, LN); d.txt(xs[4] + 5, y + 13, t, 7.5, true, NAVY); y += 20; });
+  y += 18;
+  const blocos = [['Observações', s.obs], ['Informar na cotação', 'Preço unitário de cada item, frete, prazo de entrega, condição de pagamento e validade da proposta. Caso algum item seja substituído por similar, indicar a marca/modelo.']];
+  blocos.forEach(([t, v]) => { if (!(v || '').trim()) return; const ls = pdfQuebra(v, 8.5, false, W - 6); if (y + 22 + ls.length * 11 > LIM) cab(); d.txt(M, y + 10, t.toUpperCase(), 8, true, NAVY); y += 16; ls.forEach(l => { d.txt(M, y + 9, l, 8.5, false, TX); y += 11.5; }); y += 10; });
+  if (y + 70 > LIM) cab(); y += 14;
+  [['Fornecedor', 'Nome / CNPJ'], ['Prazo de entrega', 'Condição de pagamento'], ['Validade da proposta', 'Responsável / telefone']].forEach(([a, b]) => {
+    d.txt(M, y, a, 7.5, true, NAVY); d.linha(M + 98, y + 2, M + W / 2 - 10, y + 2, '#8A8CA0'); d.txt(M + W / 2 + 6, y, b, 7.5, true, NAVY); d.linha(M + W / 2 + 120, y + 2, M + W, y + 2, '#8A8CA0'); y += 22;
+  });
+  d.pgs.forEach((pg, i) => { d.pg = pg; d.linha(M, PDF_H - 34, PDF_W - M, PDF_H - 34, GOLD, 0.8); d.txt(M, PDF_H - 22, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, MUT); d.txt(PDF_W - M, PDF_H - 22, `${cod}  ·  Página ${i + 1} de ${d.pgs.length}`, 7, true, NAVY, 'r'); });
+  const nome = `Cotação ${cod} - ${nomeArq(u.nome)}.pdf`;
+  rdoPdfPronto(d.gerar(`Pedido de cotação ${cod} - ${u.nome}`), nome, 0);
+}
+
+/* aviso no celular do escritório quando a equipe envia uma lista (mesmo canal ntfy dos reembolsos, sem detalhes) */
+async function avisarSupr() {
+  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top) return;
+  const novas = supLs().filter(s => s.status === 'sol' && !s.avisado); if (!novas.length) return;
+  try {
+    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novas.length === 1 ? '1 lista' : novas.length + ' listas'} de material para cotação.`,
+      headers: { Title: 'Brio - lista de material', Tags: 'package', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/sup' } });
+    if (r.ok) { novas.forEach(s => { s.avisado = true; }); await DB.put('state', S); }
+  } catch (e) { }
+}
+
+/* tela única do diário de obra: todas as obras (a equipe de campo vê só as dela) */
+async function telaRdoGeral(app) {
+  const us = unidadesOrdenadas(), f = UI.rdoObra && unidade(UI.rdoObra) ? UI.rdoObra : '';
+  const ls = (S.rdos || []).filter(r => !r.del && unidade(r.uid) && (!f || r.uid === f)).sort((a, b) => b.data.localeCompare(a.data) || (b.n || 0) - (a.n || 0));
+  const hoje = isoDia(), feitosHoje = new Set((S.rdos || []).filter(r => !r.del && r.data === hoje).map(r => r.uid));
+  app.innerHTML = topo({ titulo: 'Diário de obra', sub: `${ls.length} relatório(s)${f ? ' · ' + nomeUnidade(f) : ' · todas as obras'}`, voltar: ehAdmin() ? '/' : null }) + `
+  <div class="wrap">
+    <div class="card rdohero"><div><b>Relatório Diário de Obra (RDO)</b><span class="muted">Um relatório por obra e por dia, numerado automaticamente. O PDF sai pronto para salvar no Drive ou enviar ao cliente.</span>
+      <span class="muted">Hoje: <b>${feitosHoje.size}</b> de ${us.length} obra(s) com RDO.</span></div>
+      <button class="btn gold" onclick="rdoNovoEscolher()">${ICO.plus} Novo RDO</button></div>
+    <div class="supfil"><select class="i" onchange="UI.rdoObra=this.value;render()"><option value="">Todas as obras</option>${us.map(u => `<option value="${esc(u.id)}" ${f === u.id ? 'selected' : ''}>${esc(u.nome)}${feitosHoje.has(u.id) ? ' ✓ hoje' : ''}</option>`).join('')}</select></div>
+    ${ls.length ? ls.map(r => `<div class="card rdoc" onclick="ir('/rdo/${encodeURIComponent(r.uid)}/${r.id}')">
+      <div class="rdon"><small>RDO nº</small><b>${rdoN3(r.n)}</b></div>
+      <div class="rdoi"><b>${esc(nomeUnidade(r.uid))}</b><span>${fmtD(r.data)} · ${diaSemana(r.data)} · ${(r.atv || []).length} atividade(s) · ${rdoTotMo(r)} pessoa(s)</span><span class="muted">por ${esc(r.criadoPor || '—')} · atualizado ${fmtTs(r.upd)}</span></div>
+      <div class="rdoa"><span class="rdost ${r.status}">${RDO_ST[r.status] || ''}</span><button class="btn sm lt" onclick="event.stopPropagation();rdoPdf('${r.id}')">${ICO.doc} PDF</button></div>
+    </div>`).join('') : '<div class="vazio">Nenhum diário ainda. Toque em “Novo RDO”.</div>'}
+  </div>`;
+}
+function rdoNovoEscolher() {
+  const us = unidadesOrdenadas(); if (!us.length) return toast('Nenhuma obra cadastrada.');
+  if (UI.rdoObra && unidade(UI.rdoObra)) return rdoNovo(UI.rdoObra);
+  if (us.length === 1) return rdoNovo(us[0].id);
+  modal(`<div class="modal"><h3>Novo RDO de hoje</h3><label class="f">Obra</label><select class="i" id="rdo-obra">${us.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="const v=$('#rdo-obra').value;fecharModal();rdoNovo(v)">Criar RDO</button></div></div>`);
+}
 async function iniciar() {
   await DB.abrir();
   const st = await DB.get('state'); if (st) S = st;
