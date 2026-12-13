@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '2.5.0';
+const APP_VERSAO = '3.0.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -337,10 +337,11 @@ async function render() {
   try {
     if (!parts.length) await (ehAdmin() ? telaInicio : telaPainel)(app);
     else if (parts[0] === 'fda') await telaPainel(app);
-    else if (parts[0] === 'fin' && ehAdmin()) await telaFinanceiro(app);
+    else if (parts[0] === 'fin' && ehAdmin()) await finRota(app, parts);
     else if (parts[0] === 'equipe' && ehAdmin()) await telaEquipe(app);
     else if (parts[0] === 'reemb') await (ehAdmin() ? telaFinanceiro : telaReembolsos)(app);
     else if (parts[0] === 'rel' && parts[1] === 'reemb') await relReembolsos(app);
+    else if (parts[0] === 'rel' && parts[1] === 'fin' && ehAdmin()) await relFin(app);
     else if (parts[0] === 'u' && parts[1]) await (ehCrono(unidade(parts[1])) ? telaCrono : telaUnidade)(app, parts[1]);
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
@@ -1318,8 +1319,14 @@ async function telaConfig(app) {
       <div class="log" id="synclog">${esc(_log.join('\n') || 'Sem eventos nesta sessão.')}</div>
       <div class="acts"><button class="btn lt sm" onclick="baixarTodasFotos()">Baixar fotos que estão só na nuvem</button></div>
     </div>
-    <div class="card"><h2 class="sec" style="margin-top:0">Backup manual</h2>
-      <p class="muted">Arquivo ZIP com todos os dados e fotos (pastas por unidade e projeto). Guarde no app Arquivos / OneDrive.</p>
+    ${ehAdmin() ? `<div class="card"><h2 class="sec" style="margin-top:0">Financeiro · área protegida</h2>
+      <p class="muted">Os dados do financeiro são criptografados com a senha do financeiro antes de sair da tela e sincronizam com um repositório próprio, usando um token separado deste acima.</p>
+      <label class="f">Token do financeiro${CFG.tokenFin ? ` — o salvo termina em …${esc(CFG.tokenFin.slice(-4))}` : ' — nenhum salvo (o financeiro fica só neste aparelho)'}</label><input class="i" id="c-tokfin" type="password" value="${esc(CFG.tokenFin || '')}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
+      <div class="acts"><button class="btn" onclick="salvarTokenFin()">Salvar token do financeiro</button>${finAberto() ? `<button class="btn lt" onclick="finTrocarSenha()">Trocar senha do financeiro</button><button class="btn lt" onclick="finBloquear('Financeiro bloqueado.')">Bloquear agora</button>` : ''}</div></div>` : ''}
+    <div class="card"><h2 class="sec" style="margin-top:0">Visual do app</h2>
+      <div class="chips">${[['exec', 'Executivo (novo)'], ['classico', 'Clássico (anterior)']].map(([k, l]) => `<button class="chip ${tema() === k ? 'on' : ''}" onclick="setTema('${k}')">${l}</button>`).join('')}</div>
+      <p class="muted" style="margin:0">Vale para este aparelho.</p></div>
+    <div class="card"><h2 class="sec" style="margin-top:0">Backup manual</h2>      <p class="muted">Arquivo ZIP com todos os dados e fotos (pastas por unidade e projeto). Guarde no app Arquivos / OneDrive.</p>
       <div class="acts"><button class="btn" onclick="exportarBackup()">Exportar backup (ZIP)</button><button class="btn lt" onclick="$('#file-import').click()">Importar backup / dados</button></div>
     </div>
     <div class="card"><h2 class="sec" style="margin-top:0">Armazenamento deste aparelho (${NOME_AP})</h2>
@@ -1608,12 +1615,12 @@ const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome ||
 function navLado(rota) {
   const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
-  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(rota === 'fin')}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
+  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
     : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
 }
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
-  return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(rota === 'fin', "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
+  return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
     : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
 }
 function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
@@ -1676,7 +1683,7 @@ async function avisarReembolsos() {
   const novos = rbs().filter(r => r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
   try {
     const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de reembolso para aprovação.`,
-      headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin' } });
+      headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/reemb' } });
     if (r.ok) { novos.forEach(x => { x.avisado = true; }); await DB.put('state', S); log('Financeiro avisado do novo pedido.'); }
   } catch (e) { log('Aviso ao financeiro não enviado agora (vai na próxima sincronização).'); }
 }
@@ -1704,7 +1711,7 @@ async function telaInicio(app) {
     <div class="mods">
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
-      <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro</b><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
+      <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
       <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
       <a class="mod" href="#/rel/geral"><i>${ICO.doc}</i><div><b>Relatório geral</b><span>Andamento de todas as unidades e projetos (PDF).</span></div><em>›</em></a>
@@ -1850,8 +1857,8 @@ async function telaFinanceiro(app) {
   const hist = todos.filter(r => (!F.st || r.status === F.st) && (!F.mes || mesDe(r.data) === F.mes) && (!F.pessoa || r.pessoaId === F.pessoa));
   const custosF = custos.filter(r => !F.mes || mesDe(r.data) === F.mes);
   const porPessoaApr = pessoas.map(id => ({ id, ls: apr.filter(r => r.pessoaId === id) })).filter(x => x.ls.length);
-  app.innerHTML = topo({ titulo: 'Financeiro', sub: 'Reembolsos da equipe e custos por centro de custo', voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
-  <div class="wrap">
+  app.innerHTML = topo({ titulo: 'Reembolsos da equipe', sub: 'Aprovação e pagamento dos pedidos de campo', voltar: '/fin', acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
+  <div class="wrap fin">${finAbas('reemb')}
     <div class="kpis">
       <div class="kpi dest"><small>A aprovar</small><b>${brl(soma(pend))}</b><span class="kv">${pend.length} pedido(s)</span></div>
       <div class="kpi"><small>Aprovado · a pagar</small><b>${brl(soma(apr))}</b><span class="kv">${apr.length} pedido(s)</span></div>
@@ -1871,7 +1878,7 @@ async function telaFinanceiro(app) {
       <select class="i sel" onchange="UI.fin.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
       ${pessoas.length > 1 ? `<select class="i sel" onchange="UI.fin.pessoa=this.value;render()"><option value="">Toda a equipe</option>${pessoas.map(p => `<option value="${esc(p)}" ${F.pessoa === p ? 'selected' : ''}>${esc(nomePessoa(p))}</option>`).join('')}</select>` : ''}</div>
     ${hist.length ? `<div class="rbl">${hist.map(r => rbLinha(r, true)).join('')}</div><p class="muted">${hist.length} lançamento(s) · ${brl(soma(hist.filter(r => r.status !== 'rec')))} (sem os recusados)</p>` : '<div class="card muted">Nenhum lançamento com esses filtros.</div>'}
-    <div class="card muted" style="margin-top:18px">Próximas etapas do financeiro: contas a pagar e a receber, fluxo de caixa e custo total por obra. As decisões de reembolso chegam ao aparelho de quem pediu depois que os dois sincronizarem.</div>
+    <div class="card muted" style="margin-top:18px">Reembolsos aprovados entram sozinhos na linha "Reembolso" da obra ligada à unidade, no financeiro. As decisões chegam ao aparelho de quem pediu depois que os dois sincronizarem.</div>
   </div>`;
 }
 
@@ -1915,7 +1922,7 @@ async function relReembolsos(app) {
     for (const r of ls.filter(x => x.fotoId)) { const f = await DB.fotoGet(r.fotoId); if (f && !f.blob && f.path && navigator.onLine) await baixarFoto(f); cs.push({ r, f }); }
     comps = cs.length ? `<div class="rsec">Comprovantes</div><div class="rbcomp">${cs.map(({ r, f }) => `<figure>${f && f.blob ? `<img src="${urlDe(f.blob)}">` : '<div class="semimg">comprovante não baixado neste aparelho</div>'}<figcaption><b>${esc(r.num)}</b> · ${fmtD(r.data)} · ${brl(r.valor)}<br>${esc(CATS_CURTO[r.cat])} · ${esc(nomeUnidade(r.uid))}</figcaption></figure>`).join('')}</div>` : '';
   }
-  app.innerHTML = relBarra(admin ? '/fin' : '/reemb', `
+  app.innerHTML = relBarra('/reemb', `
     <select onchange="UI.rr.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
     <select onchange="UI.rr.st=this.value;render()"><option value="">Todas as situações</option>${Object.entries(RB_ST).map(([k, l]) => `<option value="${k}" ${F.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     ${admin && pessoas.length > 1 ? `<select onchange="UI.rr.pessoa=this.value;render()"><option value="">Toda a equipe</option>${pessoas.map(p => `<option value="${esc(p)}" ${F.pessoa === p ? 'selected' : ''}>${esc(nomePessoa(p))}</option>`).join('')}</select>` : ''}
@@ -1931,6 +1938,473 @@ async function relReembolsos(app) {
     ${comps}
     <div class="rass rass2"><div>${esc(quem)}<br><span style="color:#6b6e80;font-size:8pt">Solicitante</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Aprovação · Brio Engenharia</span></div></div>
   </div>${relRodape('Reembolsos')}</div></div>`;
+}
+
+/* ---------- visual: executivo (novo) ou clássico ---------- */
+const tema = () => localStorage.getItem('brio-tema') || 'exec';
+function aplicarTema() { document.documentElement.dataset.tema = tema(); }
+function setTema(k) { localStorage.setItem('brio-tema', k); aplicarTema(); render(); toast(k === 'exec' ? 'Visual executivo aplicado.' : 'Visual clássico aplicado.'); }
+aplicarTema();
+async function salvarTokenFin() {
+  const v = $('#c-tokfin').value.replace(/\s+/g, '');
+  if (v && !/^(github_pat_|ghp_)\w+$/.test(v)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
+  CFG.tokenFin = v; await DB.put('cfg', CFG);
+  if (!v) { toast('Token do financeiro removido: o financeiro fica só neste aparelho.'); return render(); }
+  try { const r = await finLerNuvem(); toast(r.env ? 'Token OK: o cofre do financeiro já existe na nuvem.' : 'Token OK: o cofre será enviado à nuvem ao abrir o financeiro.', 4000); finSincronizar(false); }
+  catch (e) { toast('Token salvo, mas: ' + e.message, 5000); }
+  render();
+}
+
+/* =====================================================================
+   MÓDULO FINANCEIRO — cofre criptografado (AES-256-GCM, chave derivada da senha do financeiro)
+   Nada do financeiro é gravado aberto: nem no aparelho, nem no GitHub. A senha nunca é guardada.
+   ===================================================================== */
+ICO.cadeado = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10.5" width="16" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>';
+const FIN_REPO = 'brio-financeiro-dados', FIN_PATH = 'cofre/financeiro.json', FIN_ITER = 310000, FIN_BLOQ_MS = 5 * 60 * 1000;
+const LINHAS = { mat: 'Material', mo: 'Mão de obra', ferr: 'Ferramentas', epi: 'Uniformes e EPI', adm: 'Administrativo', rb: 'Reembolso', imp: 'Impostos' };
+const OB_ST = { pla: 'Em negociação', and: 'Em andamento', con: 'Concluída', can: 'Cancelada' };
+let FIN = null, _finKey = null, _finSalt = null, _finUlt = 0, _finSalvarT = null, _finErros = 0, _finEspera = 0;
+let _finSync = { rodando: false, erro: '', ult: 0 };
+const finAberto = () => !!(FIN && _finKey);
+const finNovo = () => ({ schema: 1, obras: [], lanc: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
+const pctBR = (v, d = 1) => v == null || !isFinite(v) ? '—' : `${v.toFixed(d).replace('.', ',')}%`;
+const ppBR = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} p.p.`;
+const brl0 = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const brlK = v => { const a = Math.abs(+v || 0); return a >= 1e6 ? `R$ ${(v / 1e6).toFixed(2).replace('.', ',')} mi` : a >= 1e4 ? `R$ ${(v / 1e3).toFixed(1).replace('.', ',')} mil` : brl0(v); };
+const valBR = v => v ? (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+
+/* ---------- criptografia ---------- */
+async function finDerivar(senha, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: FIN_ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function finCifrar(obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, _finKey, new TextEncoder().encode(JSON.stringify(obj))));
+  return { v: 1, alg: `AES-256-GCM · PBKDF2-SHA256 ${FIN_ITER}`, salt: b64deBytes(_finSalt), iv: b64deBytes(iv), ct: b64deBytes(ct), ts: agora() };
+}
+async function finDecifrar(env, key) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytesDeB64(env.iv) }, key, bytesDeB64(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+/* ---------- GitHub do financeiro (token próprio, repositório próprio) ---------- */
+const finTemNuvem = () => !!(CFG.tokenFin && ehAdmin());
+async function finGh(metodo, corpo) {
+  return fetch(`https://api.github.com/repos/${GH_OWNER}/${FIN_REPO}/contents/${encPath(FIN_PATH)}${metodo === 'GET' ? `?ref=main&t=${agora()}` : ''}`, {
+    method: metodo, cache: 'no-store',
+    headers: { Authorization: `Bearer ${CFG.tokenFin}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
+    body: corpo ? JSON.stringify({ branch: 'main', ...corpo }) : undefined,
+  });
+}
+async function finLerNuvem() {
+  const r = await finGh('GET'); if (r.status === 404) return { sha: null, env: null };
+  if (r.status === 401 || r.status === 403) throw new Error('o token do financeiro não tem acesso ao repositório do financeiro');
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const j = await r.json(); return { sha: j.sha, env: JSON.parse(new TextDecoder().decode(bytesDeB64(j.content))) };
+}
+function finMesclar(a, b) {
+  if (!b) return a; if (!a) return b;
+  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc) };
+  if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
+  return m;
+}
+const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), f.metas, f.metasUpd || 0]);
+async function finSincronizar(manual) {
+  if (!finAberto() || !finTemNuvem() || !navigator.onLine || _finSync.rodando) return;
+  _finSync.rodando = true; _finSync.erro = ''; finSelo();
+  try {
+    for (let tent = 0; tent < 3; tent++) {
+      const { sha, env } = await finLerNuvem();
+      let remoto = null;
+      if (env) {
+        if (env.salt !== b64deBytes(_finSalt)) throw new Error('o cofre da nuvem foi criado com outra senha');
+        remoto = await finDecifrar(env, _finKey);
+      }
+      const antes = finCanon(FIN); FIN = finMesclar(FIN, remoto);
+      if (finCanon(FIN) !== antes) { await DB.put('fin', await finCifrar(FIN)); if (location.hash.startsWith('#/fin') && !$('#modal-root').innerHTML) render(); }
+      if (remoto && finCanon(remoto) === finCanon(FIN)) break;
+      try { await (async () => { const r = await finGh('PUT', { message: 'financeiro (criptografado)', content: b64deBytes(new TextEncoder().encode(JSON.stringify(await finCifrar(FIN)))), ...(sha ? { sha } : {}) }); if (r.status === 409 || r.status === 422) { const e = new Error('conflito'); e.conf = true; throw e; } if (!r.ok) throw new Error(`GitHub ${r.status}`); })(); break; }
+      catch (e) { if (!e.conf || tent === 2) throw e; }
+    }
+    _finSync.ult = agora(); if (manual) toast('Financeiro sincronizado (criptografado).');
+  } catch (e) { _finSync.erro = e.message; log('Financeiro: ' + e.message); if (manual) toast('Financeiro: ' + e.message, 4500); }
+  _finSync.rodando = false; finSelo();
+}
+function finSelo() {
+  const el = $('#fin-selo'); if (!el) return;
+  el.className = 'finselo ' + (!finTemNuvem() ? 'loc' : _finSync.rodando ? 'run' : _finSync.erro ? 'err' : 'ok');
+  el.innerHTML = `${ICO.cadeado}<span>${!finTemNuvem() ? 'Criptografado · só neste aparelho' : _finSync.rodando ? 'Sincronizando…' : _finSync.erro ? 'Erro ao sincronizar' : 'Criptografado · sincronizado'}</span>`;
+  el.title = _finSync.erro || 'Os dados do financeiro são criptografados com a senha do financeiro antes de sair da tela.';
+}
+
+/* ---------- abrir / criar / bloquear ---------- */
+function finBloquear(motivo) {
+  if (!FIN && !_finKey) return; FIN = null; _finKey = null; _finSalt = null;
+  if (location.hash.startsWith('#/fin') || location.hash.startsWith('#/rel/fin')) { fecharModal(); render(); }
+  if (motivo) toast(motivo, 3500);
+}
+function finTocar() { if (finAberto()) _finUlt = agora(); }
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, finTocar, { passive: true }));
+setInterval(() => { if (finAberto() && agora() - _finUlt > FIN_BLOQ_MS) finBloquear('Financeiro bloqueado após 5 minutos sem uso.'); }, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && finAberto() && agora() - _finUlt > FIN_BLOQ_MS) finBloquear('Financeiro bloqueado após 5 minutos sem uso.'); });
+
+async function telaCofre(app) {
+  let local = await DB.get('fin'), nuvem = null, erroNuvem = '';
+  if (!local && finTemNuvem() && navigator.onLine) { try { nuvem = (await finLerNuvem()).env; } catch (e) { erroNuvem = e.message; } }
+  const existe = !!(local || nuvem); telaCofre._env = local || nuvem;
+  app.innerHTML = topo({ titulo: 'Financeiro', sub: 'Área protegida', voltar: '/' }) + `
+  <div class="wrap"><div class="cofre">
+    <div class="cofre-ic">${ICO.cadeado}</div>
+    <h2>${existe ? 'Financeiro protegido' : 'Criar o cofre do financeiro'}</h2>
+    <p class="muted">${existe ? 'Digite a senha do financeiro para abrir. Ela não fica salva em lugar nenhum: os dados só são abertos na sua tela.' : 'Os dados do financeiro serão criptografados com uma senha que só você e o financeiro sabem. Nem o GitHub, nem a Brio, nem o suporte conseguem ler sem ela.'}</p>
+    ${existe ? `<label class="f">Senha do financeiro</label><input class="i" id="fs-1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')finAbrir()">
+      <div class="acts"><button class="btn gold" onclick="finAbrir()">${ICO.cadeado} Abrir financeiro</button></div>`
+    : `<label class="f">Crie a senha (mínimo 10 caracteres)</label><input class="i" id="fs-1" type="password" autocomplete="new-password">
+      <label class="f">Repita a senha</label><input class="i" id="fs-2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')finCriar()">
+      <div class="aviso" style="margin-top:12px"><b>Importante:</b> se a senha for esquecida, os dados do financeiro não podem ser recuperados por ninguém. Anote-a em papel e guarde em local seguro.</div>
+      <div class="acts"><button class="btn gold" onclick="finCriar()">Criar cofre e abrir</button></div>
+      ${finTemNuvem() ? '' : '<p class="muted">Sem o token do financeiro (em Ajustes), o cofre fica só neste aparelho até ele ser cadastrado.</p>'}
+      ${erroNuvem ? `<p class="muted" style="color:var(--can)">Não consegui consultar a nuvem: ${esc(erroNuvem)}. Se o financeiro já foi criado em outro aparelho, corrija o token antes de criar um cofre novo.</p>` : ''}`}
+    <p class="muted cofre-pe">Criptografia AES-256 · bloqueio automático após 5 minutos sem uso</p>
+  </div></div>`;
+  setTimeout(() => { const i = $('#fs-1'); if (i && AP === 'pc') i.focus(); }, 50);
+}
+async function finAbrir() {
+  if (agora() < _finEspera) return toast(`Muitas tentativas. Aguarde ${Math.ceil((_finEspera - agora()) / 1000)} s.`);
+  const senha = $('#fs-1').value; if (!senha) return toast('Digite a senha do financeiro.');
+  const env = telaCofre._env; toast('Abrindo…', 1500);
+  try {
+    const salt = bytesDeB64(env.salt), key = await finDerivar(senha, salt), dados = await finDecifrar(env, key);
+    _finKey = key; _finSalt = salt; FIN = { ...finNovo(), ...dados }; _finErros = 0; _finUlt = agora();
+    if (!(await DB.get('fin'))) await DB.put('fin', env);
+    render(); finSincronizar(false);
+  } catch (e) {
+    _finErros++; if (_finErros >= 5) { _finEspera = agora() + 30000; _finErros = 0; }
+    $('#fs-1').value = ''; toast('Senha incorreta.', 2500);
+  }
+}
+async function finCriar() {
+  const a = $('#fs-1').value, b = $('#fs-2').value;
+  if (a.length < 10) return toast('Use pelo menos 10 caracteres (dica: uma frase curta).', 3500);
+  if (a !== b) return toast('As duas senhas não são iguais.');
+  if (!confirm('Confirma a criação do cofre? Guarde a senha: sem ela os dados não podem ser recuperados.')) return;
+  _finSalt = crypto.getRandomValues(new Uint8Array(16)); _finKey = await finDerivar(a, _finSalt); FIN = finNovo(); _finUlt = agora();
+  await DB.put('fin', await finCifrar(FIN)); toast('Cofre do financeiro criado.'); render(); finSincronizar(false);
+}
+function finSalvar() {
+  if (!finAberto()) return; FIN.alterado = agora(); clearTimeout(_finSalvarT);
+  _finSalvarT = setTimeout(async () => { if (!finAberto()) return; await DB.put('fin', await finCifrar(FIN)); setTimeout(() => finSincronizar(false), 1500); }, 200);
+}
+async function finTrocarSenha() {
+  const atual = prompt('Senha atual do financeiro:'); if (atual === null) return;
+  try { await finDecifrar(await finCifrar({ t: 1 }), await finDerivar(atual, _finSalt)); } catch (e) { return toast('Senha atual incorreta.'); }
+  const n1 = prompt('Nova senha (mínimo 10 caracteres):'); if (!n1) return; if (n1.length < 10) return toast('Use pelo menos 10 caracteres.');
+  const n2 = prompt('Repita a nova senha:'); if (n1 !== n2) return toast('As senhas não são iguais.');
+  _finSalt = crypto.getRandomValues(new Uint8Array(16)); _finKey = await finDerivar(n1, _finSalt);
+  await DB.put('fin', await finCifrar(FIN));
+  if (finTemNuvem()) { try { const { sha } = await finLerNuvem(); const r = await finGh('PUT', { message: 'financeiro: troca de senha', content: b64deBytes(new TextEncoder().encode(JSON.stringify(await finCifrar(FIN)))), ...(sha ? { sha } : {}) }); if (!r.ok) throw new Error('GitHub ' + r.status); } catch (e) { return toast('Senha trocada neste aparelho, mas falhou na nuvem: ' + e.message, 5000); } }
+  toast('Senha trocada. Avise o financeiro da senha nova.', 4000);
+}
+
+/* ---------- dados e cálculos ---------- */
+const finObras = () => (FIN.obras || []).filter(o => !o.del).sort((a, b) => String(a.cod).localeCompare(String(b.cod)));
+const finObra = id => (FIN.obras || []).find(o => o.id === id);
+const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
+function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos na linha "Reembolso" da obra vinculada
+  const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
+  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && map[r.uid]).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: map[r.uid], linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}`, forn: r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
+}
+const finTodos = () => [...finLancs(), ...finRbAuto()];
+const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
+function obraNum(o, todos = finTodos()) {
+  const lo = todos.filter(l => l.oid === o.id), orc = o.orc || {}, real = {};
+  Object.keys(LINHAS).forEach(k => { real[k] = soma(lo.filter(l => l.linha === k)); });
+  const O = Object.keys(LINHAS).reduce((a, k) => a + (+orc[k] || 0), 0), R = soma(lo), V = +o.valor || 0;
+  const u = o.uid ? unidade(o.uid) : null, av = o.status === 'con' ? 100 : u ? resumo(u.projetos).pct : null;
+  const custoFinal = o.status === 'con' ? R : Math.max(R, O);
+  const resProj = V - custoFinal, margProj = V ? resProj / V * 100 : null, margPrev = V ? (V - O) / V * 100 : null;
+  const meta = o.meta === '' || o.meta == null ? metaGlobal() : +o.meta;
+  return { lo, orc, real, O, R, V, av, custoFinal, resProj, margProj, margPrev, meta, consumo: O ? R / O * 100 : null, aPagar: soma(lo.filter(l => !l.pago)) };
+}
+function carteira(todos = finTodos()) {
+  const obs = finObras().filter(o => o.status !== 'can'), ns = obs.map(o => ({ o, n: obraNum(o, todos) }));
+  const t = k => ns.reduce((a, x) => a + (x.n[k] || 0), 0);
+  const V = t('V'), O = t('O'), R = t('R'), CF = t('custoFinal'), res = V - CF;
+  const realLinha = {}, orcLinha = {}; Object.keys(LINHAS).forEach(k => { realLinha[k] = ns.reduce((a, x) => a + x.n.real[k], 0); orcLinha[k] = ns.reduce((a, x) => a + (+x.n.orc[k] || 0), 0); });
+  const conc = ns.filter(x => x.o.status === 'con'), resRealizado = conc.reduce((a, x) => a + x.n.V - x.n.R, 0);
+  return { ns, V, O, R, CF, res, marg: V ? res / V * 100 : null, realLinha, orcLinha, resRealizado, conc };
+}
+function situObra(n) { // status com ícone + texto (cor nunca sozinha)
+  if (!n.V) return { k: 'in', t: 'Sem valor', i: '•' };
+  if (Object.keys(LINHAS).some(k => (+n.orc[k] || 0) > 0 && n.real[k] > +n.orc[k])) return { k: 'cr', t: 'Estouro', i: '▲' };
+  if (n.margProj != null && n.margProj < n.meta) return { k: 'at', t: 'Abaixo da meta', i: '!' };
+  if (n.av != null && n.consumo != null && n.consumo - n.av > 15) return { k: 'at', t: 'Gasto adiantado', i: '!' };
+  return { k: 'ok', t: 'Na meta', i: '✓' };
+}
+const situTag = s => `<span class="fst fst-${s.k}"><i>${s.i}</i>${s.t}</span>`;
+
+/* ---------- inteligência: leituras automáticas ---------- */
+function finLeituras(c, todos) {
+  const L = [], add = (k, txt, link) => L.push({ k, txt, link }), meta = metaGlobal(), hoje = isoDia();
+  if (!finObras().length) { add('in', 'Comece cadastrando as obras (centros de custo) com o valor de venda e o orçamento de custos por linha.', '/fin/obras'); return L; }
+  if (c.V && c.marg != null) {
+    if (c.marg >= meta) add('ok', `Margem projetada da carteira em <b>${pctBR(c.marg)}</b>, ${ppBR(c.marg - meta)} acima da meta de ${pctBR(meta, 0)}.`);
+    else { const gap = c.V * meta / 100 - c.res; add(c.marg < meta - 5 ? 'cr' : 'at', `Margem projetada de <b>${pctBR(c.marg)}</b>, ${Math.abs(c.marg - meta).toFixed(1).replace('.', ',')} p.p. abaixo da meta de ${pctBR(meta, 0)}. Para bater a meta, os custos ainda a realizar precisam cair <b>${brl0(gap)}</b>.`); }
+  }
+  const mr = +((FIN.metas || {}).resultado || 0);
+  if (mr > 0) { const p = c.res / mr * 100; add(p >= 100 ? 'ok' : p >= 85 ? 'at' : 'cr', `Meta de resultado ${(FIN.metas || {}).ano || ''}: <b>${brl0(mr)}</b>. Projetado: <b>${brl0(c.res)}</b> (${pctBR(p, 0)} da meta)${c.conc.length ? `; já realizado nas obras concluídas: ${brl0(c.resRealizado)}` : ''}.`); }
+  c.ns.forEach(({ o, n }) => {
+    Object.keys(LINHAS).forEach(k => { const orc = +n.orc[k] || 0; if (orc > 0 && n.real[k] > orc) add('cr', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${LINHAS[k]} em ${pctBR(n.real[k] / orc * 100, 0)} do orçado (<b>+${brl0(n.real[k] - orc)}</b>).`, `/fin/obra/${o.id}`); else if (!orc && n.real[k] > 0) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${brl0(n.real[k])} lançados em ${LINHAS[k]}, linha sem orçamento.`, `/fin/obra/${o.id}`); });
+    if (o.status === 'and' && n.av != null && n.consumo != null && n.consumo - n.av > 15) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${pctBR(n.consumo, 0)} do orçamento consumido com ${pctBR(n.av, 0)} de avanço físico. Gasto andando à frente da obra.`, `/fin/obra/${o.id}`);
+    else if (n.V && n.margProj != null && n.margProj < n.meta) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: margem projetada ${pctBR(n.margProj)}, abaixo da meta de ${pctBR(n.meta, 0)}.`, `/fin/obra/${o.id}`);
+    if (!n.V || !n.O) add('in', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: falta cadastrar ${!n.V ? 'o valor da obra' : ''}${!n.V && !n.O ? ' e ' : ''}${!n.O ? 'o orçamento de custos' : ''}. Sem isso não dá para medir desvio.`, `/fin/obra/${o.id}`);
+  });
+  if (c.R > 0) { const [k, v] = Object.entries(c.realLinha).sort((a, b) => b[1] - a[1])[0]; add('in', `${LINHAS[k]} é a maior linha de custo: <b>${pctBR(v / c.R * 100, 0)}</b> do total lançado (${brl0(v)}).`); }
+  const m0 = mesDe(hoje), d = new Date(hoje + 'T12:00'); d.setMonth(d.getMonth() - 1); const m1 = mesDe(isoDia(d));
+  const s0 = soma(todos.filter(l => mesDe(l.data) === m0)), s1 = soma(todos.filter(l => mesDe(l.data) === m1));
+  if (s1 > 0) add(s0 > s1 * 1.3 ? 'at' : 'in', `Custos lançados em ${nomeMes(m0).split(' ')[0]}: <b>${brl0(s0)}</b> (${s0 >= s1 ? '+' : '−'}${pctBR(Math.abs(s0 / s1 - 1) * 100, 0)} contra ${nomeMes(m1).split(' ')[0]}).`, '/fin/lanc');
+  const ap = soma(finLancs().filter(l => !l.pago)); if (ap > 0) add('in', `<b>${brl0(ap)}</b> em lançamentos a pagar.`, '/fin/lanc');
+  const rp = rbs().filter(r => r.status === 'pend'); if (rp.length) add('at', `${rp.length} pedido(s) de reembolso da equipe aguardando aprovação (${brl0(soma(rp))}).`, '/reemb');
+  const ord = { cr: 0, at: 1, ok: 2, in: 3 }; return L.sort((a, b) => ord[a.k] - ord[b.k]);
+}
+
+/* ---------- gráficos (marcas finas, uma cor; estouro em vermelho com ícone e texto) ---------- */
+function graficoLinhas(orc, real) {
+  const ks = Object.keys(LINHAS), max = Math.max(1, ...ks.map(k => Math.max(+orc[k] || 0, real[k] || 0)));
+  return `<div class="bul">${ks.map(k => {
+    const o = +orc[k] || 0, r = real[k] || 0, est = o > 0 && r > o, p = o ? r / o * 100 : null;
+    return `<div class="bulr" title="${LINHAS[k]} · realizado ${brl(r)} · orçado ${brl(o)}${p != null ? ` · ${pctBR(p, 0)}` : ''}"><span class="bl">${LINHAS[k]}</span>
+      <div class="bt"><span class="bo" style="width:${o / max * 100}%"></span><span class="br ${est ? 'est' : ''}" style="width:${r / max * 100}%"></span>${o ? `<i style="left:${o / max * 100}%"></i>` : ''}</div>
+      <span class="bv"><b>${brlK(r)}</b><small>${o ? `de ${brlK(o)} · ${est ? '▲ ' : ''}${pctBR(p, 0)}` : 'sem orçamento'}</small></span></div>`;
+  }).join('')}<div class="bleg"><span><i class="lr"></i>Realizado</span><span><i class="lo"></i>Orçado</span><span><i class="lk"></i>Limite do orçamento</span></div></div>`;
+}
+function graficoMeses(todos) {
+  const hoje = new Date(), ms = []; for (let i = 11; i >= 0; i--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 15); ms.push(isoDia(d).slice(0, 7)); }
+  const vs = ms.map(m => soma(todos.filter(l => mesDe(l.data) === m))), max = Math.max(1, ...vs), iMax = vs.indexOf(Math.max(...vs));
+  if (!vs.some(v => v)) return '<p class="muted">Os custos mês a mês aparecem aqui conforme os lançamentos forem feitos.</p>';
+  const ab = m => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m.slice(5) - 1];
+  return `<div class="cols">${ms.map((m, i) => `<div class="col" title="${nomeMes(m)} · ${brl(vs[i])}"><span class="cv">${(i === iMax || i === 11) && vs[i] ? brlK(vs[i]) : ''}</span><span class="cb" style="height:${vs[i] / max * 100}%"></span><span class="cl">${ab(m)}</span></div>`).join('')}</div>`;
+}
+const barraConsumo = (n) => `<div class="cons" title="Consumo do orçamento ${pctBR(n.consumo, 0)}${n.av != null ? ` · avanço físico ${pctBR(n.av, 0)}` : ''}"><span class="${n.consumo > 100 ? 'est' : ''}" style="width:${Math.min(100, n.consumo || 0)}%"></span>${n.av != null ? `<i style="left:${Math.min(100, n.av)}%"></i>` : ''}</div>`;
+
+/* ---------- moldura das telas do financeiro ---------- */
+function finAbas(at) {
+  const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
+  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('obras', '/fin/obras', 'Obras e centros de custo')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
+}
+const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
+
+async function finRota(app, parts) {
+  if (!finAberto()) return telaCofre(app);
+  _finUlt = agora();
+  if (parts[1] === 'lanc') await telaFinLanc(app);
+  else if (parts[1] === 'obras') await telaFinObras(app);
+  else if (parts[1] === 'obra' && parts[2]) await telaFinObra(app, parts[2]);
+  else await telaFinPainel(app);
+  finSelo();
+}
+
+/* ---------- PAINEL ---------- */
+async function telaFinPainel(app) {
+  const todos = finTodos(), c = carteira(todos), meta = metaGlobal(), lt = finLeituras(c, todos);
+  const mr = +((FIN.metas || {}).resultado || 0), ano = (FIN.metas || {}).ano || new Date().getFullYear();
+  const pMeta = c.V ? Math.max(0, Math.min(100, (c.marg || 0) / Math.max(meta, 1) * 100)) : 0;
+  const ativos = c.ns.filter(x => x.o.status !== 'con'), ordem = [...c.ns].sort((a, b) => ({ cr: 0, at: 1, in: 2, ok: 3 }[situObra(a.n).k] - { cr: 0, at: 1, in: 2, ok: 3 }[situObra(b.n).k]) || b.n.V - a.n.V);
+  app.innerHTML = finTopo('Financeiro', `Painel de resultados · ${fmtD(isoDia())}`, 'painel', `<button class="ico txt-opc" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
+    <div class="fk">
+      <div class="fkc fh"><small>Resultado projetado da carteira</small><b>${brl0(c.res)}</b>
+        <span>Margem ${pctBR(c.marg)} · meta ${pctBR(meta, 0)}</span>
+        <div class="mt"><span style="width:${pMeta}%"></span><i style="left:100%"></i></div>
+        <em class="${c.marg != null && c.marg >= meta ? 'ok' : 'nok'}">${c.marg == null ? 'Cadastre valores das obras' : c.marg >= meta ? `✓ Meta atingida (${ppBR(c.marg - meta)})` : `! ${ppBR(c.marg - meta)} da meta`}</em></div>
+      <div class="fkc"><small>Carteira contratada</small><b>${brl0(c.V)}</b><span>${c.ns.length} obra(s) · ${ativos.length} em andamento/negociação</span></div>
+      <div class="fkc"><small>Custos lançados</small><b>${brl0(c.R)}</b><span>${c.O ? `${pctBR(c.R / c.O * 100, 0)} do orçado (${brl0(c.O)})` : 'sem orçamento cadastrado'}</span></div>
+      <div class="fkc"><small>Meta de resultado ${ano}</small><b>${mr ? brl0(mr) : '—'}</b><span>${mr ? `${pctBR(c.res / mr * 100, 0)} projetado · ${brl0(c.resRealizado)} realizado` : '<a href="javascript:modalMetas()">definir meta</a>'}</span></div>
+    </div>
+    <div class="fgrid">
+      <section class="fcard"><header><h3>Leituras do período</h3><button class="lnk" onclick="modalMetas()">Metas</button></header>
+        <div class="leit">${lt.slice(0, 9).map(x => `<${x.link ? `a href="#${x.link}"` : 'div'} class="lei lei-${x.k}"><i>${{ cr: '▲', at: '!', ok: '✓', in: 'i' }[x.k]}</i><span>${x.txt}</span></${x.link ? 'a' : 'div'}>`).join('') || '<p class="muted">Nada a destacar.</p>'}</div></section>
+      <section class="fcard"><header><h3>Orçado × realizado por linha</h3><span class="muted">obras ativas e concluídas</span></header>${graficoLinhas(c.orcLinha, c.realLinha)}</section>
+    </div>
+    <section class="fcard"><header><h3>Obras · centros de custo</h3><button class="lnk" onclick="modalObra()">+ Nova obra</button></header>
+      ${c.ns.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Código</th><th>Obra</th><th class="r">Valor</th><th class="r">Orçado</th><th class="r">Realizado</th><th>Consumo × avanço</th><th class="r">Resultado proj.</th><th class="r">Margem</th><th>Situação</th></tr></thead><tbody>
+      ${ordem.map(({ o, n }) => `<tr onclick="ir('/fin/obra/${o.id}')"><td class="cod">${esc(o.cod)}</td><td><b>${esc(o.nome)}</b><small>${esc(o.cliente || '')}${o.status !== 'and' ? ` · ${OB_ST[o.status]}` : ''}</small></td><td class="r">${brl0(n.V)}</td><td class="r">${brl0(n.O)}</td><td class="r">${brl0(n.R)}</td><td>${n.O ? barraConsumo(n) : '<span class="muted">—</span>'}</td><td class="r"><b>${brl0(n.resProj)}</b></td><td class="r">${pctBR(n.margProj)}<small>meta ${pctBR(n.meta, 0)}</small></td><td>${situTag(situObra(n))}</td></tr>`).join('')}
+      <tr class="tot"><td></td><td>Total da carteira</td><td class="r">${brl0(c.V)}</td><td class="r">${brl0(c.O)}</td><td class="r">${brl0(c.R)}</td><td></td><td class="r">${brl0(c.res)}</td><td class="r">${pctBR(c.marg)}</td><td></td></tr></tbody></table></div>
+      <p class="muted fnota">Consumo: barra = % do orçamento já gasto; traço = avanço físico da obra (quando ligada ao acompanhamento). Resultado projetado = valor − maior entre orçado e realizado.</p>` : `<div class="vazio2"><b>Nenhuma obra cadastrada.</b><span>Cadastre a obra com o valor de venda e o orçamento por linha para acompanhar resultado e desvios.</span><button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar primeira obra</button></div>`}
+    </section>
+    <section class="fcard"><header><h3>Custos lançados por mês</h3><span class="muted">últimos 12 meses</span></header>${graficoMeses(todos)}</section>
+  </div>`;
+}
+
+/* ---------- OBRAS (centros de custo) ---------- */
+async function telaFinObras(app) {
+  const todos = finTodos(), obs = finObras();
+  app.innerHTML = finTopo('Obras e centros de custo', `${obs.length} cadastrada(s)`, 'obras', `<button class="ico txt-opc" onclick="modalObra()" title="Nova obra">${ICO.plus}<span>Nova obra</span></button>`) + `
+    ${obs.length ? `<div class="obgrid">${obs.map(o => { const n = obraNum(o, todos), s = situObra(n); return `<a class="obc" href="#/fin/obra/${o.id}">
+      <div class="obh"><span class="cod">${esc(o.cod)}</span>${situTag(s)}</div><b>${esc(o.nome)}</b><small>${esc([o.cliente, OB_ST[o.status]].filter(Boolean).join(' · '))}</small>
+      <div class="obn"><div><small>Valor</small><b>${brlK(n.V)}</b></div><div><small>Realizado</small><b>${brlK(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
+      ${n.O ? barraConsumo(n) : '<div class="muted" style="font-size:12.5px">Sem orçamento de custos</div>'}</a>`; }).join('')}</div>`
+    : `<div class="fcard"><div class="vazio2"><b>Nenhuma obra cadastrada.</b><span>Cada obra vira um centro de custo com código próprio (OB-AAAA-NNN).</span><button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar obra</button></div></div>`}
+  </div>`;
+}
+function proxCodigo() {
+  const ano = new Date().getFullYear(), n = Math.max(0, ...(FIN.obras || []).map(o => (String(o.cod).match(new RegExp(`^OB-${ano}-(\\d+)$`)) || [])[1] || 0).map(Number));
+  return `OB-${ano}-${String(n + 1).padStart(3, '0')}`;
+}
+function modalObra(id) {
+  const o = id ? finObra(id) : { cod: proxCodigo(), status: 'and', orc: {}, meta: '' }, orc = o.orc || {};
+  const usados = new Set(finObras().filter(x => x.id !== id && x.uid).map(x => x.uid));
+  modal(`<div class="modal fm"><h3>${id ? 'Editar obra' : 'Nova obra'} <span class="cod">${esc(o.cod)}</span></h3>
+    <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey">
+    <div class="row2"><div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div>
+      <div><label class="f">Proposta de origem</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="BEO-2026-0000"></div></div>
+    <div class="row2"><div><label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label class="f">Ligar ao acompanhamento</label><select class="i" id="mo-uid"><option value="">Nenhum</option>${unidadesOrdenadas().filter(u => !usados.has(u.id) || u.id === o.uid).map(u => `<option value="${u.id}" ${o.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
+    <div class="row2"><div><label class="f">Início</label><input class="i" type="date" id="mo-ini" value="${esc(o.ini || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mo-fim" value="${esc(o.fim || '')}"></div></div>
+    <div class="fbox"><label class="f" style="margin-top:0">Valor da obra (venda) *</label><div class="money"><span>R$</span><input class="i" id="mo-val" inputmode="decimal" value="${valBR(o.valor)}" placeholder="0,00" oninput="moCalc()"></div>
+      <label class="f">Orçamento de custos por linha</label>
+      <div class="orcg">${Object.entries(LINHAS).map(([k, l]) => `<div><small>${l}</small><div class="money"><span>R$</span><input class="i mo-orc" data-k="${k}" inputmode="decimal" value="${valBR(orc[k])}" placeholder="0,00" oninput="moCalc()"></div></div>`).join('')}</div>
+      <div class="orct" id="mo-calc"></div></div>
+    <div class="row2"><div><label class="f">Meta de margem desta obra (%)</label><input class="i" id="mo-meta" inputmode="decimal" value="${o.meta === '' || o.meta == null ? '' : String(o.meta).replace('.', ',')}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}"></div><div></div></div>
+    <label class="f">Observações</label><textarea class="i" id="mo-obs" style="min-height:60px">${esc(o.obs || '')}</textarea>
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
+  moCalc();
+}
+function moCalc() {
+  const V = numBR($('#mo-val').value), O = $$('.mo-orc').reduce((a, i) => a + numBR(i.value), 0), el = $('#mo-calc'); if (!el) return;
+  el.innerHTML = `<span>Custo orçado <b>${brl(O)}</b></span><span>Resultado previsto <b>${brl(V - O)}</b></span><span>Margem prevista <b>${V ? pctBR((V - O) / V * 100) : '—'}</b></span>`;
+}
+function salvarObra(id) {
+  const nome = $('#mo-nome').value.trim(); if (!nome) return toast('Informe o nome da obra.');
+  const orc = {}; $$('.mo-orc').forEach(i => { orc[i.dataset.k] = numBR(i.value); });
+  const mt = $('#mo-meta').value.trim();
+  let o = id ? finObra(id) : null; if (!o) { o = { id: novoId(), cod: proxCodigo(), criado: agora() }; FIN.obras.push(o); }
+  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc, meta: mt === '' ? '' : numBR(mt), obs: $('#mo-obs').value.trim(), upd: agora() });
+  finSalvar(); fecharModal(); toast(`Obra ${o.cod} salva.`); ir(`/fin/obra/${o.id}`); render();
+}
+function excluirObra(id) {
+  const o = finObra(id), n = finLancs().filter(l => l.oid === id).length;
+  if (!confirm(`Excluir a obra ${o.cod}?${n ? ` Os ${n} lançamento(s) dela também serão excluídos.` : ''}`)) return;
+  o.del = true; o.upd = agora(); finLancs().filter(l => l.oid === id).forEach(l => { l.del = true; l.upd = agora(); });
+  finSalvar(); fecharModal(); ir('/fin/obras');
+}
+
+/* ---------- OBRA (detalhe do centro de custo) ---------- */
+async function telaFinObra(app, id) {
+  const o = finObra(id); if (!o || o.del) return ir('/fin/obras');
+  const n = obraNum(o), s = situObra(n), ls = [...n.lo].sort((a, b) => b.data.localeCompare(a.data));
+  app.innerHTML = finTopo(`${o.cod} · ${o.nome}`, [o.cliente, OB_ST[o.status], o.proposta].filter(Boolean).join(' · '), 'obras', `<button class="ico" onclick="modalObra('${id}')">Editar</button><button class="ico" onclick="UI.rf={...(UI.rf||{}),oid:'${id}'};ir('/rel/fin')">${ICO.doc} Relatório</button>`) + `
+    <div class="fk">
+      <div class="fkc fh"><small>Resultado projetado</small><b>${brl0(n.resProj)}</b><span>Margem ${pctBR(n.margProj)} · meta ${pctBR(n.meta, 0)}</span>
+        <div class="mt"><span style="width:${n.V ? Math.max(0, Math.min(100, (n.margProj || 0) / Math.max(n.meta, 1) * 100)) : 0}%"></span><i style="left:100%"></i></div><em class="${s.k === 'ok' ? 'ok' : 'nok'}">${s.i} ${s.t}</em></div>
+      <div class="fkc"><small>Valor da obra</small><b>${brl0(n.V)}</b><span>Margem prevista no orçamento ${pctBR(n.margPrev)}</span></div>
+      <div class="fkc"><small>Custo realizado</small><b>${brl0(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl0(n.O)} orçado` : 'sem orçamento'}${n.aPagar ? ` · ${brl0(n.aPagar)} a pagar` : ''}</span></div>
+      <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'ligue ao acompanhamento para medir'}</span></div>
+    </div>
+    <div class="fgrid">
+      <section class="fcard"><header><h3>Orçado × realizado por linha</h3></header>${graficoLinhas(n.orc, n.real)}</section>
+      <section class="fcard"><header><h3>Desvios por linha</h3></header><div class="tbw"><table class="ft"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">%</th></tr></thead><tbody>
+        ${Object.entries(LINHAS).map(([k, l]) => { const ob = +n.orc[k] || 0, r = n.real[k], d = r - ob; return `<tr class="nl"><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r ${ob && d > 0 ? 'neg' : ''}">${ob || r ? `${d > 0 ? '+' : ''}${brl(d)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td></tr>`; }).join('')}
+        <tr class="tot nl"><td>Total</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r ${n.R > n.O && n.O ? 'neg' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${n.O ? pctBR(n.consumo, 0) : '—'}</td></tr></tbody></table></div>
+        <p class="muted fnota">Desvio positivo = gastou mais que o orçado na linha. ${o.uid ? 'Reembolsos aprovados da equipe nesta obra entram sozinhos na linha Reembolso.' : ''}</p></section>
+    </div>
+    <section class="fcard"><header><h3>Lançamentos da obra (${ls.length})</h3><button class="lnk" onclick="modalLanc(null,'${id}')">+ Lançar gasto</button></header>${tabelaLanc(ls, false)}</section>
+  </div>`;
+}
+
+/* ---------- LANÇAMENTOS ---------- */
+function tabelaLanc(ls, comObra = true) {
+  if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
+  return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? 'class="auto" title="Reembolso aprovado da equipe — vem automático do módulo de reembolsos"' : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag lt-${l.linha}">${LINHAS[l.linha]}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
+}
+async function telaFinLanc(app) {
+  const F = UI.fl || (UI.fl = { mes: '', oid: '', linha: '', q: '', sit: '' });
+  const todos = finTodos().sort((a, b) => b.data.localeCompare(a.data) || (b.upd || 0) - (a.upd || 0));
+  const meses = [...new Set(todos.map(l => mesDe(l.data)))].sort().reverse(), q = F.q.toLowerCase();
+  const ls = todos.filter(l => (!F.mes || mesDe(l.data) === F.mes) && (!F.oid || l.oid === F.oid) && (!F.linha || l.linha === F.linha) && (!F.sit || (F.sit === 'ap' ? !l.pago : l.pago)) && (!q || `${l.desc} ${l.forn} ${l.doc}`.toLowerCase().includes(q)));
+  app.innerHTML = finTopo('Lançamentos', 'Gastos por centro de custo e linha de orçamento', 'lanc', `<button class="ico txt-opc" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
+    <div class="ffil">
+      <select class="i" onchange="UI.fl.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
+      <select class="i" onchange="UI.fl.oid=this.value;render()"><option value="">Todas as obras</option>${finObras().map(o => `<option value="${o.id}" ${F.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
+      <select class="i" onchange="UI.fl.linha=this.value;render()"><option value="">Todas as linhas</option>${Object.entries(LINHAS).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="i" onchange="UI.fl.sit=this.value;render()"><option value="">Pagos e a pagar</option><option value="pg" ${F.sit === 'pg' ? 'selected' : ''}>Pagos</option><option value="ap" ${F.sit === 'ap' ? 'selected' : ''}>A pagar</option></select>
+      <input class="i" placeholder="Buscar descrição, fornecedor, nota…" value="${esc(F.q)}" onchange="UI.fl.q=this.value;render()">
+    </div>
+    <div class="lsum">${Object.entries(LINHAS).map(([k, l]) => `<button class="${F.linha === k ? 'on' : ''}" onclick="UI.fl.linha=UI.fl.linha==='${k}'?'':'${k}';render()"><small>${l}</small><b>${brl0(soma(ls.filter(x => x.linha === k)))}</b></button>`).join('')}<div class="tt"><small>Total filtrado</small><b>${brl0(soma(ls))}</b></div></div>
+    <section class="fcard">${todos.length ? tabelaLanc(ls) : `<div class="vazio2"><b>Nenhum gasto lançado ainda.</b><span>Toque em “Lançar gasto”: data, obra, linha e valor. Leva 10 segundos.</span>${finObras().length ? `<button class="btn gold" onclick="modalLanc()">${ICO.plus} Lançar gasto</button>` : `<button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar uma obra primeiro</button>`}</div>`}</section>
+  </div>`;
+}
+let _lcLinha = 'mat', _lcPago = true;
+function modalLanc(id, oid) {
+  if (!finObras().length) { toast('Cadastre uma obra (centro de custo) primeiro.'); return modalObra(); }
+  const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: isoDia(), oid: oid || UI.ultOid || '', linha: UI.ultLinha || 'mat', pago: true };
+  _lcLinha = l.linha; _lcPago = l.pago !== false;
+  modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : 'Lançar gasto'}</h3>
+    <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="lc-data" value="${esc(l.data)}"></div>
+      <div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="lc-val" inputmode="decimal" value="${valBR(l.valor)}" placeholder="0,00"></div></div></div>
+    <label class="f">Centro de custo (obra)</label><select class="i" id="lc-obra"><option value="">Escolha a obra…</option>${finObras().filter(o => o.status !== 'can' || o.id === l.oid).map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
+    <label class="f">Linha de orçamento</label><div class="chips lcl">${Object.entries(LINHAS).map(([k, t]) => `<button class="chip ${_lcLinha === k ? 'on' : ''}" data-k="${k}" onclick="_lcLinha='${k}';$$('.lcl .chip').forEach(b=>b.classList.toggle('on',b.dataset.k==='${k}'))">${t}</button>`).join('')}</div>
+    <label class="f">Descrição</label><input class="i" id="lc-desc" value="${esc(l.desc || '')}" placeholder="Ex.: Tinta acrílica 18 L · Pedreiro diária · ISS">
+    <div class="row2"><div><label class="f">Fornecedor (opcional)</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl"><datalist id="lc-fl">${[...new Set(finLancs().map(x => x.forn).filter(Boolean))].slice(0, 60).map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
+      <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
+    <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="_lcPago=true;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===0))">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="_lcPago=false;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===1))">A pagar</button></div>
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
+  setTimeout(() => { const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
+}
+function salvarLanc(id, outro) {
+  const valor = numBR($('#lc-val').value), oid = $('#lc-obra').value, data = $('#lc-data').value;
+  if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo (obra).'); if (!(valor > 0)) return toast('Informe o valor.');
+  let l = id ? FIN.lanc.find(x => x.id === id) : null; if (!l) { l = { id: novoId(), criado: agora(), por: CFG.nome || '' }; FIN.lanc.push(l); }
+  Object.assign(l, { data, oid, linha: _lcLinha, valor, desc: $('#lc-desc').value.trim(), forn: $('#lc-forn').value.trim(), doc: $('#lc-doc').value.trim(), pago: _lcPago, upd: agora() });
+  UI.ultOid = oid; UI.ultLinha = _lcLinha; finSalvar();
+  const o = finObra(oid), n = obraNum(o), orc = +n.orc[_lcLinha] || 0;
+  toast(orc && n.real[_lcLinha] > orc ? `Lançado. Atenção: ${LINHAS[_lcLinha]} de ${o.cod} passou do orçado (${pctBR(n.real[_lcLinha] / orc * 100, 0)}).` : `Lançado em ${o.cod} · ${LINHAS[_lcLinha]}: ${brl(valor)}`, 3500);
+  fecharModal(); render(); if (outro) setTimeout(() => modalLanc(null, oid), 80);
+}
+function excluirLanc(id) { if (!confirm('Excluir este lançamento?')) return; const l = FIN.lanc.find(x => x.id === id); l.del = true; l.upd = agora(); finSalvar(); fecharModal(); render(); }
+
+/* ---------- METAS ---------- */
+function modalMetas() {
+  const m = FIN.metas || {};
+  modal(`<div class="modal fm"><h3>Metas de resultado</h3><p class="muted">O painel compara o projetado com as metas e mostra quanto falta para batê-las.</p>
+    <div class="row2"><div><label class="f">Meta de margem da carteira (%)</label><input class="i" id="mm-marg" inputmode="decimal" value="${String(m.margem ?? 25).replace('.', ',')}"></div>
+      <div><label class="f">Meta de resultado (R$) no ano</label><div class="money"><span>R$</span><input class="i" id="mm-res" inputmode="decimal" value="${valBR(m.resultado)}" placeholder="0,00"></div></div></div>
+    <div class="row2"><div><label class="f">Ano da meta</label><input class="i" id="mm-ano" inputmode="numeric" value="${m.ano || new Date().getFullYear()}"></div><div></div></div>
+    <p class="muted">Cada obra pode ter uma meta de margem própria (no cadastro da obra); sem ela, vale a da carteira.</p>
+    <div class="acts"><span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarMetas()">Salvar metas</button></div></div>`);
+}
+function salvarMetas() { FIN.metas = { margem: numBR($('#mm-marg').value), resultado: numBR($('#mm-res').value), ano: +$('#mm-ano').value || new Date().getFullYear() }; FIN.metasUpd = agora(); finSalvar(); fecharModal(); render(); toast('Metas salvas.'); }
+
+/* ---------- RELATÓRIO DE GASTOS (PDF) ---------- */
+async function relFin(app) {
+  if (!finAberto()) { ir('/fin'); return; }
+  const F = UI.rf || (UI.rf = {}); F.de = F.de || `${new Date().getFullYear()}-01-01`; F.ate = F.ate || isoDia(); if (F.det == null) F.det = true;
+  const todos = finTodos(), noPer = l => l.data >= F.de && l.data <= F.ate;
+  const ls = todos.filter(l => noPer(l) && (!F.oid || l.oid === F.oid) && (!F.linha || l.linha === F.linha)).sort((a, b) => a.data.localeCompare(b.data));
+  const obs = finObras().filter(o => !F.oid || o.id === F.oid), o1 = F.oid ? finObra(F.oid) : null;
+  const porObra = obs.map(o => { const n = obraNum(o, todos), lp = ls.filter(l => l.oid === o.id); return { o, n, lp }; }).filter(x => x.lp.length || F.oid || x.n.V);
+  const tl = k => soma(ls.filter(l => l.linha === k));
+  app.innerHTML = relBarra('/fin', `
+    <label>De <input type="date" value="${F.de}" onchange="UI.rf.de=this.value;render()"></label><label>Até <input type="date" value="${F.ate}" onchange="UI.rf.ate=this.value;render()"></label>
+    <select onchange="UI.rf.oid=this.value;render()"><option value="">Todas as obras</option>${finObras().map(o => `<option value="${o.id}" ${F.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
+    <select onchange="UI.rf.linha=this.value;render()"><option value="">Todas as linhas</option>${Object.entries(LINHAS).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label><input type="checkbox" ${F.det ? 'checked' : ''} onchange="UI.rf.det=this.checked;render()"> Detalhar lançamentos</label>`) + `
+  <div class="rel"><div class="pg">${relTopo('RELATÓRIO DE GASTOS', 'Financeiro · custos por centro de custo e linha de orçamento')}<div class="pg-in">
+    <div class="rtitle">${o1 ? `${esc(o1.cod)} · ${esc(o1.nome)}` : 'Todas as obras'}${F.linha ? ` · ${LINHAS[F.linha]}` : ''}</div><div class="rsub">Período de ${fmtD(F.de)} a ${fmtD(F.ate)} · ${ls.length} lançamento(s) · documento confidencial</div>
+    <div class="rk rk8"><div class="d"><b>${brl(soma(ls))}</b><small>Total no período</small></div>${Object.entries(LINHAS).map(([k, l]) => `<div><b>${brl(tl(k))}</b><small>${l}</small></div>`).join('')}</div>
+    <div class="rsec">Orçado × realizado por centro de custo (acumulado da obra até hoje)</div>
+    ${porObra.length ? `<table class="rt"><thead><tr><th>Centro de custo</th><th class="r">Valor da obra</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">No período</th><th class="r">Margem proj.</th></tr></thead><tbody>
+      ${porObra.map(({ o, n, lp }) => `<tr><td><b>${esc(o.cod)}</b> ${esc(o.nome)}</td><td class="r">${brl(n.V)}</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r" style="${n.O && n.R > n.O ? 'color:#b23b3b;font-weight:bold' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${brl(soma(lp))}</td><td class="r">${pctBR(n.margProj)} <span style="color:#6b6e80;font-size:7.5pt">(meta ${pctBR(n.meta, 0)})</span></td></tr>`).join('')}</tbody></table>` : '<p style="color:#6b6e80">Nenhuma obra com lançamentos no período.</p>'}
+    <div class="rsec">Desvios por linha de orçamento${o1 ? '' : ' (todas as obras)'}</div>
+    <table class="rt"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado (acumulado)</th><th class="r">Desvio</th><th class="r">Consumo</th><th class="r">No período</th></tr></thead><tbody>
+      ${Object.entries(LINHAS).map(([k, l]) => { const ob = porObra.reduce((a, x) => a + (+x.n.orc[k] || 0), 0), r = porObra.reduce((a, x) => a + x.n.real[k], 0); return `<tr><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r" style="${ob && r > ob ? 'color:#b23b3b;font-weight:bold' : ''}">${ob ? `${r - ob > 0 ? '+' : ''}${brl(r - ob)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td><td class="r">${brl(tl(k))}</td></tr>`; }).join('')}</tbody></table>
+    ${F.det && ls.length ? `<div class="rsec">Lançamentos do período</div><table class="rt"><thead><tr><th>Data</th>${o1 ? '' : '<th>Centro de custo</th>'}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
+      ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${LINHAS[l.linha]}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? 'Reembolso' : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
+      <tr class="tot"><td colspan="${o1 ? 5 : 6}"><b>Total</b></td><td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>` : ''}
+    <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+  </div>${relRodape('Relatório de gastos · confidencial')}</div></div>`;
 }
 
 async function iniciar() {
