@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '1.1.0';
+const APP_VERSAO = '2.0.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -102,22 +102,15 @@ function desenharMoldura() {
   if (lado) lado.innerHTML = AP !== 'pc' ? '' : `
     <a class="lg" href="#/"><img src="logo-branco.png" alt="Brio"></a>
     <nav>
-      <a href="#/" class="${!rota ? 'on' : ''}">${ICO.home} Painel</a>
-      <a href="#/" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>
-      <a href="#/rel/geral">${ICO.doc} Relatório geral</a>
-      <a href="#/config" class="${rota === 'config' ? 'on' : ''}">${ICO.gear} Configurações</a>
+      ${navLado(rota)}
     </nav>
     <div class="lu">${[...new Set(unidadesOrdenadas().map(u => u.marca))].map(m => `<small>${esc(m)}</small>${unidadesOrdenadas().filter(u => u.marca === m).map(u => {
-      const pc = ehCrono(u) || u.projetos.some(p => p.pIni) ? cronoK(u.projetos) : null; const s = pc ? situacao(pc.desvio) : null;
+      const pc = ehCrono(u) || false /* cronograma só nas obras em modo cronograma (Eleva) */ ? cronoK(u.projetos) : null; const s = pc ? situacao(pc.desvio) : null;
       return `<a href="#/u/${encodeURIComponent(u.id)}" class="${uAtual === u.id ? 'on' : ''}"><span>${esc(u.nome.replace(/ \(Infantil\)/, ''))}</span><b>${pctTxt(resumo(u.projetos).pct)}</b>${s ? `<i class="sd sd-${s.k}" title="${s.t}"></i>` : ''}</a>`;
     }).join('')}`).join('')}</div>
     ${!instalado() && _instalarEvt ? `<button class="inst" onclick="instalarApp()">${ICO.plus} Instalar no computador</button>` : ''}`;
   if (barra) barra.innerHTML = AP !== 'cel' ? '' : `
-    <button class="${!rota ? 'on' : ''}" onclick="ir('/')">${ICO.home}<span>Painel</span></button>
-    <button onclick="ir('/');setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},300)">${ICO.alerta}<span>Pendências</span></button>
-    <button onclick="ir('/rel/geral')">${ICO.doc}<span>Relatório</span></button>
-    <button onclick="syncAgora(true)">${ICO.sync}<span>Sincronizar</span></button>
-    <button class="${rota === 'config' ? 'on' : ''}" onclick="ir('/config')">${ICO.gear}<span>Ajustes</span></button>`;
+    ${navBarra(rota)}`;
   const mostrarAviso = AP !== 'pc' && !instalado() && !emRel && Date.now() - (+localStorage.getItem('brio-aviso-inst') || 0) > 7 * 864e5;
   if (aviso) aviso.innerHTML = mostrarAviso ? `<div><b>Instale o app no seu ${AP === 'cel' ? (ehIOS ? 'iPhone' : 'celular') : (ehIOS ? 'iPad' : 'tablet')}</b><span>Ícone na tela inicial, abre direto e funciona sem internet.</span></div>
     <button class="btn sm gold" onclick="instalarApp()">Como instalar</button><button class="x" onclick="fecharAvisoInstalar()">✕</button>` : '';
@@ -342,7 +335,12 @@ async function render() {
   const h = (location.hash || '#/').slice(1); const parts = h.split('/').filter(Boolean).map(decodeURIComponent);
   const app = $('#app');
   try {
-    if (!parts.length) await telaPainel(app);
+    if (!parts.length) await (ehAdmin() ? telaInicio : telaPainel)(app);
+    else if (parts[0] === 'fda') await telaPainel(app);
+    else if (parts[0] === 'fin' && ehAdmin()) await telaFinanceiro(app);
+    else if (parts[0] === 'equipe' && ehAdmin()) await telaEquipe(app);
+    else if (parts[0] === 'reemb') await (ehAdmin() ? telaFinanceiro : telaReembolsos)(app);
+    else if (parts[0] === 'rel' && parts[1] === 'reemb') await relReembolsos(app);
     else if (parts[0] === 'u' && parts[1]) await (ehCrono(unidade(parts[1])) ? telaCrono : telaUnidade)(app, parts[1]);
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
@@ -350,7 +348,7 @@ async function render() {
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
     else if (parts[0] === 'config') await telaConfig(app);
-    else await telaPainel(app);
+    else await (ehAdmin() ? telaInicio : telaPainel)(app);
   } catch (e) { console.error(e); app.innerHTML = `<div class="wrap"><div class="card">Erro: ${esc(e.message)}</div></div>`; }
   try { desenharMoldura(); } catch (e) { console.error(e); }
   atualizarSelo();
@@ -376,10 +374,11 @@ async function telaPainel(app) {
   const j = janelaInfo();
   const jTxt = j.antes ? `Início das obras em ${1 - j.dia} dia(s) — ${fmtD(JANELA.ini)}` : j.depois ? `Janela encerrada em ${fmtD(JANELA.fim)}` : `Dia ${j.dia} de ${j.tot} da janela de obras`;
 
-  app.innerHTML = topo({ titulo: 'Obras de Fim de Ano 26/27', sub: 'Acompanhamento de projetos por unidade',
+  app.innerHTML = topo({ titulo: ehAdmin() ? 'Obras de Fim de Ano 26/27' : 'Minhas obras', sub: ehAdmin() ? 'Acompanhamento de projetos por unidade' : `${eu().nome} · Obras de Fim de Ano 26/27`, voltar: ehAdmin() ? '/' : null,
     acoes: `<button class="ico" onclick="ir('/rel/geral')">${ICO.doc} Relatório geral</button><button class="ico" onclick="ir('/config')">${ICO.gear}</button>` }) + `
   <div class="wrap">
     ${!S.unidades.length ? `<div class="card vazio"><b>Nenhuma unidade carregada ainda.</b><br><br>Configure a sincronização para receber as unidades, ou importe um arquivo de dados.<br><br><button class="btn" onclick="ir('/config')">${ICO.gear} Abrir configurações</button></div>` : ''}
+    ${!ehAdmin() && S.unidades.length ? rbResumoCard() : ''}
     <div class="janela"><b>${esc(jTxt)}</b><div class="bar"><span style="width:${j.pct}%"></span></div><span class="muted">${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}</span></div>
     <div class="kpis">
       <div class="kpi dest"><small>Avanço físico</small><b>${pctTxt(r.pct)}</b></div>
@@ -393,7 +392,7 @@ async function telaPainel(app) {
     </div>
     <h2 class="sec">Unidades</h2>
     <div class="chips">${marcas.map(m => `<button class="chip ${UI.marca === m ? 'on' : ''}" onclick="UI.marca='${esc(m)}';render()">${esc(m)}</button>`).join('')}
-      <span style="flex:1"></span><button class="chip" onclick="modalUnidade()">${ICO.plus} Nova unidade</button></div>
+      ${ehAdmin() ? `<span style="flex:1"></span><button class="chip" onclick="modalUnidade()">${ICO.plus} Nova unidade</button>` : ''}</div>
     <div class="grid">${lista.map(u => cardUnidade(u, nf[u.id] || 0)).join('')}</div>
     <h2 class="sec" id="sec-pend">Pendências em aberto (${npend})</h2>
     ${pendPainelHtml(lista)}
@@ -433,7 +432,7 @@ function cardUnidade(u, nfotos) {
     <div style="margin-top:8px">${stackBar(r.c, r.total)}</div>
     ${ehCrono(u) ? (() => { const k = cronoK(u.projetos); const s = situacao(k.desvio); return `<div class="foot"><span>Cronograma: previsto hoje <b>${pctTxt(k.prev)}</b></span><span class="sit sit-${s.k}">${s.t} (${ppTxt(k.desvio)})</span></div>
     <div class="foot" style="margin-top:4px"><span>${r.c.con}/${r.ativos} atividades concluídas · ${r.c.and} em andamento</span><span>${nfotos} fotos</span></div>`; })()
-    : `${u.projetos.some(p => p.pIni) ? (() => { const k = cronoK(u.projetos); const s = situacao(k.desvio); return `<div class="foot"><span>Previsto hoje <b>${pctTxt(k.prev)}</b></span><span class="sit sit-${s.k}">${s.t} (${ppTxt(k.desvio)})</span></div>`; })() : ''}
+    : `${false /* cronograma só nas obras em modo cronograma (Eleva) */ ? (() => { const k = cronoK(u.projetos); const s = situacao(k.desvio); return `<div class="foot"><span>Previsto hoje <b>${pctTxt(k.prev)}</b></span><span class="sit sit-${s.k}">${s.t} (${ppTxt(k.desvio)})</span></div>`; })() : ''}
     <div class="foot" style="margin-top:4px"><span>${r.c.con}/${r.ativos} concluídos · ${r.c.and} em andamento</span><span>✓ ${r.chkOk} verificados · ${nfotos} fotos</span></div>`}
     <div class="foot" style="margin-top:4px"><span>Vistoria da unidade: <b>${(() => { const v = vistStatus(u); return v.ok ? '✓ aprovada' : `${v.resp}/${v.n}`; })()}</b></span></div>
     <div class="foot" style="margin-top:4px"><span>Última atualização: <b>${fmtTs(ultimaAtualizacao(u.projetos))}</b></span>${(() => { const n = u.projetos.reduce((a, p) => a + pendAbertas(p).length, 0); return n ? `<span class="nc-badge">${n} pendência(s)</span>` : ''; })()}</div>
@@ -452,7 +451,7 @@ async function telaUnidade(app, uid) {
   const fotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del);
   const nf = {}; fotos.forEach(f => { nf[f.projetoId] = (nf[f.projetoId] || 0) + 1; });
   const r = resumo(u.projetos); const vs = vistStatus(u);
-  const hoje = isoDia(), temCrono = u.projetos.some(p => p.pIni) && u.inicio && u.termino, kc = cronoK(u.projetos, hoje), sitU = situacao(kc.desvio);
+  const hoje = isoDia(), temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, hoje), sitU = situacao(kc.desvio);
   const filtro = UI.filtroStatus;
   const projs = u.projetos.filter(p => filtro === 'todos' || (filtro === 'pend' ? pendAbertas(p).length : p.status === filtro));
   let html = '', etapa = null;
@@ -463,7 +462,7 @@ async function telaUnidade(app, uid) {
       <div class="it" onclick="ir('/p/${encodeURIComponent(uid)}/${encodeURIComponent(p.id)}')">${esc(p.item)}</div>
       <div onclick="ir('/p/${encodeURIComponent(uid)}/${encodeURIComponent(p.id)}')">
         <div class="ds">${esc(p.desc)}</div>
-        <div class="sub"><div class="bar"><span style="width:${avancoProj(p)}%"></span></div><span>${pctTxt(avancoProj(p))}${p.pIni ? ` · prev. ${pctTxt(previstoAtiv(p, hoje))}` : ''}</span>${p.pIni ? `<span>${fmtD(p.pIni).slice(0, 5)} a ${fmtD(p.pFim).slice(0, 5)}</span>` : ''}${emAtraso(p, hoje) ? '<span class="nc-badge">atrasado</span>' : ''}${(p.posts || []).length ? `<span>${p.posts.length} observação(ões)</span>` : ''}
+        <div class="sub"><div class="bar"><span style="width:${avancoProj(p)}%"></span></div><span>${pctTxt(avancoProj(p))}${p.pIni && temCrono ? ` · prev. ${pctTxt(previstoAtiv(p, hoje))}` : ''}</span>${p.pIni ? `<span>${fmtD(p.pIni).slice(0, 5)} a ${fmtD(p.pFim).slice(0, 5)}</span>` : ''}${emAtraso(p, hoje) ? '<span class="nc-badge">atrasado</span>' : ''}${(p.posts || []).length ? `<span>${p.posts.length} observação(ões)</span>` : ''}
           <span>${ck.n ? (ck.ok ? '<span class="ok-badge">✓ verificado</span>' : ck.nc ? `<span class="nc-badge">${ck.nc} não conforme</span>` : `checklist ${ck.resp}/${ck.n}`) : 'checklist —'}</span>
           <span>${nf[p.id] || 0} foto(s)</span>${pendAbertas(p).length ? `<span class="nc-badge">${pendAbertas(p).length} pendência(s): ${[...new Set(pendAbertas(p).map(x => PEND_TIPOS[x.tipo]))].map(esc).join(', ')}</span>` : ''}<span>${p.upd > 1e6 ? `atualizado ${fmtTs(p.upd)}` : 'sem atualização'}</span></div>
       </div>
@@ -472,7 +471,7 @@ async function telaUnidade(app, uid) {
         <button class="cam" onclick="pedirFotos('${esc(uid)}','${esc(p.id)}')" title="Adicionar foto">${ICO.cam}</button>
       </div></div>`;
   });
-  app.innerHTML = topo({ titulo: u.nome, sub: `${u.marca} · ${u.proposta || ''}`, voltar: '/',
+  app.innerHTML = topo({ titulo: u.nome, sub: `${u.marca} · ${u.proposta || ''}`, voltar: HOME_OBRAS(),
     acoes: `<button class="ico" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório</button>` }) + `
   <div class="wrap">
     <div class="hero">${anel(r.pct)}
@@ -562,14 +561,16 @@ async function telaProjeto(app, uid, pid) {
   <div class="wrap pj"><div class="pjc">
     <div class="card">
       <div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${k} ${p.status === k ? 'on' : ''}" onclick="mudarStatusP('${k}')">${v.label}</button>`).join('')}</div>
-      <label class="f">Avanço ${ehCrono(u) ? 'da atividade' : 'do projeto'}</label>
-      <div class="pctrow"><input type="range" min="0" max="100" step="5" value="${avancoProj(p)}" ${p.status === 'and' ? '' : 'disabled'} oninput="this.nextElementSibling.textContent=this.value+'%'" onchange="setPct(this.value)"><b>${pctTxt(avancoProj(p))}</b></div>
-      ${p.status === 'and' ? `<div class="qbtn">${[10, 25, 50, 75, 90].map(v => `<button onclick="setPct(${v})">${v}%</button>`).join('')}</div>` : `<div class="muted">${p.status === 'nao' ? 'Mude para "Em andamento" para lançar o avanço.' : p.status === 'con' ? 'Concluído = 100%.' : 'Cancelado: não entra no avanço da unidade.'}</div>`}
+      <label class="f">${ehCrono(u) ? 'Avanço da atividade' : 'Percentual de conclusão do projeto'}</label>
+      <div class="pctrow"><input type="range" min="0" max="100" step="5" value="${avancoProj(p)}" ${p.status === 'can' ? 'disabled' : ''} oninput="this.parentNode.querySelector('.pcti').value=this.value" onchange="setPct(this.value)">
+        <span class="pctbox"><input class="i pcti" type="number" inputmode="numeric" min="0" max="100" value="${avancoProj(p)}" ${p.status === 'can' ? 'disabled' : ''} onchange="setPct(this.value)"><b>%</b></span></div>
+      ${p.status === 'can' ? '<div class="muted">Cancelado: não entra no avanço da unidade.</div>' : `<div class="qbtn">${[0, 10, 25, 50, 75, 90, 100].map(v => `<button onclick="setPct(${v})">${v}%</button>`).join('')}</div>
+      <div class="muted">Informe o percentual de conclusão do projeto: 0% = não iniciado, 100% = concluído. O avanço da unidade é calculado a partir dele.</div>`}
       <div class="row2">
         <div><label class="f">Início</label><input class="i" type="date" value="${p.dtInicio || ''}" onchange="setCampo('dtInicio',this.value)"></div>
         <div><label class="f">Conclusão</label><input class="i" type="date" value="${p.dtConclusao || ''}" onchange="setCampo('dtConclusao',this.value)"></div>
       </div>
-      ${ehCrono(u) || p.pIni ? `<div class="row2">
+      ${ehCrono(u) ? `<div class="row2">
         <div><label class="f">Início previsto (cronograma)</label><input class="i" type="date" value="${p.pIni || ''}" onchange="setCampo('pIni',this.value)"></div>
         <div><label class="f">Término previsto (cronograma)</label><input class="i" type="date" value="${p.pFim || ''}" onchange="setCampo('pFim',this.value)"></div>
       </div>
@@ -684,7 +685,7 @@ function chkHtml(i) {
 }
 const ctxP = () => { const { uid, pid } = telaProjeto.ctx || {}; return projeto(unidade(uid), pid); };
 function mudarStatusP(st) { const p = ctxP(); aplicarStatus(p, st); salvar(); render(); if (st === 'con' && !chkStatus(p).ok) toast('Concluído! Faça a verificação final no checklist abaixo.', 3200); }
-function setPct(v) { const p = ctxP(); p.pct = Math.max(0, Math.min(100, +v)); if (p.pct >= 100) { aplicarStatus(p, 'con'); } else registrar(p, 'pct', `Avanço atualizado para ${p.pct}%`); marcaPh(p); tocar(p); salvar(); render(); }
+function setPct(v) { const p = ctxP(); p.pct = Math.max(0, Math.min(100, Math.round(+v || 0))); if (p.pct >= 100) { aplicarStatus(p, 'con'); } else if (p.pct <= 0) { aplicarStatus(p, 'nao'); } else { if (p.status !== 'and') { const k = p.pct; aplicarStatus(p, 'and'); p.pct = k; } registrar(p, 'pct', `Conclusão atualizada para ${p.pct}%`); } marcaPh(p); tocar(p); salvar(); render(); }
 const NOMES_CAMPO = { pIni: 'Início previsto', pFim: 'Término previsto', dtInicio: 'Data de início', dtConclusao: 'Data de conclusão', verifPor: 'Responsável pela verificação', verifData: 'Data da verificação' };
 function setCampo(k, v) { const p = ctxP(); p[k] = v; registrar(p, 'campo-' + k, `${NOMES_CAMPO[k] || k}: ${/^(dt|pIni|pFim|verifData)/.test(k) ? fmtD(v) : v || '—'}`); tocar(p); salvar(); if (k === 'pIni' || k === 'pFim') render(); }
 /* publicações (mural de observações do projeto/atividade) */
@@ -893,7 +894,7 @@ async function telaCrono(app, uid) {
     });
   });
   const nAtr = u.projetos.filter(p => emAtraso(p, hoje)).length;
-  app.innerHTML = topo({ titulo: u.nome, sub: `${u.marca} · ${u.proposta || ''} · cronograma físico`, voltar: '/',
+  app.innerHTML = topo({ titulo: u.nome, sub: `${u.marca} · ${u.proposta || ''} · cronograma físico`, voltar: HOME_OBRAS(),
     acoes: `<button class="ico" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório semanal</button>` }) + `
   <div class="wrap">
     <div class="hero">${anel(k.real)}
@@ -1024,7 +1025,7 @@ function modalUnidade(uid) {
     <div class="row2">${campo('encarregado', 'Encarregado / equipe')}<div></div></div>
     <div class="row2">${campo('inicio', 'Início', 'date')}${campo('termino', 'Término', 'date')}</div>
     ${uid ? '' : `<label class="f">Projetos (opcional) — um por linha</label><textarea class="i" id="mu-projs" placeholder="Pintura das salas&#10;Troca do piso do pátio&#10;Novo quadro elétrico"></textarea>`}
-    <div class="acts">${uid ? `<button class="btn red" onclick="excluirUnidade('${esc(uid)}')">Excluir unidade</button><span style="flex:1"></span>` : ''}
+    <div class="acts">${uid && ehAdmin() ? `<button class="btn red" onclick="excluirUnidade('${esc(uid)}')">Excluir unidade</button><span style="flex:1"></span>` : ''}
       <button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarUnidade('${uid || ''}')">Salvar</button></div></div>`);
 }
 function salvarUnidade(uid) {
@@ -1072,8 +1073,8 @@ function excluirProjeto(uid, pid) {
 }
 
 /* ================= RELATÓRIOS ================= */
-function relTopo(titulo) {
-  return `<div class="rh"><img src="logo-branco.png"><div class="rt"><b>${esc(titulo)}</b><span>Obras de Fim de Ano 26/27 · emitido em ${fmtDH(new Date().toISOString())}</span></div></div>`;
+function relTopo(titulo, sub = 'Obras de Fim de Ano 26/27') {
+  return `<div class="rh"><img src="logo-branco.png"><div class="rt"><b>${esc(titulo)}</b><span>${esc(sub)} · emitido em ${fmtDH(new Date().toISOString())}</span></div></div>`;
 }
 const relRodape = pg => `<div class="rfoot"><span>BRIO ENGENHARIA · ${CONTATO}</span><span>${pg || ''}</span></div>`;
 function relBarra(voltar, extra = '') {
@@ -1142,7 +1143,7 @@ async function relUnidade(app, uid) {
   garantirVistoria(u);
   const r = resumo(u.projetos); const sem = semanaSel(u);
   const hoje = isoDia(), ref = sem ? (sem.fim < hoje ? sem.fim : hoje) : hoje;
-  const temCrono = u.projetos.some(p => p.pIni) && u.inicio && u.termino, kc = cronoK(u.projetos, ref), sitU = situacao(kc.desvio);
+  const temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, ref), sitU = situacao(kc.desvio);
   const todasFotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del && f.noRel && f.blob).sort((a, b) => a.data.localeCompare(b.data));
   // "antes" sempre entra como referência; durante/depois só os do período escolhido (ou todos, se UI.relFotosTodas)
   const fotoNoPeriodo = f => f.fase === 'antes' || UI.relFotosTodas || naSemana(sem, f.data);
@@ -1150,7 +1151,7 @@ async function relUnidade(app, uid) {
   let tab = '', et = null;
   u.projetos.forEach(p => {
     if (p.etapa !== et) { et = p.etapa; tab += `<tr class="et"><td colspan="${temCrono ? 8 : 6}">${esc(et)}</td></tr>`; }
-    const ck = chkStatus(p), re = realAtiv(p, ref), pr = p.pIni ? previstoAtiv(p, ref) : null;
+    const ck = chkStatus(p), re = realAtiv(p, ref), pr = temCrono && p.pIni ? previstoAtiv(p, ref) : null;
     tab += `<tr><td>${esc(p.item)}</td><td>${esc(p.desc)}</td>${temCrono ? `<td class="c" style="font-size:8pt">${p.pIni ? `${fmtD(p.pIni).slice(0, 5)}<br>${fmtD(p.pFim).slice(0, 5)}` : '—'}</td><td class="r">${pr === null ? '—' : pctTxt(pr)}</td>` : ''}<td class="c">${stTag(p)}</td><td class="r" style="width:24mm"><b style="color:${pr !== null && re - pr < -10 && p.status !== 'can' ? '#b23b3b' : 'inherit'}">${pctTxt(re)}</b>${rbar(re)}</td>
       <td class="c">${p.status === 'can' ? '—' : ck.ok ? '<b style="color:#2e7d4f">✓ OK</b>' : ck.nc ? `<b style="color:#b23b3b">${ck.nc} NC</b>` : ck.n ? `${ck.resp}/${ck.n}` : '—'}</td><td class="c" style="font-size:8pt">${p.upd > 1e6 ? fmtTs(p.upd).replace(' ', '<br>') : '—'}</td></tr>`;
   });
@@ -1276,7 +1277,7 @@ async function relGeral(app) {
   const listas = UI.relProj ? us.map(u => `<div class="ru"><h4><span>${esc(u.nome)}</span><span>${pctTxt(resumo(u.projetos).pct)}</span></h4>
     <table class="rt"><tbody>${u.projetos.map(p => `<tr><td style="width:12mm">${esc(p.item)}</td><td>${esc(p.desc)}${(p.posts || []).length ? (x => `<br><span style="color:#6b6e80;font-size:8pt">${fmtTs(x.ts)} — ${esc(x.txt.split('\n')[0].slice(0, 160))}</span>`)([...p.posts].sort((a, b) => b.ts - a.ts)[0]) : ''}</td><td class="c" style="width:26mm">${stTag(p)}</td><td class="r" style="width:14mm">${pctTxt(avancoProj(p))}</td></tr>`).join('')}</tbody></table></div>`).join('') : '';
   const j = janelaInfo();
-  app.innerHTML = relBarra('/', `<label><input type="checkbox" ${UI.relProj ? 'checked' : ''} onchange="UI.relProj=this.checked;render()"> Lista de projetos por unidade</label>
+  app.innerHTML = relBarra(HOME_OBRAS(), `<label><input type="checkbox" ${UI.relProj ? 'checked' : ''} onchange="UI.relProj=this.checked;render()"> Lista de projetos por unidade</label>
     <label><input type="checkbox" ${UI.relPend ? 'checked' : ''} onchange="UI.relPend=this.checked;render()"> Pendências</label>`) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO GERAL DE ANDAMENTO')}<div class="pg-in">
     <div class="rtitle">Obras de Fim de Ano 26/27</div><div class="rsub">Situação em ${fmtD(isoDia())} · janela ${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}${!j.antes && !j.depois ? ` · dia ${j.dia} de ${j.tot}` : ''}</div>
@@ -1303,7 +1304,9 @@ async function telaConfig(app) {
     <div class="card"><h2 class="sec" style="margin-top:0">Sincronização com o PC (GitHub privado)</h2>
       <p class="muted">Com internet, o app envia sozinho dados e fotos ao repositório privado e recebe atualizações (ex.: unidades novas). Na rua, sem sinal, tudo fica salvo no ${NOME_AP} e sobe ao reconectar.</p>
       <div class="row2"><div><label class="f">Usuário do GitHub</label><input class="i" id="c-owner" value="${esc(GH_OWNER)}" readonly style="background:#f3f2ef"></div>
-      <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(GH_REPO)}" readonly style="background:#f3f2ef"></div></div>
+      <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(CFG.repo)}" readonly style="background:#f3f2ef"></div></div>
+      <p style="margin:10px 0 0"><b>Perfil deste aparelho:</b> ${ehAdmin() ? 'Administração (vê tudo: obras, financeiro e equipe)' : `Equipe de campo · ${esc(eu().nome)} (só as obras dele e os próprios reembolsos)`}. <span class="muted">Definido automaticamente pelo token.</span></p>
+      ${ehAdmin() ? `<label class="f">Seu nome (aparece nas aprovações de reembolso)</label><input class="i" id="c-nome" value="${esc(CFG.nome || '')}" placeholder="Ex.: Danilo Carvalho">` : ''}
       <label class="f">Token de acesso${CFG.token ? ` — o salvo termina em …${esc(CFG.token.slice(-4))}` : ' — nenhum salvo'}</label><input class="i" id="c-token" type="password" value="${esc(CFG.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="c-auto" ${CFG.auto ? 'checked' : ''} style="width:22px;height:22px"> Sincronizar automaticamente quando houver internet</label>
       <div class="acts"><button class="btn" onclick="salvarCfg()">Salvar</button><button class="btn gold" onclick="salvarCfg()">Sincronizar agora</button></div>
@@ -1322,11 +1325,17 @@ async function telaConfig(app) {
   </div>`;
 }
 async function salvarCfg() {
-  CFG.owner = GH_OWNER; CFG.repo = GH_REPO; CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked;
+  CFG.owner = GH_OWNER; CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked; if ($('#c-nome')) CFG.nome = $('#c-nome').value.trim();
   if (!CFG.owner || !CFG.repo) return toast('Preencha o usuário do GitHub e o repositório de dados.');
   if (!CFG.token) return toast('Cole o token de acesso (começa com github_pat_).');
   if (!/^(github_pat_|ghp_)\w+$/.test(CFG.token)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
-  await DB.put('cfg', CFG); log(`Token salvo: termina em …${CFG.token.slice(-4)}`); toast('Configuração salva. Sincronizando…'); syncAgora(true);
+  if (navigator.onLine) { // o token define o perfil: administração ou equipe de campo
+    const antes = CFG.repo;
+    try { if (!await detectarPerfil()) return toast('Este token não abre nenhum repositório da Brio. Confira se copiou o token certo.', 4500); }
+    catch (e) { return toast('Falha: ' + e.message, 4500); }
+    if (CFG.repo !== antes && !ehAdmin()) await limparAparelho();
+  }
+  await DB.put('cfg', CFG); log(`Token salvo: termina em …${CFG.token.slice(-4)} · perfil: ${ehAdmin() ? 'administração' : 'equipe de campo'}`); toast('Configuração salva. Sincronizando…'); render(); syncAgora(true);
 }
 
 /* ---------------- ZIP (sem compressão) ---------------- */
@@ -1424,7 +1433,9 @@ function mesclar(local, remoto) {
   const unidades = [...porId.values()].filter(u => removidoEm(u.id) <= (u.upd || 0) || !removidoEm(u.id))
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0) };
+  const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos),
+    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu };
 }
 
 /* ================= SINCRONIZAÇÃO (GitHub) ================= */
@@ -1433,25 +1444,25 @@ const b64deBytes = bytes => { let s = ''; const CH = 0x8000; for (let i = 0; i <
 const bytesDeB64 = b64 => { const s = atob(b64.replace(/\s/g, '')); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
 const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 function ghOk() { return CFG.owner && CFG.repo && CFG.token; }
-async function gh(metodo, caminho, corpo, accept) {
-  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(CFG.owner)}/${encodeURIComponent(CFG.repo)}/contents/${encPath(caminho)}${metodo === 'GET' ? `?ref=${encodeURIComponent(CFG.branch || 'main')}&t=${agora()}` : ''}`, {
+async function gh(metodo, caminho, corpo, accept, repo) {
+  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(CFG.owner)}/${encodeURIComponent(repo || CFG.repo)}/contents/${encPath(caminho)}${metodo === 'GET' ? `?ref=${encodeURIComponent(CFG.branch || 'main')}&t=${agora()}` : ''}`, {
     method: metodo, cache: 'no-store',
     headers: { Authorization: `Bearer ${CFG.token}`, Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
     body: corpo ? JSON.stringify({ branch: CFG.branch || 'main', ...corpo }) : undefined,
   });
   return r;
 }
-async function ghLerJson(caminho) {
-  const r = await gh('GET', caminho);
+async function ghLerJson(caminho, repo) {
+  const r = await gh('GET', caminho, null, null, repo);
   if (r.status === 404) return { sha: null, dados: null };
   if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 140)}`);
   const j = await r.json(); let bytes;
   if (j.content) bytes = bytesDeB64(j.content);
-  else { const rr = await gh('GET', caminho, null, 'application/vnd.github.raw'); bytes = new Uint8Array(await rr.arrayBuffer()); }
+  else { const rr = await gh('GET', caminho, null, 'application/vnd.github.raw', repo); bytes = new Uint8Array(await rr.arrayBuffer()); }
   return { sha: j.sha, dados: JSON.parse(new TextDecoder().decode(bytes)) };
 }
-async function ghGravar(caminho, bytes, msg, sha) {
-  const r = await gh('PUT', caminho, { message: msg, content: b64deBytes(bytes), ...(sha ? { sha } : {}) });
+async function ghGravar(caminho, bytes, msg, sha, repo) {
+  const r = await gh('PUT', caminho, { message: msg, content: b64deBytes(bytes), ...(sha ? { sha } : {}) }, null, repo);
   if (!r.ok) { const e = new Error(`GitHub ${r.status}`); e.status = r.status; e.txt = await r.text(); throw e; }
   return (await r.json()).content.sha;
 }
@@ -1486,9 +1497,13 @@ async function syncAgora(manual) {
     if (manual) toast('Falha ao sincronizar: ' + e.message, 4000);
   } finally { _sync.rodando = false; atualizarSelo(); }
 }
-async function verificarAcesso() {
+async function verificarAcesso(jaDetectou) {
   const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(CFG.owner)}/${encodeURIComponent(CFG.repo)}`, { cache: 'no-store', headers: { Authorization: `Bearer ${CFG.token}`, Accept: 'application/vnd.github+json' } });
   if (r.status === 401) throw new Error('token inválido ou vencido. Gere um novo token na conta danilocarvalho-Brio e cole em Ajustes.');
+  if (r.status === 404 && !jaDetectou) { // o token é de outro perfil (ex.: equipe de campo): ajusta o aparelho
+    const antes = CFG.repo;
+    if (await detectarPerfil() && CFG.repo !== antes) { if (!ehAdmin()) await limparAparelho(); await DB.put('cfg', CFG); log(`Perfil do aparelho: ${ehAdmin() ? 'administração' : 'equipe de campo'}.`); return verificarAcesso(true); }
+  }
   if (r.status === 404) throw new Error(`este token não tem acesso a ${CFG.owner}/${CFG.repo}. Confira o usuário e o repositório e use o token da conta Brio (não o da conta pessoal).`);
   if (!r.ok) throw new Error(`GitHub ${r.status} ao verificar o acesso.`);
   const j = await r.json();
@@ -1498,8 +1513,10 @@ async function syncCiclo() {
   await verificarAcesso();
   log('Lendo dados da nuvem…');
   const { sha, dados } = await ghLerJson(ARQ_DADOS);
-  const antes = JSON.stringify(S.unidades);
+  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []);
   if (dados) S = mesclar(S, dados);
+  // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1524,18 +1541,24 @@ async function syncCiclo() {
   }
   // grava dados mesclados
   const todas = [...mapa.values()];
-  const saida = { ...S, fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
+  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
   const novo = JSON.stringify(saida, null, 1);
-  const mudouNuvem = !dados || JSON.stringify(dados.unidades) !== JSON.stringify(S.unidades) || JSON.stringify((dados.fotos || []).map(f => f.id + f.upd).sort()) !== JSON.stringify(saida.fotos.map(f => f.id + f.upd).sort()) || JSON.stringify(dados.removidos || []) !== JSON.stringify(S.removidos || []);
+  const mudouNuvem = !dados || canon(dados) !== canon(S) || JSON.stringify((dados.fotos || []).map(f => f.id + f.upd).sort()) !== JSON.stringify(saida.fotos.map(f => f.id + f.upd).sort());
   if (mudouNuvem) { log('Gravando dados na nuvem…'); await ghGravar(ARQ_DADOS, new TextEncoder().encode(novo), `${NOME_AP} ${new Date().toLocaleString('pt-BR')}`, sha); }
   await DB.put('state', S);
-  log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações do PC' : ''}`);
-  if (antes !== JSON.stringify(S.unidades) && !location.hash.startsWith('#/p/')) render();
+  // administração: troca dados com o repositório de cada pessoa da equipe de campo
+  let daEquipe = false;
+  if (ehAdmin()) for (const a of (S.equipe || [])) {
+    try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
+  }
+  if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
+  log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
+  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
 }
 async function baixarFoto(f) {
   if (!ghOk() || !navigator.onLine) return false;
   try {
-    const r = await gh('GET', f.path, null, 'application/vnd.github.raw'); if (!r.ok) return false;
+    const r = await gh('GET', f.path, null, 'application/vnd.github.raw', f.repo); if (!r.ok) return false;
     f.blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }); f.thumb = await miniatura(f.blob); await DB.fotoPut(f); return true;
   } catch { return false; }
 }
@@ -1547,11 +1570,354 @@ async function baixarTodasFotos() {
 }
 
 /* ================= INICIALIZAÇÃO ================= */
+/* ================= BRIO: PERFIS · INÍCIO · FINANCEIRO · EQUIPE · REEMBOLSOS =================
+   Perfis: admin (Danilo e financeiro: veem tudo) · acomp (equipe de campo: só as obras dela, sem valores, e os próprios reembolsos).
+   A separação é real, não só visual: cada pessoa da equipe tem um repositório privado próprio (brio-acomp-<id>) e um token
+   que só abre esse repositório. O app da administração copia para lá apenas as unidades da pessoa e recebe de volta o que
+   ela lançou (avanços, fotos, observações, reembolsos). Os dados da Brio nunca chegam ao aparelho dela. */
+Object.assign(ICO, {
+  obra: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/></svg>',
+  fin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+  equipe: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.3 1.9 5 5.4"/></svg>',
+  recibo: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>',
+});
+const ehAdmin = () => CFG.perfil !== 'acomp';
+const HOME_OBRAS = () => ehAdmin() ? '/fda' : '/';
+const repoAcomp = id => 'brio-acomp-' + id;
+const CATS = { ali: 'Alimentação', desl: 'Custo de deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
+const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
+const RB_ST = { pend: 'Aguardando aprovação', apr: 'Aprovado · a pagar', rec: 'Recusado', pago: 'Pago' };
+const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const numBR = s => { s = String(s || '').replace(/[R$\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+const iniciais = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || 'EQ';
+const rbs = () => (S.reembolsos || []).filter(r => !r.del);
+const soma = ls => ls.reduce((a, r) => a + (+r.valor || 0), 0);
+const nomeUnidade = id => { const u = unidade(id); return u ? u.nome.replace(/ \(Infantil\)/, '') : '—'; };
+const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
+const mesDe = d => String(d || '').slice(0, 7);
+const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
+const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
+const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
+const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
+function navLado(rota) {
+  const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
+  const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
+  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a>${pend}<a href="#/fin" ${on(rota === 'fin')}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
+    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a>${pend}<a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
+}
+function navBarra(rota) {
+  const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
+  return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(rota === 'fin', "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
+    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
+}
+function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
+
+/* ---------- perfil pelo token: o token da administração abre brio-obras-dados; o da equipe, só brio-acomp-<id> ---------- */
+async function detectarPerfil() {
+  const h = { Authorization: `Bearer ${CFG.token}`, Accept: 'application/vnd.github+json' };
+  const r = await fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}`, { cache: 'no-store', headers: h });
+  if (r.status === 401) throw new Error('token inválido ou vencido. Gere um novo e cole aqui.');
+  if (r.ok) { CFG.perfil = 'admin'; CFG.repo = GH_REPO; CFG.pessoaId = ''; return true; }
+  const l = await fetch('https://api.github.com/user/repos?per_page=100', { cache: 'no-store', headers: h });
+  const repos = l.ok ? await l.json() : [];
+  const a = repos.find(x => x.owner && x.owner.login.toLowerCase() === GH_OWNER.toLowerCase() && /^brio-acomp-/.test(x.name));
+  if (!a) return false;
+  CFG.perfil = 'acomp'; CFG.pessoaId = a.name.replace(/^brio-acomp-/, ''); CFG.repo = a.name; return true;
+}
+async function limparAparelho() {
+  S = { schema: 1, unidades: [], removidos: [], alterado: 0 }; CFG.ultimaSync = 0;
+  await DB.tx('fotos', 'readwrite', s => s.clear()); await DB.put('state', S);
+}
+
+/* ---------- sincroniza o repositório de cada pessoa da equipe (só no app da administração) ---------- */
+let _eqInfo = {};
+async function syncAcomp(a) {
+  const repo = repoAcomp(a.id), ids = new Set(a.unidades || []);
+  for (let t = 0; t < 3; t++) {
+    try {
+      const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
+      let mudouAqui = false;
+      if (dados) {
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos });
+        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [] },
+          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id) });
+        const mapa = new Map(m.unidades.map(u => [u.id, u]));
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos;
+        for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
+          const l = await DB.fotoGet(f.id);
+          if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
+          else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
+        }
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos });
+      }
+      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '' }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
+        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)),
+        fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
+      if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
+      _eqInfo[a.id] = { ok: true, ts: agora(), dele: dados && dados.origem !== 'Brio · administração' ? dados.atualizadoEm : (_eqInfo[a.id] || {}).dele };
+      return mudouAqui;
+    } catch (e) {
+      if ((e.status === 409 || e.status === 422) && t < 2) continue;
+      _eqInfo[a.id] = { ok: false, ts: agora(), erro: e.message }; throw e;
+    }
+  }
+}
+
+/* ================= TELA: INÍCIO (administração) ================= */
+async function telaInicio(app) {
+  const us = unidadesOrdenadas(), hoje = isoDia(); const r = resumo(us.flatMap(u => u.projetos));
+  const npend = us.reduce((a, u) => a + u.projetos.reduce((b, p) => b + pendAbertas(p).length, 0), 0);
+  const j = janelaInfo(); const jTxt = j.antes ? `Início em ${1 - j.dia} dia(s) · ${fmtD(JANELA.ini)}` : j.depois ? `Janela encerrada em ${fmtD(JANELA.fim)}` : `Dia ${j.dia} de ${j.tot} da janela`;
+  const rs = rbs(), aAprovar = rs.filter(x => x.status === 'pend'), aPagar = rs.filter(x => x.status === 'apr');
+  const mes = mesDe(hoje), pagosMes = rs.filter(x => x.status === 'pago' && mesDe(x.pagoEm) === mes);
+  const custoMes = rs.filter(x => (x.status === 'apr' || x.status === 'pago') && mesDe(x.data) === mes);
+  const atencao = us.map(u => { const k = ehCrono(u) || false /* cronograma só nas obras em modo cronograma (Eleva) */ ? cronoK(u.projetos, hoje) : null; const np = u.projetos.reduce((b, p) => b + pendAbertas(p).length, 0); return { u, k, np, atr: k && k.desvio < -10 }; }).filter(x => x.atr || x.np);
+  const eq = S.equipe || [];
+  app.innerHTML = topo({ titulo: 'Brio Engenharia', sub: `Visão geral · ${fmtD(hoje)}`, acoes: `<button class="ico" onclick="ir('/config')">${ICO.gear}</button>` }) + `
+  <div class="wrap">
+    ${!S.unidades.length ? `<div class="card vazio"><b>Nenhum dado neste aparelho ainda.</b><br><br>Configure a sincronização para receber as obras.<br><br><button class="btn" onclick="ir('/config')">${ICO.gear} Abrir configurações</button></div>` : ''}
+    <div class="kpis">
+      <div class="kpi dest" onclick="ir('/fda')"><small>Avanço · fim de ano</small><b>${pctTxt(r.pct)}</b></div>
+      <div class="kpi" onclick="ir('/fda')"><small>Obras ativas</small><b>${us.length}</b></div>
+      <div class="kpi" onclick="ir('/fda');setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},300)"><small>Pendências abertas</small><b style="${npend ? 'color:var(--can)' : ''}">${npend}</b></div>
+      <div class="kpi" onclick="ir('/fin')"><small>Reembolsos a aprovar</small><b style="${aAprovar.length ? 'color:var(--and)' : ''}">${aAprovar.length}</b><span class="kv">${brl(soma(aAprovar))}</span></div>
+    </div>
+    <h2 class="sec">Áreas</h2>
+    <div class="mods">
+      <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
+        <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)} · ${npend} pendência(s)</span></div><em>›</em></a>
+      <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro</b><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
+        <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
+      <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
+      <a class="mod" href="#/rel/geral"><i>${ICO.doc}</i><div><b>Relatório geral</b><span>Andamento de todas as unidades, pendências e projetos (PDF).</span></div><em>›</em></a>
+    </div>
+    <h2 class="sec">Precisa de atenção</h2>
+    ${atencao.length ? `<div class="card hist">${atencao.map(x => `<div><b>${x.atr ? `<span class="nc-badge">Atrasada</span><br>${ppTxt(x.k.desvio)}` : `${x.np} pendência(s)`}</b><span><a href="#/u/${encodeURIComponent(x.u.id)}"><b>${esc(x.u.nome)}</b></a> · ${esc(x.u.acomp || '')}<br>${x.atr ? `Previsto ${pctTxt(x.k.prev)} · realizado ${pctTxt(x.k.real)}` : ''}${x.atr && x.np ? ' · ' : ''}${x.np ? `${x.np} pendência(s) aberta(s)` : ''}</span></div>`).join('')}</div>` : '<div class="card muted">Tudo em dia: nenhuma obra atrasada e nenhuma pendência aberta.</div>'}
+    <h2 class="sec">Últimas atualizações das obras</h2>
+    ${feedHtml(us, 8)}
+  </div>`;
+}
+
+/* ================= REEMBOLSOS: equipe de campo lança · administração aprova ================= */
+function rbLinha(r, admin) {
+  const acoes = admin ? (r.status === 'pend' ? `<button class="btn sm" onclick="event.stopPropagation();rbDecidir('${r.id}','apr')">Aprovar</button><button class="btn sm red" onclick="event.stopPropagation();rbDecidir('${r.id}','rec')">Recusar</button>`
+    : r.status === 'apr' ? `<button class="btn sm gold" onclick="event.stopPropagation();rbDecidir('${r.id}','pago')">Marcar pago</button><button class="btn sm lt" onclick="event.stopPropagation();rbDecidir('${r.id}','pend')">Desfazer</button>`
+    : `<button class="btn sm lt" onclick="event.stopPropagation();rbDecidir('${r.id}','${r.status === 'pago' ? 'apr' : 'pend'}')">Desfazer</button>`) : '';
+  return `<div class="rb rb-${r.status}" onclick="${admin ? `verReembolso('${r.id}')` : `modalReembolso('${r.id}')`}">
+    <div class="rbv"><b>${brl(r.valor)}</b><small>${fmtD(r.data)}</small></div>
+    <div class="rbc"><b>${esc(r.desc || CATS[r.cat])}</b>
+      <div class="muted"><span class="ctag">${esc(CATS_CURTO[r.cat] || '')}</span> ${esc(nomeUnidade(r.uid))} · ${esc(r.num)}${admin ? ` · ${esc(r.pessoaNome || nomePessoa(r.pessoaId))}` : ''}</div>
+      ${r.status === 'rec' && r.motivo ? `<div class="nc-badge" style="font-size:13px">Motivo: ${esc(r.motivo)}</div>` : ''}</div>
+    <div class="rba">${rbTag(r)}${r.fotoId ? `<button class="chip" onclick="event.stopPropagation();verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : '<span class="muted">sem comprovante</span>'}${acoes ? `<div class="rbb">${acoes}</div>` : ''}</div>
+  </div>`;
+}
+function rbResumoCard() {
+  const rs = rbs(), g = st => soma(rs.filter(r => r.status === st));
+  return `<div class="card rbcard"><div class="rbh"><i>${ICO.recibo}</i><div><b>Meus reembolsos</b><span class="muted">Aguardando: <b>${brl(g('pend'))}</b> · Aprovado a receber: <b>${brl(g('apr'))}</b> · Recebido: <b>${brl(g('pago'))}</b></span></div></div>
+    <div class="acts"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Novo reembolso</button><button class="btn lt" onclick="ir('/reemb')">Ver meus pedidos</button></div></div>`;
+}
+async function telaReembolsos(app) {
+  const st = UI.rbSt || ''; const todos = rbs().sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado);
+  const ls = todos.filter(r => !st || r.status === st), g = s => todos.filter(r => r.status === s);
+  const mes = mesDe(isoDia());
+  app.innerHTML = topo({ titulo: 'Meus reembolsos', sub: `${eu().nome} · pedidos e situação`, voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} PDF</button>` }) + `
+  <div class="wrap">
+    <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Novo pedido de reembolso</button><button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
+    <div class="kpis">
+      <div class="kpi dest"><small>Aguardando aprovação</small><b>${brl(soma(g('pend')))}</b><span class="kv">${g('pend').length} pedido(s)</span></div>
+      <div class="kpi"><small>Aprovado · a receber</small><b>${brl(soma(g('apr')))}</b></div>
+      <div class="kpi"><small>Recebido</small><b>${brl(soma(g('pago')))}</b></div>
+      <div class="kpi"><small>Pedido em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(todos.filter(r => mesDe(r.data) === mes && r.status !== 'rec')))}</b></div>
+    </div>
+    <div class="chips" style="margin-top:14px">${[['', 'Todos'], ['pend', 'Aguardando'], ['apr', 'Aprovados'], ['pago', 'Pagos'], ['rec', 'Recusados']].map(([k, l]) => `<button class="chip ${st === k ? 'on' : ''}" onclick="UI.rbSt='${k}';render()">${l} (${k ? g(k).length : todos.length})</button>`).join('')}</div>
+    ${ls.length ? `<div class="rbl">${ls.map(r => rbLinha(r, false)).join('')}</div>` : `<div class="card vazio">Nenhum pedido ${st ? 'nesta situação' : 'ainda'}.<br><br>Gastou com alguma obra (almoço, Uber, frete, material, mão de obra)? Toque em <b>Novo pedido de reembolso</b>, escolha a obra e tire a foto do comprovante.</div>`}
+    <p class="muted" style="margin-top:14px">Enquanto o pedido está aguardando aprovação, você pode corrigir ou excluir. Depois de aprovado ou recusado, ele fica travado. A aprovação aparece aqui depois de sincronizar.</p>
+  </div>`;
+}
+let _rbCat = '', _rbFoto = null;
+function modalReembolso(id) {
+  const r = id ? rbs().find(x => x.id === id) : null; const pode = !r || r.status === 'pend'; const dis = pode ? '' : 'disabled';
+  const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _rbFoto = null;
+  if (!us.length) return toast('Sincronize primeiro para receber as suas obras.');
+  modal(`<div class="modal"><h3>${r ? `Reembolso ${esc(r.num)}` : 'Novo pedido de reembolso'}</h3>
+    ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' && r.motivo ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo)}</p>` : ''}` : '<p class="muted" style="margin:0 0 6px">O pedido vai para aprovação no financeiro da Brio.</p>'}
+    <div class="row2"><div><label class="f">Data do gasto</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" max="${isoDia()}" ${dis}></div>
+    <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" inputmode="decimal" placeholder="0,00" value="${r ? (+r.valor).toFixed(2).replace('.', ',') : ''}" ${dis}></div></div>
+    <label class="f">Centro de custo (obra)</label><select class="i" id="rb-uid" ${dis}>${us.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${us.map(u => `<option value="${esc(u.id)}" ${r && r.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>
+    <label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div>
+    <label class="f">Descrição</label><input class="i" id="rb-desc" maxlength="140" placeholder="Ex.: almoço da equipe · Uber até a obra · frete de areia" value="${esc(r ? r.desc : '')}" ${dis}>
+    <label class="f">Comprovante (foto da nota ou recibo)</label>
+    <div class="rbfoto"><div id="rb-prev" class="muted">${r && r.fotoId ? `<a href="javascript:verComprovante('${r.id}')">Ver comprovante anexado</a>` : 'Nenhum comprovante anexado.'}</div>
+      ${pode ? `<button class="btn lt sm" onclick="$('#rb-file').click()">${ICO.cam} ${r && r.fotoId ? 'Trocar foto' : 'Tirar foto / anexar'}</button><input type="file" id="rb-file" accept="image/*" hidden onchange="rbFotoSel(this.files[0])">` : ''}</div>
+    <div class="acts">${r && pode ? `<button class="btn red" onclick="rbExcluir('${r.id}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">${pode ? 'Cancelar' : 'Fechar'}</button>${pode ? `<button class="btn gold" onclick="rbSalvar('${r ? r.id : ''}')">${r ? 'Salvar' : 'Enviar pedido'}</button>` : ''}</div>
+  </div>`);
+}
+function rbCat(k) { _rbCat = k; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); }
+async function rbFotoSel(file) {
+  if (!file) return; const el = $('#rb-prev'); el.textContent = 'Processando a foto…';
+  try { _rbFoto = await processarFoto(file, `${fmtDH(new Date().toISOString())}  ·  Comprovante de reembolso`); el.innerHTML = `<img src="${urlDe(_rbFoto.thumb)}" style="max-height:120px;border-radius:8px;display:block"> Comprovante pronto para enviar.`; }
+  catch (e) { console.error(e); _rbFoto = null; el.textContent = 'Não consegui ler essa imagem. Tente outra foto.'; }
+}
+async function rbSalvar(id) {
+  const valor = numBR($('#rb-valor').value), data = $('#rb-data').value, uid = $('#rb-uid').value, desc = $('#rb-desc').value.trim();
+  if (!data) return toast('Informe a data do gasto.');
+  if (!(valor > 0)) return toast('Informe o valor (ex.: 30,00).');
+  if (!uid) return toast('Escolha a obra (centro de custo).');
+  if (!_rbCat) return toast('Escolha o tipo de custo.');
+  S.reembolsos = S.reembolsos || []; const p = eu(); let r = id ? S.reembolsos.find(x => x.id === id) : null;
+  if (r && r.status !== 'pend') return toast('Este pedido já foi analisado e não pode mais ser alterado.');
+  if (!r) {
+    const seq = Math.max(0, ...S.reembolsos.filter(x => x.pessoaId === p.id).map(x => x.seq || 0)) + 1;
+    r = { id: novoId(), seq, num: `${iniciais(p.nome)}-${String(seq).padStart(4, '0')}`, pessoaId: p.id, pessoaNome: p.nome, status: 'pend', criado: agora(), hist: [{ ts: agora(), txt: 'Pedido lançado' }] };
+    S.reembolsos.push(r);
+  } else r.hist.push({ ts: agora(), txt: 'Pedido corrigido' });
+  Object.assign(r, { data, uid, cat: _rbCat, desc, valor });
+  if (_rbFoto) {
+    if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
+    const f = { id: novoId(), tipo: 'comp', reembolsoId: r.id, unidadeId: '_reemb', projetoId: '', fase: 'comp', legenda: `${r.num} · ${CATS[r.cat]}`, data: new Date().toISOString(), noRel: false, ..._rbFoto, synced: false, del: false, upd: agora() };
+    f.path = `reembolsos/${p.id || 'equipe'}/${r.num}-${f.id}.jpg`; await DB.fotoPut(f); r.fotoId = f.id; _rbFoto = null;
+  }
+  tocar(r); salvar(); fecharModal(); toast(id ? 'Pedido corrigido.' : `Pedido ${r.num} de ${brl(r.valor)} enviado para aprovação.`, 3200); render();
+}
+function rbExcluir(id) {
+  const r = (S.reembolsos || []).find(x => x.id === id); if (!r || r.status !== 'pend') return;
+  if (!confirm(`Excluir o pedido ${r.num} de ${brl(r.valor)}?`)) return;
+  r.del = true; r.hist.push({ ts: agora(), txt: 'Pedido excluído por quem lançou' }); tocar(r); salvar(); fecharModal(); render();
+}
+async function verComprovante(id) {
+  const r = (S.reembolsos || []).find(x => x.id === id); if (!r || !r.fotoId) return;
+  const f = await DB.fotoGet(r.fotoId); if (!f) return toast('O comprovante ainda não chegou neste aparelho. Sincronize e tente de novo.');
+  if (!f.blob && f.path) { toast('Baixando comprovante…'); if (!await baixarFoto(f)) return toast('Sem conexão para baixar o comprovante.'); }
+  const src = URL.createObjectURL(f.blob);
+  modal(`<div class="modal viewer"><img src="${src}"><div class="vb"><b>Reembolso ${esc(r.num)} · ${brl(r.valor)}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · ${esc(nomeUnidade(r.uid))} · ${esc(r.pessoaNome || '')}</div>
+    <div class="acts"><button class="btn" onclick="fecharModal()">Fechar</button></div></div></div>`, () => URL.revokeObjectURL(src));
+}
+function verReembolso(id) {
+  const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
+  modal(`<div class="modal"><h3>Reembolso ${esc(r.num)} · ${brl(r.valor)}</h3><p>${rbTag(r)}</p>
+    <div class="card" style="margin:10px 0"><b>${esc(r.desc || CATS[r.cat])}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · centro de custo <b>${esc(nomeUnidade(r.uid))}</b><br>Pedido por ${esc(r.pessoaNome || nomePessoa(r.pessoaId))} em ${fmtTs(r.criado)}${r.motivo ? `<br>Motivo da recusa: ${esc(r.motivo)}` : ''}</div></div>
+    <div class="card hist" style="margin:0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
+    <div class="acts">${r.fotoId ? `<button class="btn lt" onclick="verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : ''}<span style="flex:1"></span><button class="btn" onclick="fecharModal()">Fechar</button></div></div>`);
+}
+const ST_ACAO = { apr: 'Aprovado', rec: 'Recusado', pago: 'Pago', pend: 'Voltou para análise' };
+function rbDecidir(id, st, lote) {
+  const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
+  if (st === 'rec' && !lote) { const m = prompt(`Motivo da recusa do pedido ${r.num} (aparece para quem pediu):`, r.motivo || ''); if (m === null) return; r.motivo = m.trim(); }
+  const quem = CFG.nome || 'Brio';
+  if (st === 'apr' || st === 'rec') r.decisao = { por: quem, ts: agora() };
+  if (st === 'pago') r.pagoEm = isoDia(); else delete r.pagoEm;
+  if (st === 'pend') { delete r.decisao; r.motivo = ''; }
+  r.status = st; (r.hist = r.hist || []).push({ ts: agora(), txt: `${ST_ACAO[st]} por ${quem}` });
+  tocar(r); if (!lote) { salvar(); render(); toast(`${r.num}: ${ST_ACAO[st].toLowerCase()}.`); }
+}
+function rbLote(ids, st, txt) {
+  if (!ids.length || !confirm(txt)) return;
+  ids.forEach(id => rbDecidir(id, st, true)); salvar(); render(); toast(`${ids.length} pedido(s) atualizado(s).`);
+}
+function tabelaCentros(ls) {
+  const us = [...new Set(ls.map(r => r.uid))].sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
+  const cel = (uid, k) => { const v = soma(ls.filter(r => r.uid === uid && r.cat === k)); return v ? brl(v) : '—'; };
+  return `<table class="rt"><thead><tr><th>Centro de custo</th>${Object.values(CATS_CURTO).map(c => `<th class="r">${c}</th>`).join('')}<th class="r">Total</th></tr></thead>
+    <tbody>${us.map(uid => `<tr><td><b>${esc(nomeUnidade(uid))}</b></td>${Object.keys(CATS).map(k => `<td class="r">${cel(uid, k)}</td>`).join('')}<td class="r"><b>${brl(soma(ls.filter(r => r.uid === uid)))}</b></td></tr>`).join('')}
+    <tr class="tot"><td><b>Total</b></td>${Object.keys(CATS).map(k => `<td class="r"><b>${brl(soma(ls.filter(r => r.cat === k)))}</b></td>`).join('')}<td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>`;
+}
+
+/* ================= TELA: FINANCEIRO (administração) ================= */
+async function telaFinanceiro(app) {
+  const F = UI.fin || (UI.fin = { st: '', mes: '', pessoa: '' });
+  const todos = rbs().sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado), hoje = isoDia(), mes = mesDe(hoje);
+  const pend = todos.filter(r => r.status === 'pend'), apr = todos.filter(r => r.status === 'apr');
+  const custos = todos.filter(r => r.status === 'apr' || r.status === 'pago');
+  const meses = [...new Set(todos.map(r => mesDe(r.data)))].sort().reverse(), pessoas = [...new Set(todos.map(r => r.pessoaId))];
+  const hist = todos.filter(r => (!F.st || r.status === F.st) && (!F.mes || mesDe(r.data) === F.mes) && (!F.pessoa || r.pessoaId === F.pessoa));
+  const custosF = custos.filter(r => !F.mes || mesDe(r.data) === F.mes);
+  const porPessoaApr = pessoas.map(id => ({ id, ls: apr.filter(r => r.pessoaId === id) })).filter(x => x.ls.length);
+  app.innerHTML = topo({ titulo: 'Financeiro', sub: 'Reembolsos da equipe e custos por centro de custo', voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
+  <div class="wrap">
+    <div class="kpis">
+      <div class="kpi dest"><small>A aprovar</small><b>${brl(soma(pend))}</b><span class="kv">${pend.length} pedido(s)</span></div>
+      <div class="kpi"><small>Aprovado · a pagar</small><b>${brl(soma(apr))}</b><span class="kv">${apr.length} pedido(s)</span></div>
+      <div class="kpi"><small>Pago em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(todos.filter(r => r.status === 'pago' && mesDe(r.pagoEm) === mes)))}</b></div>
+      <div class="kpi"><small>Custos de campo em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(custos.filter(r => mesDe(r.data) === mes)))}</b></div>
+    </div>
+    <h2 class="sec">Pedidos aguardando aprovação (${pend.length})</h2>
+    ${pend.length ? `<div class="rbl">${pend.map(r => rbLinha(r, true)).join('')}</div>${pend.length > 1 ? `<div class="acts"><button class="btn" onclick="rbLote(${esc(JSON.stringify(pend.map(r => r.id)))},'apr','Aprovar os ${pend.length} pedidos (${brl(soma(pend))})?')">Aprovar todos (${brl(soma(pend))})</button></div>` : ''}` : '<div class="card muted">Nenhum pedido aguardando aprovação.</div>'}
+    <h2 class="sec">Aprovados · a pagar (${brl(soma(apr))})</h2>
+    ${porPessoaApr.length ? porPessoaApr.map(x => `<div class="card"><div class="rbh2"><b>${esc(nomePessoa(x.id))}</b><span>${x.ls.length} pedido(s) · <b>${brl(soma(x.ls))}</b></span>
+      <button class="btn sm gold" onclick="rbLote(${esc(JSON.stringify(x.ls.map(r => r.id)))},'pago','Marcar como pagos os ${x.ls.length} pedidos de ${esc(nomePessoa(x.id))} (${brl(soma(x.ls))})?')">Marcar tudo como pago</button></div>
+      <div class="rbl">${x.ls.map(r => rbLinha(r, true)).join('')}</div></div>`).join('') : '<div class="card muted">Nada aprovado aguardando pagamento.</div>'}
+    <h2 class="sec">Custos de campo por centro de custo${F.mes ? ` · ${nomeMes(F.mes)}` : ''}</h2>
+    <div class="card" style="overflow:auto">${custosF.length ? tabelaCentros(custosF) : '<span class="muted">Sem custos aprovados no período.</span>'}<p class="muted" style="margin:8px 0 0">Soma dos reembolsos aprovados e pagos, pelo tipo de custo informado.</p></div>
+    <h2 class="sec">Todos os lançamentos</h2>
+    <div class="chips">${[['', 'Todos'], ['pend', 'Aguardando'], ['apr', 'Aprovados'], ['pago', 'Pagos'], ['rec', 'Recusados']].map(([k, l]) => `<button class="chip ${F.st === k ? 'on' : ''}" onclick="UI.fin.st='${k}';render()">${l}</button>`).join('')}
+      <select class="i sel" onchange="UI.fin.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
+      ${pessoas.length > 1 ? `<select class="i sel" onchange="UI.fin.pessoa=this.value;render()"><option value="">Toda a equipe</option>${pessoas.map(p => `<option value="${esc(p)}" ${F.pessoa === p ? 'selected' : ''}>${esc(nomePessoa(p))}</option>`).join('')}</select>` : ''}</div>
+    ${hist.length ? `<div class="rbl">${hist.map(r => rbLinha(r, true)).join('')}</div><p class="muted">${hist.length} lançamento(s) · ${brl(soma(hist.filter(r => r.status !== 'rec')))} (sem os recusados)</p>` : '<div class="card muted">Nenhum lançamento com esses filtros.</div>'}
+    <div class="card muted" style="margin-top:18px">Próximas etapas do financeiro: contas a pagar e a receber, fluxo de caixa e custo total por obra. As decisões de reembolso chegam ao aparelho de quem pediu depois que os dois sincronizarem.</div>
+  </div>`;
+}
+
+/* ================= TELA: EQUIPE DE CAMPO (administração) ================= */
+async function telaEquipe(app) {
+  const eq = S.equipe || [], us = unidadesOrdenadas(), rs = rbs();
+  app.innerHTML = topo({ titulo: 'Equipe de campo', sub: 'Quem acompanha cada obra e o que vê no app', voltar: '/' }) + `
+  <div class="wrap">
+    ${eq.map(a => { const inf = _eqInfo[a.id] || {}; const minhas = rs.filter(r => r.pessoaId === a.id); return `<div class="card">
+      <div class="rbh2"><div><b style="font-size:18px;color:var(--navy)">${esc(a.nome)}</b><div class="muted">${esc(a.email || '')} · acesso próprio: repositório <b>${esc(repoAcomp(a.id))}</b></div></div>
+      <span class="${inf.ok === false ? 'nc-badge' : 'muted'}">${inf.ok === false ? 'Erro na última sincronização: ' + esc(inf.erro) : inf.ok ? `Sincronizado ${fmtTs(inf.ts)}${inf.dele ? ` · último envio dele: ${fmtDH(inf.dele)}` : ''}` : 'Ainda não sincronizado nesta sessão'}</span></div>
+      <label class="f">Obras sob a gestão dele (só estas aparecem no app dele, sem valores)</label>
+      <div class="eqobras">${us.map(u => `<label><input type="checkbox" ${(a.unidades || []).includes(u.id) ? 'checked' : ''} onchange="eqUnidade('${esc(a.id)}','${esc(u.id)}',this.checked)"> ${esc(u.nome)}</label>`).join('')}</div>
+      <p class="muted">Reembolsos: ${minhas.filter(r => r.status === 'pend').length} aguardando (${brl(soma(minhas.filter(r => r.status === 'pend')))}) · ${brl(soma(minhas.filter(r => r.status === 'apr')))} a pagar · ${brl(soma(minhas.filter(r => r.status === 'pago')))} pago</p>
+    </div>`; }).join('') || '<div class="card muted">Ninguém cadastrado ainda.</div>'}
+    <div class="card"><h2 class="sec" style="margin-top:0">Como a pessoa instala</h2>
+      <ol class="passos"><li>No iPhone dela, abrir <b>danilocarvalho-brio.github.io/brio-obras</b> no <b>Safari</b>.</li><li>Compartilhar → <b>Adicionar à Tela de Início</b>.</li><li>Abrir o app pelo ícone, ir em <b>Ajustes</b>, colar o <b>token dela</b> e tocar em <b>Sincronizar agora</b>.</li></ol>
+      <p class="muted">O token de cada pessoa só abre o repositório dela: ela vê apenas as obras marcadas acima e os próprios reembolsos. Nada do financeiro nem das outras obras vai para o aparelho dela.</p></div>
+  </div>`;
+}
+function eqUnidade(aid, uid, on) {
+  const a = (S.equipe || []).find(x => x.id === aid); if (!a) return;
+  a.unidades = on ? [...new Set([...(a.unidades || []), uid])] : (a.unidades || []).filter(x => x !== uid);
+  S.equipeUpd = agora(); salvar(); toast(on ? 'Obra liberada. Ela aparece no app dele após sincronizar.' : 'Obra retirada do app dele após sincronizar.');
+}
+
+/* ================= RELATÓRIO (PDF): REEMBOLSOS ================= */
+async function relReembolsos(app) {
+  const F = UI.rr || (UI.rr = { mes: '', st: '', pessoa: '', comp: true }); const admin = ehAdmin();
+  const todos = rbs().sort((a, b) => a.data.localeCompare(b.data) || a.criado - b.criado);
+  const meses = [...new Set(todos.map(r => mesDe(r.data)))].sort().reverse(), pessoas = [...new Set(todos.map(r => r.pessoaId))];
+  const ls = todos.filter(r => (!F.mes || mesDe(r.data) === F.mes) && (!F.st || r.status === F.st) && (!admin || !F.pessoa || r.pessoaId === F.pessoa));
+  const g = s => ls.filter(r => r.status === s), validos = ls.filter(r => r.status !== 'rec');
+  const quem = admin ? (F.pessoa ? nomePessoa(F.pessoa) : 'Equipe de campo') : eu().nome;
+  let comps = '';
+  if (F.comp) {
+    const cs = [];
+    for (const r of ls.filter(x => x.fotoId)) { const f = await DB.fotoGet(r.fotoId); if (f && !f.blob && f.path && navigator.onLine) await baixarFoto(f); cs.push({ r, f }); }
+    comps = cs.length ? `<div class="rsec">Comprovantes</div><div class="rbcomp">${cs.map(({ r, f }) => `<figure>${f && f.blob ? `<img src="${urlDe(f.blob)}">` : '<div class="semimg">comprovante não baixado neste aparelho</div>'}<figcaption><b>${esc(r.num)}</b> · ${fmtD(r.data)} · ${brl(r.valor)}<br>${esc(CATS_CURTO[r.cat])} · ${esc(nomeUnidade(r.uid))}</figcaption></figure>`).join('')}</div>` : '';
+  }
+  app.innerHTML = relBarra(admin ? '/fin' : '/reemb', `
+    <select onchange="UI.rr.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
+    <select onchange="UI.rr.st=this.value;render()"><option value="">Todas as situações</option>${Object.entries(RB_ST).map(([k, l]) => `<option value="${k}" ${F.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${admin && pessoas.length > 1 ? `<select onchange="UI.rr.pessoa=this.value;render()"><option value="">Toda a equipe</option>${pessoas.map(p => `<option value="${esc(p)}" ${F.pessoa === p ? 'selected' : ''}>${esc(nomePessoa(p))}</option>`).join('')}</select>` : ''}
+    <label><input type="checkbox" ${F.comp ? 'checked' : ''} onchange="UI.rr.comp=this.checked;render()"> Comprovantes</label>`) + `
+  <div class="rel"><div class="pg">${relTopo('RELATÓRIO DE REEMBOLSOS', 'Pedidos de reembolso de despesas de obra')}<div class="pg-in">
+    <div class="rtitle">${esc(quem)}</div><div class="rsub">${nomeMes(F.mes)}${F.st ? ` · ${RB_ST[F.st]}` : ''} · ${ls.length} lançamento(s) · situação em ${fmtD(isoDia())}</div>
+    <div class="rk"><div class="d"><b>${brl(soma(validos))}</b><small>Total pedido${g('rec').length ? ' (sem recusados)' : ''}</small></div><div><b>${brl(soma(g('pend')))}</b><small>Aguardando</small></div><div><b>${brl(soma(g('apr')))}</b><small>Aprovado · a pagar</small></div><div><b>${brl(soma(g('pago')))}</b><small>Pago</small></div><div><b>${brl(soma(g('rec')))}</b><small>Recusado</small></div></div>
+    <div class="rsec">Lançamentos</div>
+    ${ls.length ? `<table class="rt"><thead><tr><th>Nº</th><th>Data</th>${admin && !F.pessoa ? '<th>Solicitante</th>' : ''}<th>Centro de custo</th><th>Tipo</th><th>Descrição</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead>
+      <tbody>${ls.map(r => `<tr><td style="white-space:nowrap">${esc(r.num)}</td><td>${fmtD(r.data)}</td>${admin && !F.pessoa ? `<td>${esc(r.pessoaNome || nomePessoa(r.pessoaId))}</td>` : ''}<td>${esc(nomeUnidade(r.uid))}</td><td>${esc(CATS_CURTO[r.cat])}</td><td>${esc(r.desc || '')}${r.status === 'rec' && r.motivo ? `<br><span style="color:#b23b3b;font-size:8pt">Recusado: ${esc(r.motivo)}</span>` : ''}</td><td class="c"><span class="rbst rb-${r.status}">${RB_ST[r.status].replace(' · a pagar', '')}</span></td><td class="r" style="white-space:nowrap${r.status === 'rec' ? ';text-decoration:line-through;color:#999' : ''}">${brl(r.valor)}</td></tr>`).join('')}
+      <tr class="tot"><td colspan="${admin && !F.pessoa ? 7 : 6}"><b>Total (sem recusados)</b></td><td class="r"><b>${brl(soma(validos))}</b></td></tr></tbody></table>` : '<p style="color:#6b6e80">Nenhum lançamento no período.</p>'}
+    ${validos.length ? `<div class="rsec">Por centro de custo e tipo de custo</div>${tabelaCentros(validos)}` : ''}
+    ${comps}
+    <div class="rass rass2"><div>${esc(quem)}<br><span style="color:#6b6e80;font-size:8pt">Solicitante</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Aprovação · Brio Engenharia</span></div></div>
+  </div>${relRodape('Reembolsos')}</div></div>`;
+}
+
 async function iniciar() {
   await DB.abrir();
   const st = await DB.get('state'); if (st) S = st;
-  const cf = await DB.get('cfg'); if (cf) CFG = { ...CFG, ...cf }; CFG.owner = GH_OWNER; CFG.repo = GH_REPO;
-  if (!S.unidades.length && window.DADOS_INICIAIS) { S = mesclar(S, window.DADOS_INICIAIS); S.alterado = 0; } // 1ª abertura: 14 unidades aprovadas
+  const cf = await DB.get('cfg'); if (cf) CFG = { ...CFG, ...cf }; CFG.owner = GH_OWNER; CFG.repo = ehAdmin() ? GH_REPO : repoAcomp(CFG.pessoaId);
+  if (!S.unidades.length && ehAdmin() && window.DADOS_INICIAIS) { S = mesclar(S, window.DADOS_INICIAIS); S.alterado = 0; } // 1ª abertura: 14 unidades aprovadas
   // unidades que passaram a ser acompanhadas por cronograma (Eleva): troca a versão antiga se ela ainda não foi usada
   (window.DADOS_INICIAIS ? window.DADOS_INICIAIS.unidades : []).filter(ehCrono).forEach(su => {
     const i = S.unidades.findIndex(x => x.id === su.id); if (i < 0 || ehCrono(S.unidades[i])) return;
