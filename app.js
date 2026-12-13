@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.0.0';
+const APP_VERSAO = '3.1.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -342,6 +342,7 @@ async function render() {
     else if (parts[0] === 'reemb') await (ehAdmin() ? telaFinanceiro : telaReembolsos)(app);
     else if (parts[0] === 'rel' && parts[1] === 'reemb') await relReembolsos(app);
     else if (parts[0] === 'rel' && parts[1] === 'fin' && ehAdmin()) await relFin(app);
+    else if (parts[0] === 'rel' && parts[1] === 'emp' && parts[2] && ehAdmin()) await relEmp(app, parts[2]);
     else if (parts[0] === 'u' && parts[1]) await (ehCrono(unidade(parts[1])) ? telaCrono : telaUnidade)(app, parts[1]);
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
@@ -1963,10 +1964,17 @@ ICO.cadeado = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" strok
 const FIN_REPO = 'brio-financeiro-dados', FIN_PATH = 'cofre/financeiro.json', FIN_ITER = 310000, FIN_BLOQ_MS = 5 * 60 * 1000;
 const LINHAS = { mat: 'Material', mo: 'Mão de obra', ferr: 'Ferramentas', epi: 'Uniformes e EPI', adm: 'Administrativo', rb: 'Reembolso', imp: 'Impostos' };
 const OB_ST = { pla: 'Em negociação', and: 'Em andamento', con: 'Concluída', can: 'Cancelada' };
+// centro de custo de estrutura (custos fixos da Brio): linhas próprias, orçamento mensal
+const LINHAS_FIXO = { esc: 'Escritório', vei: 'Veículos', pes: 'Pessoal CLT e encargos', pl: 'Pró-labore', serv: 'Contabilidade e serviços', sist: 'Sistemas e telefonia', tax: 'Impostos e taxas', out: 'Outros' };
+const EST_ID = 'estrutura';
+const ehFixo = o => !!o && o.tipo === 'fixo';
+const linhasDe = o => ehFixo(o) ? LINHAS_FIXO : LINHAS;
+const nomeLinha = k => LINHAS[k] || LINHAS_FIXO[k] || k;
+const PES_T = { emp: 'Empreiteiro', forn: 'Fornecedor' };
 let FIN = null, _finKey = null, _finSalt = null, _finUlt = 0, _finSalvarT = null, _finErros = 0, _finEspera = 0;
 let _finSync = { rodando: false, erro: '', ult: 0 };
 const finAberto = () => !!(FIN && _finKey);
-const finNovo = () => ({ schema: 1, obras: [], lanc: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
+const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
 const pctBR = (v, d = 1) => v == null || !isFinite(v) ? '—' : `${v.toFixed(d).replace('.', ',')}%`;
 const ppBR = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} p.p.`;
 const brl0 = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -2005,11 +2013,11 @@ async function finLerNuvem() {
 }
 function finMesclar(a, b) {
   if (!b) return a; if (!a) return b;
-  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc) };
+  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos) };
   if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
   return m;
 }
-const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), f.metas, f.metasUpd || 0]);
+const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), f.metas, f.metasUpd || 0]);
 async function finSincronizar(manual) {
   if (!finAberto() || !finTemNuvem() || !navigator.onLine || _finSync.rodando) return;
   _finSync.rodando = true; _finSync.erro = ''; finSelo();
@@ -2109,6 +2117,12 @@ async function finTrocarSenha() {
 
 /* ---------- dados e cálculos ---------- */
 const finObras = () => (FIN.obras || []).filter(o => !o.del).sort((a, b) => String(a.cod).localeCompare(String(b.cod)));
+const obrasProj = () => finObras().filter(o => !ehFixo(o));
+const finEst = () => { const o = (FIN.obras || []).find(x => x.id === EST_ID); return o && !o.del ? o : null; };
+const finPessoas = tipo => (FIN.pessoas || []).filter(p => !p.del && (!tipo || p.tipo === tipo)).sort((a, b) => a.nome.localeCompare(b.nome));
+const finPessoa = id => (FIN.pessoas || []).find(p => p.id === id);
+const finContratos = () => (FIN.contratos || []).filter(c => !c.del);
+const pagosContrato = c => finLancs().filter(l => l.pid === c.pid && l.oid === c.oid).sort((a, b) => a.data.localeCompare(b.data));
 const finObra = id => (FIN.obras || []).find(o => o.id === id);
 const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
 function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos na linha "Reembolso" da obra vinculada
@@ -2128,12 +2142,18 @@ function obraNum(o, todos = finTodos()) {
   return { lo, orc, real, O, R, V, av, custoFinal, resProj, margProj, margPrev, meta, consumo: O ? R / O * 100 : null, aPagar: soma(lo.filter(l => !l.pago)) };
 }
 function carteira(todos = finTodos()) {
-  const obs = finObras().filter(o => o.status !== 'can'), ns = obs.map(o => ({ o, n: obraNum(o, todos) }));
+  const obs = obrasProj().filter(o => o.status !== 'can'), ns = obs.map(o => ({ o, n: obraNum(o, todos) }));
   const t = k => ns.reduce((a, x) => a + (x.n[k] || 0), 0);
   const V = t('V'), O = t('O'), R = t('R'), CF = t('custoFinal'), res = V - CF;
   const realLinha = {}, orcLinha = {}; Object.keys(LINHAS).forEach(k => { realLinha[k] = ns.reduce((a, x) => a + x.n.real[k], 0); orcLinha[k] = ns.reduce((a, x) => a + (+x.n.orc[k] || 0), 0); });
   const conc = ns.filter(x => x.o.status === 'con'), resRealizado = conc.reduce((a, x) => a + x.n.V - x.n.R, 0);
-  return { ns, V, O, R, CF, res, marg: V ? res / V * 100 : null, realLinha, orcLinha, resRealizado, conc };
+  const est = finEst(), ano = String(new Date().getFullYear()), mesesDec = new Date().getMonth() + 1;
+  const fixoAno = est ? soma(todos.filter(l => l.oid === EST_ID && String(l.data).startsWith(ano))) : 0;
+  const orcMensal = est ? Object.values(est.orc || {}).reduce((a, v) => a + (+v || 0), 0) : 0;
+  const m0 = mesDe(isoDia()), lsA = est ? todos.filter(l => l.oid === EST_ID && String(l.data).startsWith(ano)) : [], noMes = soma(lsA.filter(l => mesDe(l.data) === m0)), resto = 12 - mesesDec;
+  const mesesCom = new Set(lsA.map(l => mesDe(l.data))).size, base = orcMensal || (mesesCom ? fixoAno / mesesCom : 0);
+  const fixoProj = fixoAno - noMes + Math.max(noMes, base) + base * resto; // realizado até o mês passado + mês atual (orçado ou real, o maior) + meses que faltam
+  return { ns, V, O, R, CF, res, marg: V ? res / V * 100 : null, realLinha, orcLinha, resRealizado, conc, fixoAno, fixoProj, orcMensal, liq: res - fixoProj };
 }
 function situObra(n) { // status com ícone + texto (cor nunca sozinha)
   if (!n.V) return { k: 'in', t: 'Sem valor', i: '•' };
@@ -2147,13 +2167,13 @@ const situTag = s => `<span class="fst fst-${s.k}"><i>${s.i}</i>${s.t}</span>`;
 /* ---------- inteligência: leituras automáticas ---------- */
 function finLeituras(c, todos) {
   const L = [], add = (k, txt, link) => L.push({ k, txt, link }), meta = metaGlobal(), hoje = isoDia();
-  if (!finObras().length) { add('in', 'Comece cadastrando as obras (centros de custo) com o valor de venda e o orçamento de custos por linha.', '/fin/obras'); return L; }
+  if (!obrasProj().length) { add('in', 'Comece cadastrando as obras (centros de custo) com o valor de venda e o orçamento de custos por linha.', '/fin/obras'); return L; }
   if (c.V && c.marg != null) {
     if (c.marg >= meta) add('ok', `Margem projetada da carteira em <b>${pctBR(c.marg)}</b>, ${ppBR(c.marg - meta)} acima da meta de ${pctBR(meta, 0)}.`);
     else { const gap = c.V * meta / 100 - c.res; add(c.marg < meta - 5 ? 'cr' : 'at', `Margem projetada de <b>${pctBR(c.marg)}</b>, ${Math.abs(c.marg - meta).toFixed(1).replace('.', ',')} p.p. abaixo da meta de ${pctBR(meta, 0)}. Para bater a meta, os custos ainda a realizar precisam cair <b>${brl0(gap)}</b>.`); }
   }
   const mr = +((FIN.metas || {}).resultado || 0);
-  if (mr > 0) { const p = c.res / mr * 100; add(p >= 100 ? 'ok' : p >= 85 ? 'at' : 'cr', `Meta de resultado ${(FIN.metas || {}).ano || ''}: <b>${brl0(mr)}</b>. Projetado: <b>${brl0(c.res)}</b> (${pctBR(p, 0)} da meta)${c.conc.length ? `; já realizado nas obras concluídas: ${brl0(c.resRealizado)}` : ''}.`); }
+  if (mr > 0) { const p = c.liq / mr * 100; add(p >= 100 ? 'ok' : p >= 85 ? 'at' : 'cr', `Meta de resultado ${(FIN.metas || {}).ano || ''}: <b>${brl0(mr)}</b>. Projetado líquido (obras − estrutura): <b>${brl0(c.liq)}</b> (${pctBR(p, 0)} da meta)${c.conc.length ? `; já realizado nas obras concluídas: ${brl0(c.resRealizado)}` : ''}.`); }
   c.ns.forEach(({ o, n }) => {
     Object.keys(LINHAS).forEach(k => { const orc = +n.orc[k] || 0; if (orc > 0 && n.real[k] > orc) add('cr', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${LINHAS[k]} em ${pctBR(n.real[k] / orc * 100, 0)} do orçado (<b>+${brl0(n.real[k] - orc)}</b>).`, `/fin/obra/${o.id}`); else if (!orc && n.real[k] > 0) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${brl0(n.real[k])} lançados em ${LINHAS[k]}, linha sem orçamento.`, `/fin/obra/${o.id}`); });
     if (o.status === 'and' && n.av != null && n.consumo != null && n.consumo - n.av > 15) add('at', `<b>${esc(o.cod)} · ${esc(o.nome)}</b>: ${pctBR(n.consumo, 0)} do orçamento consumido com ${pctBR(n.av, 0)} de avanço físico. Gasto andando à frente da obra.`, `/fin/obra/${o.id}`);
@@ -2164,17 +2184,19 @@ function finLeituras(c, todos) {
   const m0 = mesDe(hoje), d = new Date(hoje + 'T12:00'); d.setMonth(d.getMonth() - 1); const m1 = mesDe(isoDia(d));
   const s0 = soma(todos.filter(l => mesDe(l.data) === m0)), s1 = soma(todos.filter(l => mesDe(l.data) === m1));
   if (s1 > 0) add(s0 > s1 * 1.3 ? 'at' : 'in', `Custos lançados em ${nomeMes(m0).split(' ')[0]}: <b>${brl0(s0)}</b> (${s0 >= s1 ? '+' : '−'}${pctBR(Math.abs(s0 / s1 - 1) * 100, 0)} contra ${nomeMes(m1).split(' ')[0]}).`, '/fin/lanc');
+  if (finEst()) { const m0 = mesDe(isoDia()), fm = soma(todos.filter(l => l.oid === EST_ID && mesDe(l.data) === m0)); if (c.orcMensal && fm > c.orcMensal) add('at', `Custos fixos de ${nomeMes(m0).split(' ')[0]}: <b>${brl0(fm)}</b>, acima do orçamento mensal de ${brl0(c.orcMensal)} (+${brl0(fm - c.orcMensal)}).`, '/fin/est'); if (c.res > 0 && c.fixoProj > 0) add('in', `A estrutura fixa projetada no ano (<b>${brl0(c.fixoProj)}</b>) consome ${pctBR(c.fixoProj / c.res * 100, 0)} do resultado projetado das obras.`, '/fin/est'); }
+  const sEmp = finContratos().reduce((a, k) => a + Math.max(0, (+k.valor || 0) - soma(pagosContrato(k))), 0); if (sEmp > 0) add('in', `Saldo a pagar aos empreiteiros pelos contratos: <b>${brl0(sEmp)}</b>.`, '/fin/cad');
   const ap = soma(finLancs().filter(l => !l.pago)); if (ap > 0) add('in', `<b>${brl0(ap)}</b> em lançamentos a pagar.`, '/fin/lanc');
   const rp = rbs().filter(r => r.status === 'pend'); if (rp.length) add('at', `${rp.length} pedido(s) de reembolso da equipe aguardando aprovação (${brl0(soma(rp))}).`, '/reemb');
   const ord = { cr: 0, at: 1, ok: 2, in: 3 }; return L.sort((a, b) => ord[a.k] - ord[b.k]);
 }
 
 /* ---------- gráficos (marcas finas, uma cor; estouro em vermelho com ícone e texto) ---------- */
-function graficoLinhas(orc, real) {
-  const ks = Object.keys(LINHAS), max = Math.max(1, ...ks.map(k => Math.max(+orc[k] || 0, real[k] || 0)));
+function graficoLinhas(orc, real, L = LINHAS) {
+  const ks = Object.keys(L), max = Math.max(1, ...ks.map(k => Math.max(+orc[k] || 0, real[k] || 0)));
   return `<div class="bul">${ks.map(k => {
     const o = +orc[k] || 0, r = real[k] || 0, est = o > 0 && r > o, p = o ? r / o * 100 : null;
-    return `<div class="bulr" title="${LINHAS[k]} · realizado ${brl(r)} · orçado ${brl(o)}${p != null ? ` · ${pctBR(p, 0)}` : ''}"><span class="bl">${LINHAS[k]}</span>
+    return `<div class="bulr" title="${L[k]} · realizado ${brl(r)} · orçado ${brl(o)}${p != null ? ` · ${pctBR(p, 0)}` : ''}"><span class="bl">${L[k]}</span>
       <div class="bt"><span class="bo" style="width:${o / max * 100}%"></span><span class="br ${est ? 'est' : ''}" style="width:${r / max * 100}%"></span>${o ? `<i style="left:${o / max * 100}%"></i>` : ''}</div>
       <span class="bv"><b>${brlK(r)}</b><small>${o ? `de ${brlK(o)} · ${est ? '▲ ' : ''}${pctBR(p, 0)}` : 'sem orçamento'}</small></span></div>`;
   }).join('')}<div class="bleg"><span><i class="lr"></i>Realizado</span><span><i class="lo"></i>Orçado</span><span><i class="lk"></i>Limite do orçamento</span></div></div>`;
@@ -2191,7 +2213,7 @@ const barraConsumo = (n) => `<div class="cons" title="Consumo do orçamento ${pc
 /* ---------- moldura das telas do financeiro ---------- */
 function finAbas(at) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
-  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('obras', '/fin/obras', 'Obras e centros de custo')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
+  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
 }
 const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
 
@@ -2201,6 +2223,9 @@ async function finRota(app, parts) {
   if (parts[1] === 'lanc') await telaFinLanc(app);
   else if (parts[1] === 'obras') await telaFinObras(app);
   else if (parts[1] === 'obra' && parts[2]) await telaFinObra(app, parts[2]);
+  else if (parts[1] === 'est') await telaFinEst(app);
+  else if (parts[1] === 'cad') await telaFinCad(app);
+  else if (parts[1] === 'emp' && parts[2]) await telaFinEmp(app, parts[2]);
   else await telaFinPainel(app);
   finSelo();
 }
@@ -2213,13 +2238,14 @@ async function telaFinPainel(app) {
   const ativos = c.ns.filter(x => x.o.status !== 'con'), ordem = [...c.ns].sort((a, b) => ({ cr: 0, at: 1, in: 2, ok: 3 }[situObra(a.n).k] - { cr: 0, at: 1, in: 2, ok: 3 }[situObra(b.n).k]) || b.n.V - a.n.V);
   app.innerHTML = finTopo('Financeiro', `Painel de resultados · ${fmtD(isoDia())}`, 'painel', `<button class="ico txt-opc" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
     <div class="fk">
-      <div class="fkc fh"><small>Resultado projetado da carteira</small><b>${brl0(c.res)}</b>
-        <span>Margem ${pctBR(c.marg)} · meta ${pctBR(meta, 0)}</span>
+      <div class="fkc fh"><small>Resultado líquido projetado</small><b>${brl0(c.liq)}</b>
+        <span>Obras ${brl0(c.res)} − estrutura ${brl0(c.fixoProj)} · margem das obras ${pctBR(c.marg)} (meta ${pctBR(meta, 0)})</span>
         <div class="mt"><span style="width:${pMeta}%"></span><i style="left:100%"></i></div>
-        <em class="${c.marg != null && c.marg >= meta ? 'ok' : 'nok'}">${c.marg == null ? 'Cadastre valores das obras' : c.marg >= meta ? `✓ Meta atingida (${ppBR(c.marg - meta)})` : `! ${ppBR(c.marg - meta)} da meta`}</em></div>
+        <em class="${c.marg != null && c.marg >= meta ? 'ok' : 'nok'}">${c.marg == null ? 'Cadastre valores das obras' : c.marg >= meta ? `✓ Margem das obras na meta (${ppBR(c.marg - meta)})` : `! Margem das obras ${ppBR(c.marg - meta)} da meta`}</em></div>
       <div class="fkc"><small>Carteira contratada</small><b>${brl0(c.V)}</b><span>${c.ns.length} obra(s) · ${ativos.length} em andamento/negociação</span></div>
-      <div class="fkc"><small>Custos lançados</small><b>${brl0(c.R)}</b><span>${c.O ? `${pctBR(c.R / c.O * 100, 0)} do orçado (${brl0(c.O)})` : 'sem orçamento cadastrado'}</span></div>
-      <div class="fkc"><small>Meta de resultado ${ano}</small><b>${mr ? brl0(mr) : '—'}</b><span>${mr ? `${pctBR(c.res / mr * 100, 0)} projetado · ${brl0(c.resRealizado)} realizado` : '<a href="javascript:modalMetas()">definir meta</a>'}</span></div>
+      <div class="fkc"><small>Custos das obras</small><b>${brl0(c.R)}</b><span>${c.O ? `${pctBR(c.R / c.O * 100, 0)} do orçado (${brl0(c.O)})` : 'sem orçamento cadastrado'}</span></div>
+      <div class="fkc" onclick="ir('/fin/est')" style="cursor:pointer"><small>Custos fixos ${ano}</small><b>${brl0(c.fixoAno)}</b><span>${finEst() ? `projeção no ano ${brl0(c.fixoProj)}${c.orcMensal ? ` · orçamento ${brl0(c.orcMensal)}/mês` : ''}` : '<a href="#/fin/est">criar centro de estrutura</a>'}</span></div>
+      <div class="fkc"><small>Meta de resultado ${ano}</small><b>${mr ? brl0(mr) : '—'}</b><span>${mr ? `${pctBR(c.liq / mr * 100, 0)} projetado · ${brl0(c.resRealizado)} realizado nas obras concluídas` : '<a href="javascript:modalMetas()">definir meta</a>'}</span></div>
     </div>
     <div class="fgrid">
       <section class="fcard"><header><h3>Leituras do período</h3><button class="lnk" onclick="modalMetas()">Metas</button></header>
@@ -2238,8 +2264,10 @@ async function telaFinPainel(app) {
 
 /* ---------- OBRAS (centros de custo) ---------- */
 async function telaFinObras(app) {
-  const todos = finTodos(), obs = finObras();
-  app.innerHTML = finTopo('Obras e centros de custo', `${obs.length} cadastrada(s)`, 'obras', `<button class="ico txt-opc" onclick="modalObra()" title="Nova obra">${ICO.plus}<span>Nova obra</span></button>`) + `
+  const todos = finTodos(), obs = obrasProj();
+  app.innerHTML = finTopo('Centros de custo', `Estrutura + ${obs.length} obra(s)`, 'obras', `<button class="ico txt-opc" onclick="modalObra()" title="Nova obra">${ICO.plus}<span>Nova obra</span></button>`) + `
+    ${cardEst(todos)}
+    <h2 class="sec">Obras</h2>
     ${obs.length ? `<div class="obgrid">${obs.map(o => { const n = obraNum(o, todos), s = situObra(n); return `<a class="obc" href="#/fin/obra/${o.id}">
       <div class="obh"><span class="cod">${esc(o.cod)}</span>${situTag(s)}</div><b>${esc(o.nome)}</b><small>${esc([o.cliente, OB_ST[o.status]].filter(Boolean).join(' · '))}</small>
       <div class="obn"><div><small>Valor</small><b>${brlK(n.V)}</b></div><div><small>Realizado</small><b>${brlK(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
@@ -2291,7 +2319,7 @@ function excluirObra(id) {
 
 /* ---------- OBRA (detalhe do centro de custo) ---------- */
 async function telaFinObra(app, id) {
-  const o = finObra(id); if (!o || o.del) return ir('/fin/obras');
+  const o = finObra(id); if (!o || o.del) return ir('/fin/obras'); if (ehFixo(o)) return telaFinEst(app);
   const n = obraNum(o), s = situObra(n), ls = [...n.lo].sort((a, b) => b.data.localeCompare(a.data));
   app.innerHTML = finTopo(`${o.cod} · ${o.nome}`, [o.cliente, OB_ST[o.status], o.proposta].filter(Boolean).join(' · '), 'obras', `<button class="ico" onclick="modalObra('${id}')">Editar</button><button class="ico" onclick="UI.rf={...(UI.rf||{}),oid:'${id}'};ir('/rel/fin')">${ICO.doc} Relatório</button>`) + `
     <div class="fk">
@@ -2308,6 +2336,7 @@ async function telaFinObra(app, id) {
         <tr class="tot nl"><td>Total</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r ${n.R > n.O && n.O ? 'neg' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${n.O ? pctBR(n.consumo, 0) : '—'}</td></tr></tbody></table></div>
         <p class="muted fnota">Desvio positivo = gastou mais que o orçado na linha. ${o.uid ? 'Reembolsos aprovados da equipe nesta obra entram sozinhos na linha Reembolso.' : ''}</p></section>
     </div>
+    <section class="fcard"><header><h3>Empreiteiros da obra</h3><button class="lnk" onclick="modalContrato(null,'','${id}')">+ Contrato</button></header>${tabEmpObra(id)}</section>
     <section class="fcard"><header><h3>Lançamentos da obra (${ls.length})</h3><button class="lnk" onclick="modalLanc(null,'${id}')">+ Lançar gasto</button></header>${tabelaLanc(ls, false)}</section>
   </div>`;
 }
@@ -2316,7 +2345,7 @@ async function telaFinObra(app, id) {
 function tabelaLanc(ls, comObra = true) {
   if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
   return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? 'class="auto" title="Reembolso aprovado da equipe — vem automático do módulo de reembolsos"' : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag lt-${l.linha}">${LINHAS[l.linha]}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? 'class="auto" title="Reembolso aprovado da equipe — vem automático do módulo de reembolsos"' : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
     <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
 }
 async function telaFinLanc(app) {
@@ -2328,42 +2357,241 @@ async function telaFinLanc(app) {
     <div class="ffil">
       <select class="i" onchange="UI.fl.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
       <select class="i" onchange="UI.fl.oid=this.value;render()"><option value="">Todas as obras</option>${finObras().map(o => `<option value="${o.id}" ${F.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
-      <select class="i" onchange="UI.fl.linha=this.value;render()"><option value="">Todas as linhas</option>${Object.entries(LINHAS).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="i" onchange="UI.fl.linha=this.value;render()"><option value="">Todas as linhas</option><optgroup label="Obras">${Object.entries(LINHAS).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup><optgroup label="Custos fixos">${Object.entries(LINHAS_FIXO).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</optgroup></select>
       <select class="i" onchange="UI.fl.sit=this.value;render()"><option value="">Pagos e a pagar</option><option value="pg" ${F.sit === 'pg' ? 'selected' : ''}>Pagos</option><option value="ap" ${F.sit === 'ap' ? 'selected' : ''}>A pagar</option></select>
       <input class="i" placeholder="Buscar descrição, fornecedor, nota…" value="${esc(F.q)}" onchange="UI.fl.q=this.value;render()">
     </div>
-    <div class="lsum">${Object.entries(LINHAS).map(([k, l]) => `<button class="${F.linha === k ? 'on' : ''}" onclick="UI.fl.linha=UI.fl.linha==='${k}'?'':'${k}';render()"><small>${l}</small><b>${brl0(soma(ls.filter(x => x.linha === k)))}</b></button>`).join('')}<div class="tt"><small>Total filtrado</small><b>${brl0(soma(ls))}</b></div></div>
+    <div class="lsum">${Object.entries(F.oid === EST_ID ? LINHAS_FIXO : LINHAS).map(([k, l]) => `<button class="${F.linha === k ? 'on' : ''}" onclick="UI.fl.linha=UI.fl.linha==='${k}'?'':'${k}';render()"><small>${l}</small><b>${brl0(soma(ls.filter(x => x.linha === k)))}</b></button>`).join('')}${F.oid || !finEst() ? '' : `<button onclick="UI.fl.oid='${EST_ID}';UI.fl.linha='';render()"><small>Custos fixos</small><b>${brl0(soma(ls.filter(x => x.oid === EST_ID)))}</b></button>`}<div class="tt"><small>Total filtrado</small><b>${brl0(soma(ls))}</b></div></div>
     <section class="fcard">${todos.length ? tabelaLanc(ls) : `<div class="vazio2"><b>Nenhum gasto lançado ainda.</b><span>Toque em “Lançar gasto”: data, obra, linha e valor. Leva 10 segundos.</span>${finObras().length ? `<button class="btn gold" onclick="modalLanc()">${ICO.plus} Lançar gasto</button>` : `<button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar uma obra primeiro</button>`}</div>`}</section>
   </div>`;
 }
 let _lcLinha = 'mat', _lcPago = true;
-function modalLanc(id, oid) {
+function lcChips(oid) {
+  const L = linhasDe(finObra(oid)); if (!L[_lcLinha]) _lcLinha = Object.keys(L)[0];
+  return Object.entries(L).map(([k, t]) => `<button class="chip ${_lcLinha === k ? 'on' : ''}" data-k="${k}" onclick="_lcLinha='${k}';$$('.lcl .chip').forEach(b=>b.classList.toggle('on',b.dataset.k==='${k}'))">${t}</button>`).join('');
+}
+function lcObraMudou() { $('.lcl').innerHTML = lcChips($('#lc-obra').value); lcDica(); }
+const pessoaPorNome = nome => { const n = String(nome || '').trim().toLowerCase(); return n ? finPessoas().find(p => p.nome.toLowerCase() === n) : null; };
+function lcDica() {
+  const el = $('#lc-dica'); if (!el) return; const nome = $('#lc-forn').value.trim(), p = pessoaPorNome(nome), oid = $('#lc-obra').value;
+  if (!p) { el.innerHTML = nome ? '<span class="muted">Não está no cadastro: o lançamento fica só com o nome digitado.</span>' : ''; return; }
+  const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
+  el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
+}
+function modalLanc(id, oid, pre = {}) {
   if (!finObras().length) { toast('Cadastre uma obra (centro de custo) primeiro.'); return modalObra(); }
-  const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: isoDia(), oid: oid || UI.ultOid || '', linha: UI.ultLinha || 'mat', pago: true };
+  const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: isoDia(), oid: oid || UI.ultOid || '', linha: pre.linha || (oid === EST_ID ? 'esc' : UI.ultLinha) || 'mat', pago: true, forn: pre.pid ? (finPessoa(pre.pid) || {}).nome : '' };
   _lcLinha = l.linha; _lcPago = l.pago !== false;
+  const est = finEst(), obs = obrasProj().filter(o => o.status !== 'can' || o.id === l.oid);
+  const nomes = [...new Set([...finPessoas().map(p => p.nome), ...finLancs().map(x => x.forn)].filter(Boolean))].slice(0, 200);
   modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : 'Lançar gasto'}</h3>
     <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="lc-data" value="${esc(l.data)}"></div>
       <div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="lc-val" inputmode="decimal" value="${valBR(l.valor)}" placeholder="0,00"></div></div></div>
-    <label class="f">Centro de custo (obra)</label><select class="i" id="lc-obra"><option value="">Escolha a obra…</option>${finObras().filter(o => o.status !== 'can' || o.id === l.oid).map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
-    <label class="f">Linha de orçamento</label><div class="chips lcl">${Object.entries(LINHAS).map(([k, t]) => `<button class="chip ${_lcLinha === k ? 'on' : ''}" data-k="${k}" onclick="_lcLinha='${k}';$$('.lcl .chip').forEach(b=>b.classList.toggle('on',b.dataset.k==='${k}'))">${t}</button>`).join('')}</div>
-    <label class="f">Descrição</label><input class="i" id="lc-desc" value="${esc(l.desc || '')}" placeholder="Ex.: Tinta acrílica 18 L · Pedreiro diária · ISS">
-    <div class="row2"><div><label class="f">Fornecedor (opcional)</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl"><datalist id="lc-fl">${[...new Set(finLancs().map(x => x.forn).filter(Boolean))].slice(0, 60).map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
+    <label class="f">Centro de custo</label><select class="i" id="lc-obra" onchange="lcObraMudou()"><option value="">Escolha…</option>${est ? `<optgroup label="Estrutura (custos fixos)"><option value="${EST_ID}" ${l.oid === EST_ID ? 'selected' : ''}>${esc(est.cod)} · ${esc(est.nome)}</option></optgroup>` : ''}<optgroup label="Obras">${obs.map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</optgroup></select>
+    <label class="f">Linha de orçamento</label><div class="chips lcl">${lcChips(l.oid)}</div>
+    <label class="f">Descrição</label><input class="i" id="lc-desc" value="${esc(l.desc || '')}" placeholder="Ex.: Tinta acrílica 18 L · 2ª medição pintura · aluguel do escritório">
+    <div class="row2"><div><label class="f">Fornecedor / empreiteiro</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl" oninput="lcDica()" placeholder="Digite para buscar no cadastro"><datalist id="lc-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
       <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
+    <div class="lcd" id="lc-dica"></div>
     <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="_lcPago=true;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===0))">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="_lcPago=false;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===1))">A pagar</button></div>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
-  setTimeout(() => { const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
+  setTimeout(() => { lcDica(); const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
 }
 function salvarLanc(id, outro) {
   const valor = numBR($('#lc-val').value), oid = $('#lc-obra').value, data = $('#lc-data').value;
-  if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo (obra).'); if (!(valor > 0)) return toast('Informe o valor.');
+  if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo.'); if (!(valor > 0)) return toast('Informe o valor.');
+  const forn = $('#lc-forn').value.trim(), p = pessoaPorNome(forn);
   let l = id ? FIN.lanc.find(x => x.id === id) : null; if (!l) { l = { id: novoId(), criado: agora(), por: CFG.nome || '' }; FIN.lanc.push(l); }
-  Object.assign(l, { data, oid, linha: _lcLinha, valor, desc: $('#lc-desc').value.trim(), forn: $('#lc-forn').value.trim(), doc: $('#lc-doc').value.trim(), pago: _lcPago, upd: agora() });
-  UI.ultOid = oid; UI.ultLinha = _lcLinha; finSalvar();
-  const o = finObra(oid), n = obraNum(o), orc = +n.orc[_lcLinha] || 0;
-  toast(orc && n.real[_lcLinha] > orc ? `Lançado. Atenção: ${LINHAS[_lcLinha]} de ${o.cod} passou do orçado (${pctBR(n.real[_lcLinha] / orc * 100, 0)}).` : `Lançado em ${o.cod} · ${LINHAS[_lcLinha]}: ${brl(valor)}`, 3500);
-  fecharModal(); render(); if (outro) setTimeout(() => modalLanc(null, oid), 80);
+  Object.assign(l, { data, oid, linha: _lcLinha, valor, desc: $('#lc-desc').value.trim(), forn: p ? p.nome : forn, pid: p ? p.id : '', doc: $('#lc-doc').value.trim(), pago: _lcPago, upd: agora() });
+  UI.ultOid = oid; if (oid !== EST_ID) UI.ultLinha = _lcLinha; finSalvar();
+  const o = finObra(oid), c = p ? finContratos().find(k => k.pid === p.id && k.oid === oid) : null;
+  let msg = `Lançado em ${o.cod} · ${nomeLinha(_lcLinha)}: ${brl(valor)}`;
+  if (c) msg = `Pagamento de ${p.nome} lançado. Saldo do contrato: ${brl((+c.valor || 0) - pagoDe(c))}.`;
+  else if (!ehFixo(o)) { const n = obraNum(o), orc = +n.orc[_lcLinha] || 0; if (orc && n.real[_lcLinha] > orc) msg = `Lançado. Atenção: ${nomeLinha(_lcLinha)} de ${o.cod} passou do orçado (${pctBR(n.real[_lcLinha] / orc * 100, 0)}).`; }
+  toast(msg, 3500); fecharModal(); render(); if (outro) setTimeout(() => modalLanc(null, oid), 80);
 }
 function excluirLanc(id) { if (!confirm('Excluir este lançamento?')) return; const l = FIN.lanc.find(x => x.id === id); l.del = true; l.upd = agora(); finSalvar(); fecharModal(); render(); }
+
+/* ---------- ESTRUTURA (custos fixos da Brio) ---------- */
+async function telaFinEst(app) {
+  const est = finEst();
+  if (!est) { app.innerHTML = finTopo('Estrutura · custos fixos', 'Centro de custo dos custos fixos da Brio', 'obras') + `<section class="fcard"><div class="vazio2"><b>Centro de custo de estrutura</b><span>Reúne os custos fixos da Brio que não pertencem a uma obra: escritório, veículos, pessoal CLT, pró-labore, contabilidade, sistemas… Com ele o painel passa a mostrar o resultado líquido da empresa.</span><button class="btn gold" onclick="modalEst()">${ICO.plus} Criar centro de estrutura</button></div></section></div>`; return; }
+  const todos = finTodos(), lo = todos.filter(l => l.oid === EST_ID), hoje = isoDia(), m0 = mesDe(hoje), ano = hoje.slice(0, 4), mesesDec = +hoje.slice(5, 7);
+  const orc = est.orc || {}, orcM = Object.values(orc).reduce((a, v) => a + (+v || 0), 0), mn = nomeMes(m0).split(' ')[0];
+  const mes = k => soma(lo.filter(l => mesDe(l.data) === m0 && (!k || l.linha === k))), noAno = k => soma(lo.filter(l => String(l.data).startsWith(ano) && (!k || l.linha === k)));
+  const ls = [...lo].sort((a, b) => b.data.localeCompare(a.data)), mm = mes();
+  app.innerHTML = finTopo(est.nome, `${est.cod} · custos fixos da Brio`, 'obras', `<button class="ico txt-opc" onclick="modalEst()" title="Editar">✎<span>Editar</span></button><button class="ico txt-opc" onclick="UI.rf={...(UI.rf||{}),oid:'${EST_ID}'};ir('/rel/fin')" title="Relatório">${ICO.doc}<span>Relatório</span></button>`) + `
+    <div class="fk">
+      <div class="fkc fh"><small>Custos fixos em ${mn}</small><b>${brl0(mm)}</b><span>${orcM ? `orçamento ${brl0(orcM)}/mês` : 'sem orçamento mensal'}</span>${orcM ? `<div class="mt"><span style="width:${Math.min(100, mm / orcM * 100)}%"></span><i style="left:100%"></i></div><em class="${mm <= orcM ? 'ok' : 'nok'}">${mm <= orcM ? `✓ ${pctBR(mm / orcM * 100, 0)} do orçamento` : `▲ ${brl0(mm - orcM)} acima do orçamento`}</em>` : ''}</div>
+      <div class="fkc"><small>No ano (${ano})</small><b>${brl0(noAno())}</b><span>média ${brl0(noAno() / mesesDec)}/mês</span></div>
+      <div class="fkc"><small>Orçamento no ano</small><b>${brl0(orcM * 12)}</b><span>${orcM ? `${pctBR(noAno() / (orcM * mesesDec) * 100, 0)} do orçado até ${mn}` : '—'}</span></div>
+      <div class="fkc"><small>Previsto no ano</small><b>${brl0(carteira(todos).fixoProj)}</b><span>realizado + orçamento dos meses que faltam</span></div>
+      <div class="fkc"><small>A pagar</small><b>${brl0(soma(lo.filter(l => !l.pago)))}</b><span>lançamentos em aberto</span></div>
+    </div>
+    <div class="fgrid">
+      <section class="fcard"><header><h3>${mn} × orçamento mensal</h3></header>${graficoLinhas(orc, Object.fromEntries(Object.keys(LINHAS_FIXO).map(k => [k, mes(k)])), LINHAS_FIXO)}</section>
+      <section class="fcard"><header><h3>Por linha</h3></header><div class="tbw"><table class="ft"><thead><tr><th>Linha</th><th class="r">Orç./mês</th><th class="r">${mn}</th><th class="r">Desvio</th><th class="r">No ano</th></tr></thead><tbody>
+        ${Object.entries(LINHAS_FIXO).map(([k, l]) => { const ob = +orc[k] || 0, r = mes(k), d = r - ob; return `<tr class="nl"><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r ${ob && d > 0 ? 'neg' : ''}">${r ? `${d > 0 ? '+' : ''}${brl(d)}` : '—'}</td><td class="r">${brl(noAno(k))}</td></tr>`; }).join('')}
+        <tr class="tot nl"><td>Total</td><td class="r">${brl(orcM)}</td><td class="r">${brl(mm)}</td><td class="r ${orcM && mm > orcM ? 'neg' : ''}">${orcM ? `${mm - orcM > 0 ? '+' : ''}${brl(mm - orcM)}` : '—'}</td><td class="r">${brl(noAno())}</td></tr></tbody></table></div></section>
+    </div>
+    <section class="fcard"><header><h3>Custos fixos por mês</h3><span class="muted">últimos 12 meses</span></header>${graficoMeses(lo)}</section>
+    <section class="fcard"><header><h3>Lançamentos (${ls.length})</h3><button class="lnk" onclick="modalLanc(null,'${EST_ID}')">+ Lançar custo fixo</button></header>${tabelaLanc(ls, false)}</section>
+  </div>`;
+}
+function modalEst() {
+  const e = finEst() || { nome: 'Estrutura Brio · custos fixos', orc: {} };
+  modal(`<div class="modal fm"><h3>Centro de custo de estrutura <span class="cod">EST-BRIO</span></h3>
+    <p class="muted" style="margin-top:0">Custos fixos da Brio que não pertencem a uma obra. O nome pode ser trocado quando quiser.</p>
+    <label class="f">Nome do centro de custo</label><input class="i" id="me-nome" value="${esc(e.nome)}">
+    <div class="fbox"><label class="f" style="margin-top:0">Orçamento mensal por linha</label>
+      <div class="orcg">${Object.entries(LINHAS_FIXO).map(([k, l]) => `<div><small>${l}</small><div class="money"><span>R$</span><input class="i me-orc" data-k="${k}" inputmode="decimal" value="${valBR((e.orc || {})[k])}" placeholder="0,00" oninput="meCalc()"></div></div>`).join('')}</div><div class="orct" id="me-calc"></div></div>
+    <div class="acts"><span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarEst()">Salvar</button></div></div>`);
+  meCalc();
+}
+function meCalc() { const t = $$('.me-orc').reduce((a, i) => a + numBR(i.value), 0); $('#me-calc').innerHTML = `<span>Por mês <b>${brl(t)}</b></span><span>No ano <b>${brl(t * 12)}</b></span>`; }
+function salvarEst() {
+  let e = (FIN.obras || []).find(x => x.id === EST_ID); if (!e) { e = { id: EST_ID, cod: 'EST-BRIO', tipo: 'fixo', status: 'and', criado: agora() }; FIN.obras.push(e); }
+  const orc = {}; $$('.me-orc').forEach(i => { orc[i.dataset.k] = numBR(i.value); });
+  Object.assign(e, { nome: $('#me-nome').value.trim() || 'Estrutura Brio · custos fixos', orc, del: false, upd: agora() });
+  finSalvar(); fecharModal(); ir('/fin/est'); render(); toast('Centro de estrutura salvo.');
+}
+
+/* ---------- CADASTROS: empreiteiros e fornecedores ---------- */
+const pagoDe = c => soma(pagosContrato(c).filter(l => l.pago));
+function resumoEmp(pid) { const cs = finContratos().filter(c => c.pid === pid), V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0); return { cs, V, P, S: V - P }; }
+function copiar(txt) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Chave PIX copiada.'), () => prompt('Copie a chave PIX:', txt)); }
+const fmtDoc = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : String(s || '').trim(); };
+const pixHtml = p => p.pix ? `<div class="pix"><span>PIX</span><code>${esc(p.pix)}</code><button data-pix="${esc(p.pix)}" onclick="event.stopPropagation();copiar(this.dataset.pix)">copiar</button></div>` : '<div class="muted" style="font-size:12.5px">PIX não cadastrado</div>';
+function cardPessoa(p) {
+  const r = p.tipo === 'emp' ? resumoEmp(p.id) : null, gasto = soma(finLancs().filter(l => l.pid === p.id));
+  return `<div class="obc pes" onclick="${p.tipo === 'emp' ? `ir('/fin/emp/${p.id}')` : `modalPessoa('${p.id}')`}">
+    <div class="obh"><span class="cod">${PES_T[p.tipo].toUpperCase()}</span>${p.esp ? `<span class="muted" style="font-size:12.5px">${esc(p.esp)}</span>` : ''}</div>
+    <b>${esc(p.nome)}</b><small>${esc(p.doc || 'sem CPF/CNPJ')}${p.tel ? ` · ${esc(p.tel)}` : ''}</small>${pixHtml(p)}
+    ${r ? `<div class="obn"><div><small>Contratado</small><b>${brlK(r.V)}</b></div><div><small>Pago</small><b>${brlK(r.P)}</b></div><div><small>A receber</small><b>${brlK(r.S)}</b></div></div>${r.V ? `<div class="cons"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div>` : ''}` : `<div class="obn"><div><small>Total lançado</small><b>${brlK(gasto)}</b></div></div>`}</div>`;
+}
+async function telaFinCad(app) {
+  const tab = UI.cadTab || 'emp', q = (UI.cadQ || '').toLowerCase(), vis = finPessoas(tab).filter(p => !q || `${p.nome} ${p.doc} ${p.pix} ${p.esp}`.toLowerCase().includes(q));
+  app.innerHTML = finTopo('Empreiteiros e fornecedores', 'Cadastro com CPF/CNPJ e PIX', 'cad', `<button class="ico txt-opc" onclick="modalPessoa(null,'${tab}')" title="Novo cadastro">${ICO.plus}<span>${tab === 'emp' ? 'Novo empreiteiro' : 'Novo fornecedor'}</span></button>`) + `
+    <div class="chips">${[['emp', `Empreiteiros (${finPessoas('emp').length})`], ['forn', `Fornecedores (${finPessoas('forn').length})`]].map(([k, l]) => `<button class="chip ${tab === k ? 'on' : ''}" onclick="UI.cadTab='${k}';render()">${l}</button>`).join('')}
+      <input class="i cadq" placeholder="Buscar nome, CNPJ, PIX…" value="${esc(UI.cadQ || '')}" onchange="UI.cadQ=this.value;render()"></div>
+    ${vis.length ? `<div class="obgrid">${vis.map(cardPessoa).join('')}</div>` : `<section class="fcard"><div class="vazio2"><b>${tab === 'emp' ? 'Nenhum empreiteiro cadastrado.' : 'Nenhum fornecedor cadastrado.'}</b><span>${tab === 'emp' ? 'Cadastre nome, CPF/CNPJ e PIX. Depois registre o contrato dele em cada obra e acompanhe pagamentos e saldo a receber.' : 'Nome, CNPJ e PIX. Ao lançar um gasto, o fornecedor aparece para escolher.'}</span><button class="btn gold" onclick="modalPessoa(null,'${tab}')">${ICO.plus} Cadastrar</button></div></section>`}
+  </div>`;
+}
+function modalPessoa(id, tipo) {
+  const p = id ? finPessoa(id) : { tipo: tipo || 'forn' };
+  modal(`<div class="modal fm"><h3>${id ? 'Editar cadastro' : 'Novo cadastro'}</h3>
+    <div class="chips mpt">${Object.entries(PES_T).map(([k, l]) => `<button class="chip ${p.tipo === k ? 'on' : ''}" data-k="${k}" onclick="$$('.mpt .chip').forEach(b=>b.classList.toggle('on',b===this))">${l}</button>`).join('')}</div>
+    <label class="f">Nome / razão social *</label><input class="i" id="mp-nome" value="${esc(p.nome || '')}">
+    <div class="row2"><div><label class="f">CPF / CNPJ</label><input class="i" id="mp-doc" value="${esc(p.doc || '')}" inputmode="numeric" placeholder="00.000.000/0000-00" onblur="this.value=fmtDoc(this.value)"></div>
+      <div><label class="f">Chave PIX</label><input class="i" id="mp-pix" value="${esc(p.pix || '')}" autocapitalize="off" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></div></div>
+    <div class="row2"><div><label class="f">Telefone (opcional)</label><input class="i" id="mp-tel" value="${esc(p.tel || '')}" inputmode="tel"></div>
+      <div><label class="f">Especialidade / ramo (opcional)</label><input class="i" id="mp-esp" value="${esc(p.esp || '')}" placeholder="Ex.: pintura, elétrica, material"></div></div>
+    <label class="f">Observações</label><textarea class="i" id="mp-obs" style="min-height:56px">${esc(p.obs || '')}</textarea>
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirPessoa('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarPessoa('${id || ''}')">Salvar</button></div></div>`);
+}
+function salvarPessoa(id) {
+  const nome = $('#mp-nome').value.trim(); if (!nome) return toast('Informe o nome.');
+  const on = $('.mpt .chip.on'), tipo = on ? on.dataset.k : 'forn';
+  if (finPessoas().some(x => x.id !== id && x.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe um cadastro com esse nome.');
+  let p = id ? finPessoa(id) : null; if (!p) { p = { id: novoId(), criado: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
+  Object.assign(p, { tipo, nome, doc: fmtDoc($('#mp-doc').value), pix: $('#mp-pix').value.trim(), tel: $('#mp-tel').value.trim(), esp: $('#mp-esp').value.trim(), obs: $('#mp-obs').value.trim(), upd: agora() });
+  finSalvar(); fecharModal(); toast(`${PES_T[tipo]} salvo.`); render();
+}
+function excluirPessoa(id) {
+  const p = finPessoa(id); if (!confirm(`Excluir o cadastro de ${p.nome}? Os lançamentos já feitos continuam.`)) return;
+  p.del = true; p.upd = agora(); finContratos().filter(c => c.pid === id).forEach(c => { c.del = true; c.upd = agora(); });
+  finSalvar(); fecharModal(); if (location.hash.includes('/emp/')) ir('/fin/cad'); render();
+}
+
+/* ---------- EMPREITEIRO: contratos por obra, pagamentos e saldo ---------- */
+async function telaFinEmp(app, pid) {
+  const p = finPessoa(pid); if (!p || p.del) return ir('/fin/cad');
+  const r = resumoEmp(pid), todosP = finLancs().filter(l => l.pid === pid), avulsos = todosP.filter(l => !r.cs.some(c => c.oid === l.oid));
+  app.innerHTML = finTopo(p.nome, [PES_T[p.tipo], p.esp, p.doc].filter(Boolean).join(' · '), 'cad', `<button class="ico" onclick="modalPessoa('${pid}')">Editar</button><button class="ico" onclick="UI.re={oid:''};ir('/rel/emp/${pid}')">${ICO.doc} Extrato</button>`) + `
+    <div class="fk">
+      <div class="fkc fh"><small>A receber (saldo dos contratos)</small><b>${brl0(r.S)}</b><span>Pago ${brl0(r.P)} de ${brl0(r.V)} contratado</span>${r.V ? `<div class="mt"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div><em class="ok">${pctBR(r.P / r.V * 100, 0)} pago</em>` : ''}</div>
+      <div class="fkc"><small>Obras</small><b>${r.cs.length}</b><span>${r.cs.length ? r.cs.map(c => esc((finObra(c.oid) || {}).cod || '')).join(' · ') : 'nenhum contrato'}</span></div>
+      <div class="fkc"><small>Total contratado</small><b>${brl0(r.V)}</b><span>todas as obras</span></div>
+      <div class="fkc"><small>Total pago</small><b>${brl0(r.P)}</b><span>${todosP.filter(l => l.pago).length} pagamento(s)${todosP.some(l => !l.pago) ? ` · ${brl0(soma(todosP.filter(l => !l.pago)))} programado` : ''}</span></div>
+      <div class="fkc"><small>Chave PIX</small><b class="pixb">${esc(p.pix || '—')}</b>${p.pix ? `<span><a href="javascript:void 0" data-pix="${esc(p.pix)}" onclick="copiar(this.dataset.pix)">copiar chave</a></span>` : ''}</div>
+    </div>
+    <section class="fcard"><header><h3>Contratos por obra</h3><button class="lnk" onclick="modalContrato(null,'${pid}')">+ Novo contrato</button></header>
+      ${r.cs.length ? r.cs.map(c => blocoContrato(c, pid)).join('') : `<div class="vazio2"><b>Nenhum contrato.</b><span>Registre o valor combinado com ${esc(p.nome)} em cada obra. Os pagamentos lançados para ele nessa obra abatem o saldo.</span><button class="btn gold" onclick="modalContrato(null,'${pid}')">${ICO.plus} Novo contrato</button></div>`}
+    </section>
+    ${avulsos.length ? `<section class="fcard"><header><h3>Pagamentos sem contrato</h3></header>${tabelaLanc(avulsos)}</section>` : ''}
+  </div>`;
+}
+function blocoContrato(c, pid) {
+  const o = finObra(c.oid), ps = pagosContrato(c), pg = pagoDe(c), sd = (+c.valor || 0) - pg;
+  return `<div class="ctr"><div class="ctrh"><div><span class="cod">${esc(o ? o.cod : '—')}</span> <b>${esc(o ? o.nome : 'obra excluída')}</b><small>${esc(c.escopo || 'sem escopo descrito')}${c.data ? ` · contrato de ${fmtD(c.data)}` : ''}</small></div>
+    <div class="ctrv"><span>Contrato <b>${brl(c.valor)}</b></span><span>Pago <b>${brl(pg)}</b></span><span class="${sd < 0 ? 'neg' : ''}">${sd < 0 ? 'Pago a mais' : 'A receber'} <b>${brl(Math.abs(sd))}</b></span></div></div>
+    <div class="cons"><span class="${sd < 0 ? 'est' : ''}" style="width:${c.valor ? Math.min(100, pg / c.valor * 100) : 0}%"></span></div>
+    ${ps.length ? `<div class="tbw"><table class="ft fl" style="margin-top:8px"><tbody>${ps.map(l => `<tr onclick="modalLanc('${l.id}')"><td class="nw">${fmtD(l.data)}</td><td>${esc(l.desc || 'Pagamento')}</td><td>${l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">programado</span>'}</td><td class="r nw"><b>${brl(l.valor)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:8px 0 0">Nenhum pagamento ainda.</p>'}
+    <div class="acts">${pid ? `<button class="btn sm gold" onclick="modalLanc(null,'${c.oid}',{pid:'${pid}',linha:'mo'})">${ICO.plus} Registrar pagamento</button>` : ''}<button class="btn sm lt" onclick="modalContrato('${c.id}')">Editar contrato</button><button class="btn sm lt" onclick="UI.re={oid:'${c.oid}'};ir('/rel/emp/${c.pid}')">${ICO.doc} Extrato desta obra</button></div></div>`;
+}
+function modalContrato(id, pid, oid) {
+  const c = id ? (FIN.contratos || []).find(x => x.id === id) : { pid: pid || '', oid: oid || '', data: isoDia() }, p = c.pid ? finPessoa(c.pid) : null;
+  if (!p && !finPessoas('emp').length) { toast('Cadastre o empreiteiro primeiro.'); return modalPessoa(null, 'emp'); }
+  modal(`<div class="modal fm"><h3>${id ? 'Editar contrato' : 'Novo contrato de empreiteiro'}</h3>
+    ${p ? `<div class="muted">${esc(p.nome)}</div>` : `<label class="f">Empreiteiro</label><select class="i" id="mc-pes"><option value="">Escolha…</option>${finPessoas('emp').map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>`}
+    <label class="f">Obra</label><select class="i" id="mc-obra"><option value="">Escolha a obra…</option>${obrasProj().filter(o => o.status !== 'can' || o.id === c.oid).map(o => `<option value="${o.id}" ${c.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
+    <label class="f">Escopo do serviço</label><input class="i" id="mc-esc" value="${esc(c.escopo || '')}" placeholder="Ex.: pintura das salas e corredores">
+    <div class="row2"><div><label class="f">Valor do contrato</label><div class="money"><span>R$</span><input class="i" id="mc-val" inputmode="decimal" value="${valBR(c.valor)}" placeholder="0,00"></div></div>
+      <div><label class="f">Data do contrato</label><input class="i" type="date" id="mc-data" value="${esc(c.data || '')}"></div></div>
+    <label class="f">Observações (ex.: aditivos)</label><textarea class="i" id="mc-obs" style="min-height:56px">${esc(c.obs || '')}</textarea>
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirContrato('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarContrato('${id || ''}','${c.pid || ''}')">Salvar contrato</button></div></div>`);
+}
+function salvarContrato(id, pid) {
+  pid = pid || ($('#mc-pes') || {}).value; const oid = $('#mc-obra').value, valor = numBR($('#mc-val').value);
+  if (!pid) return toast('Escolha o empreiteiro.'); if (!oid) return toast('Escolha a obra.'); if (!(valor > 0)) return toast('Informe o valor do contrato.');
+  if (finContratos().some(x => x.id !== id && x.pid === pid && x.oid === oid)) return toast('Já existe contrato deste empreiteiro nesta obra: edite o existente (aditivo).', 4000);
+  let c = id ? FIN.contratos.find(x => x.id === id) : null; if (!c) { c = { id: novoId(), pid, criado: agora() }; FIN.contratos = FIN.contratos || []; FIN.contratos.push(c); }
+  Object.assign(c, { oid, valor, escopo: $('#mc-esc').value.trim(), data: $('#mc-data').value, obs: $('#mc-obs').value.trim(), upd: agora() });
+  finSalvar(); fecharModal(); render(); toast('Contrato salvo.');
+}
+function excluirContrato(id) { if (!confirm('Excluir este contrato? Os pagamentos lançados continuam.')) return; const c = FIN.contratos.find(x => x.id === id); c.del = true; c.upd = agora(); finSalvar(); fecharModal(); render(); }
+
+function cardEst(todos) {
+  const est = finEst();
+  if (!est) return `<button class="obc estc nova" onclick="modalEst()"><b>+ Criar centro de custo de estrutura</b><small>Para os custos fixos da Brio: escritório, carro da empresa, pessoal CLT, pró-labore, contabilidade…</small></button>`;
+  const lo = todos.filter(l => l.oid === EST_ID), m0 = mesDe(isoDia()), mE = soma(lo.filter(l => mesDe(l.data) === m0)), oE = Object.values(est.orc || {}).reduce((a, v) => a + (+v || 0), 0);
+  return `<a class="obc estc" href="#/fin/est"><div class="obh"><span class="cod">${esc(est.cod)}</span><span class="muted" style="font-size:12.5px">Custos fixos</span></div><b>${esc(est.nome)}</b><small>Escritório, veículos, pessoal, pró-labore, serviços…</small>
+    <div class="obn"><div><small>Este mês</small><b>${brlK(mE)}</b></div><div><small>Orçamento/mês</small><b>${brlK(oE)}</b></div><div><small>No ano</small><b>${brlK(soma(lo.filter(l => String(l.data).startsWith(m0.slice(0, 4)))))}</b></div></div>
+    ${oE ? `<div class="cons"><span class="${mE > oE ? 'est' : ''}" style="width:${Math.min(100, mE / oE * 100)}%"></span></div>` : ''}</a>`;
+}
+function tabEmpObra(id) {
+  const cs = finContratos().filter(c => c.oid === id); if (!cs.length) return '<p class="muted">Nenhum contrato de empreiteiro nesta obra.</p>';
+  const V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0);
+  return `<div class="tbw"><table class="ft"><thead><tr><th>Empreiteiro</th><th>Escopo</th><th class="r">Contrato</th><th class="r">Pago</th><th class="r">A receber</th></tr></thead><tbody>
+    ${cs.map(c => { const p = finPessoa(c.pid) || {}, pg = pagoDe(c); return `<tr onclick="ir('/fin/emp/${c.pid}')" style="cursor:pointer"><td><b>${esc(p.nome || '—')}</b></td><td>${esc(c.escopo || '')}</td><td class="r">${brl(c.valor)}</td><td class="r">${brl(pg)}</td><td class="r"><b>${brl((+c.valor || 0) - pg)}</b></td></tr>`; }).join('')}
+    <tr class="tot"><td colspan="2">Total</td><td class="r">${brl(V)}</td><td class="r">${brl(P)}</td><td class="r">${brl(V - P)}</td></tr></tbody></table></div>`;
+}
+function relFixo(lsFix) {
+  if (!lsFix.length) return ''; const orc = (finEst() || {}).orc || {};
+  return `<div class="rsec">Estrutura · custos fixos no período</div><table class="rt"><thead><tr><th>Linha</th><th class="r">Orçamento mensal</th><th class="r">No período</th></tr></thead><tbody>
+    ${Object.entries(LINHAS_FIXO).map(([k, l]) => `<tr><td>${l}</td><td class="r">${brl(orc[k])}</td><td class="r">${brl(soma(lsFix.filter(x => x.linha === k)))}</td></tr>`).join('')}
+    <tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl(Object.values(orc).reduce((a, v) => a + (+v || 0), 0))}</b></td><td class="r"><b>${brl(soma(lsFix))}</b></td></tr></tbody></table>`;
+}
+
+/* ---------- EXTRATO DO EMPREITEIRO (ticket para enviar a ele) — cada obra em bloco separado ---------- */
+async function relEmp(app, pid) {
+  if (!finAberto()) { ir('/fin'); return; }
+  const p = finPessoa(pid); if (!p) return ir('/fin/cad');
+  const F = UI.re || (UI.re = { oid: '' }), todosC = finContratos().filter(c => c.pid === pid), cs = todosC.filter(c => !F.oid || c.oid === F.oid);
+  const V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0);
+  document.title = `BRIO - Extrato - ${p.nome}`;
+  app.innerHTML = relBarra(`/fin/emp/${pid}`, `<select onchange="UI.re.oid=this.value;render()"><option value="">Todas as obras</option>${todosC.map(c => { const o = finObra(c.oid); return `<option value="${c.oid}" ${F.oid === c.oid ? 'selected' : ''}>${esc(o ? `${o.cod} · ${o.nome}` : '—')}</option>`; }).join('')}</select>`) + `
+  <div class="rel"><div class="pg">${relTopo('EXTRATO DO EMPREITEIRO', 'Contrato, pagamentos e saldo a receber')}<div class="pg-in">
+    <div class="rtitle">${esc(p.nome)}</div><div class="rsub">${[p.doc, p.pix ? `PIX ${p.pix}` : '', p.esp].filter(Boolean).map(esc).join(' · ')} · situação em ${fmtD(isoDia())}</div>
+    <div class="rk"><div class="d"><b>${brl(V - P)}</b><small>Saldo a receber</small></div><div><b>${brl(V)}</b><small>Valor contratado</small></div><div><b>${brl(P)}</b><small>Total recebido</small></div><div><b>${cs.length}</b><small>Obra(s)</small></div><div><b>${V ? pctBR(P / V * 100, 0) : '—'}</b><small>Recebido do contrato</small></div></div>
+    ${cs.length ? cs.map(c => { const o = finObra(c.oid), ps = pagosContrato(c), pg = pagoDe(c); let ac = 0; return `<div class="rsec">${esc(o ? `${o.cod} · ${o.nome}` : 'Obra')}</div>
+      <p style="margin:0 0 2mm;font-size:9pt">${c.escopo ? `<b>Serviço:</b> ${esc(c.escopo)} · ` : ''}<b>Valor do contrato:</b> ${brl(c.valor)}${c.data ? ` · contratado em ${fmtD(c.data)}` : ''}</p>
+      <table class="rt"><thead><tr><th>Data</th><th>Descrição</th><th class="c">Situação</th><th class="r">Valor</th><th class="r">Recebido acumulado</th><th class="r">Saldo a receber</th></tr></thead><tbody>
+      ${ps.length ? ps.map(l => { if (l.pago) ac += +l.valor || 0; return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td><td>${esc(l.desc || 'Pagamento')}</td><td class="c">${l.pago ? 'Pago' : 'Programado'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td><td class="r" style="white-space:nowrap">${brl(ac)}</td><td class="r" style="white-space:nowrap">${brl((+c.valor || 0) - ac)}</td></tr>`; }).join('') : '<tr><td colspan="6" style="color:#6b6e80">Nenhum pagamento até o momento.</td></tr>'}
+      <tr class="tot"><td colspan="3"><b>Total recebido nesta obra</b></td><td class="r"><b>${brl(pg)}</b></td><td class="r">saldo a receber</td><td class="r"><b>${brl((+c.valor || 0) - pg)}</b></td></tr></tbody></table>`; }).join('') : '<p style="color:#6b6e80">Nenhum contrato registrado.</p>'}
+    <div class="rass rass2"><div>${esc(p.nome)}<br><span style="color:#6b6e80;font-size:8pt">Empreiteiro · confere os valores recebidos acima</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+  </div>${relRodape('Extrato do empreiteiro')}</div></div>`;
+}
 
 /* ---------- METAS ---------- */
 function modalMetas() {
@@ -2383,17 +2611,18 @@ async function relFin(app) {
   const F = UI.rf || (UI.rf = {}); F.de = F.de || `${new Date().getFullYear()}-01-01`; F.ate = F.ate || isoDia(); if (F.det == null) F.det = true;
   const todos = finTodos(), noPer = l => l.data >= F.de && l.data <= F.ate;
   const ls = todos.filter(l => noPer(l) && (!F.oid || l.oid === F.oid) && (!F.linha || l.linha === F.linha)).sort((a, b) => a.data.localeCompare(b.data));
-  const obs = finObras().filter(o => !F.oid || o.id === F.oid), o1 = F.oid ? finObra(F.oid) : null;
+  const obs = obrasProj().filter(o => !F.oid || o.id === F.oid), o1 = F.oid ? finObra(F.oid) : null, lsFix = ls.filter(l => l.oid === EST_ID);
   const porObra = obs.map(o => { const n = obraNum(o, todos), lp = ls.filter(l => l.oid === o.id); return { o, n, lp }; }).filter(x => x.lp.length || F.oid || x.n.V);
   const tl = k => soma(ls.filter(l => l.linha === k));
   app.innerHTML = relBarra('/fin', `
     <label>De <input type="date" value="${F.de}" onchange="UI.rf.de=this.value;render()"></label><label>Até <input type="date" value="${F.ate}" onchange="UI.rf.ate=this.value;render()"></label>
     <select onchange="UI.rf.oid=this.value;render()"><option value="">Todas as obras</option>${finObras().map(o => `<option value="${o.id}" ${F.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
-    <select onchange="UI.rf.linha=this.value;render()"><option value="">Todas as linhas</option>${Object.entries(LINHAS).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select onchange="UI.rf.linha=this.value;render()"><option value="">Todas as linhas</option>${Object.entries({ ...LINHAS, ...LINHAS_FIXO }).map(([k, l]) => `<option value="${k}" ${F.linha === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <label><input type="checkbox" ${F.det ? 'checked' : ''} onchange="UI.rf.det=this.checked;render()"> Detalhar lançamentos</label>`) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO DE GASTOS', 'Financeiro · custos por centro de custo e linha de orçamento')}<div class="pg-in">
-    <div class="rtitle">${o1 ? `${esc(o1.cod)} · ${esc(o1.nome)}` : 'Todas as obras'}${F.linha ? ` · ${LINHAS[F.linha]}` : ''}</div><div class="rsub">Período de ${fmtD(F.de)} a ${fmtD(F.ate)} · ${ls.length} lançamento(s) · documento confidencial</div>
-    <div class="rk rk8"><div class="d"><b>${brl(soma(ls))}</b><small>Total no período</small></div>${Object.entries(LINHAS).map(([k, l]) => `<div><b>${brl(tl(k))}</b><small>${l}</small></div>`).join('')}</div>
+    <div class="rtitle">${o1 ? `${esc(o1.cod)} · ${esc(o1.nome)}` : 'Todas as obras'}${F.linha ? ` · ${nomeLinha(F.linha)}` : ''}</div><div class="rsub">Período de ${fmtD(F.de)} a ${fmtD(F.ate)} · ${ls.length} lançamento(s) · documento confidencial</div>
+    <div class="rk rk8"><div class="d"><b>${brl(soma(ls))}</b><small>Total no período</small></div>${Object.entries(LINHAS).map(([k, l]) => `<div><b>${brl(tl(k))}</b><small>${l}</small></div>`).join('')}${lsFix.length ? `<div><b>${brl(soma(lsFix))}</b><small>Custos fixos</small></div>` : ''}</div>
+    ${relFixo(lsFix)}
     <div class="rsec">Orçado × realizado por centro de custo (acumulado da obra até hoje)</div>
     ${porObra.length ? `<table class="rt"><thead><tr><th>Centro de custo</th><th class="r">Valor da obra</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">No período</th><th class="r">Margem proj.</th></tr></thead><tbody>
       ${porObra.map(({ o, n, lp }) => `<tr><td><b>${esc(o.cod)}</b> ${esc(o.nome)}</td><td class="r">${brl(n.V)}</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r" style="${n.O && n.R > n.O ? 'color:#b23b3b;font-weight:bold' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${brl(soma(lp))}</td><td class="r">${pctBR(n.margProj)} <span style="color:#6b6e80;font-size:7.5pt">(meta ${pctBR(n.meta, 0)})</span></td></tr>`).join('')}</tbody></table>` : '<p style="color:#6b6e80">Nenhuma obra com lançamentos no período.</p>'}
@@ -2401,7 +2630,7 @@ async function relFin(app) {
     <table class="rt"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado (acumulado)</th><th class="r">Desvio</th><th class="r">Consumo</th><th class="r">No período</th></tr></thead><tbody>
       ${Object.entries(LINHAS).map(([k, l]) => { const ob = porObra.reduce((a, x) => a + (+x.n.orc[k] || 0), 0), r = porObra.reduce((a, x) => a + x.n.real[k], 0); return `<tr><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r" style="${ob && r > ob ? 'color:#b23b3b;font-weight:bold' : ''}">${ob ? `${r - ob > 0 ? '+' : ''}${brl(r - ob)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td><td class="r">${brl(tl(k))}</td></tr>`; }).join('')}</tbody></table>
     ${F.det && ls.length ? `<div class="rsec">Lançamentos do período</div><table class="rt"><thead><tr><th>Data</th>${o1 ? '' : '<th>Centro de custo</th>'}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
-      ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${LINHAS[l.linha]}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? 'Reembolso' : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
+      ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${nomeLinha(l.linha)}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? 'Reembolso' : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
       <tr class="tot"><td colspan="${o1 ? 5 : 6}"><b>Total</b></td><td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>` : ''}
     <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Relatório de gastos · confidencial')}</div></div>`;
