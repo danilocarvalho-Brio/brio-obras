@@ -156,7 +156,7 @@ const DB = {
 
 /* ---------------- estado ---------------- */
 let S = { schema: 1, unidades: [], removidos: [], alterado: 0 };
-let CFG = { owner: '', repo: '', branch: 'main', token: '', ultimaSync: 0, auto: true };
+let CFG = { owner: 'danilocarvalho-Brio', repo: 'brio-obras-dados', branch: 'main', token: '', ultimaSync: 0, auto: true };
 let UI = { marca: 'Todas', filtroStatus: 'todos', faseTab: 'todas', relFotos: true, relChk: true, relMax: 6, relProj: true, relPend: true, pendTipo: '' };
 
 let _salvarT = null;
@@ -407,7 +407,7 @@ function listaPendencias(unidades) {
 }
 function pendPainelHtml(unidades) {
   const ls = listaPendencias(unidades);
-  if (!ls.length) return '<div class="card muted">Nenhuma pendência aberta. Elas são registradas dentro de cada projeto, em "Observações e pendências".</div>';
+  if (!ls.length) return '<div class="card muted">Nenhuma pendência aberta. Elas são registradas dentro de cada projeto, no quadro "Pendências — o que falta".</div>';
   const porTipo = {}; ls.forEach(x => { porTipo[x.tipo] = (porTipo[x.tipo] || 0) + 1; });
   const ft = UI.pendTipo && porTipo[UI.pendTipo] ? UI.pendTipo : '';
   const vis = ls.filter(x => !ft || x.tipo === ft);
@@ -1537,7 +1537,7 @@ async function baixarTodasFotos() {
 async function iniciar() {
   await DB.abrir();
   const st = await DB.get('state'); if (st) S = st;
-  const cf = await DB.get('cfg'); if (cf) CFG = { ...CFG, ...cf };
+  const cf = await DB.get('cfg'); if (cf) { CFG = { ...CFG, ...cf }; if (!CFG.owner) CFG.owner = 'danilocarvalho-Brio'; if (!CFG.repo) CFG.repo = 'brio-obras-dados'; }
   if (!S.unidades.length && window.DADOS_INICIAIS) { S = mesclar(S, window.DADOS_INICIAIS); S.alterado = 0; } // 1ª abertura: 14 unidades aprovadas
   // unidades que passaram a ser acompanhadas por cronograma (Eleva): troca a versão antiga se ela ainda não foi usada
   (window.DADOS_INICIAIS ? window.DADOS_INICIAIS.unidades : []).filter(ehCrono).forEach(su => {
