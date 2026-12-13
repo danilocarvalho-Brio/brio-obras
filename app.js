@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.4.4';
+const APP_VERSAO = '3.5.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1991,7 +1991,7 @@ const finAberto = () => !!(FIN && _finKey);
 const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], receb: [], boletos: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
 const pctBR = (v, d = 1) => v == null || !isFinite(v) ? '—' : `${v.toFixed(d).replace('.', ',')}%`;
 const ppBR = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} p.p.`;
-const brl0 = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const brl0 = brl; // a pedido do usuário: sempre valores completos, com centavos (antes arredondava para reais)
 const brlK = v => { const a = Math.abs(+v || 0); return a >= 1e6 ? `R$ ${(v / 1e6).toFixed(2).replace('.', ',')} mi` : a >= 1e4 ? `R$ ${(v / 1e3).toFixed(1).replace('.', ',')} mil` : brl0(v); };
 const valBR = v => v ? (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 
@@ -3070,14 +3070,27 @@ async function telaFinContas(app) {
       : apTodos.length ? '<p class="muted">Nada neste filtro.</p>' : `<div class="vazio2"><b>Nenhum boleto a pagar.</b><span>Toque em “Boleto” e cole a linha digitável: o app lê o valor e o vencimento e te avisa antes de vencer. Boleto é só controle de pagamento, não entra como custo.</span><button class="btn gold" onclick="modalBoleto()">${ICO.plus} Lançar boleto</button></div>`}
     </section>
     ${recebidos.length ? `<section class="fcard"><header><h3>Últimos recebimentos</h3></header><div class="tbw"><table class="ft"><tbody>${recebidos.map(r => { const o = finObra(r.oid); return `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.dRec)}</td><td>${esc(r.cliente || '')}</td><td>${o ? esc(o.cod) : ''}</td><td>${esc(r.desc || '')}</td><td class="r nw">${brl(r.valor)}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}
-    <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Os avisos chegam no app <b>ntfy</b> do celular (mesmo canal dos reembolsos), na véspera e no dia, às 8h, sem mostrar valores nem nomes. Eles são agendados sempre que o financeiro é aberto, para os vencimentos dos próximos 3 dias: abra o financeiro ao menos a cada 2 dias. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Reembolsos › Avisos para receber lembretes de vencimento.'}</p></section>
+    <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Todo dia às 8h chega no app <b>ntfy</b> do celular (mesmo canal dos reembolsos) um resumo do que vence amanhã, hoje e do que está vencido, mais os recebimentos previstos, sem mostrar valores nem nomes. Funciona sozinho, mesmo sem abrir o app: basta lançar o boleto ou a previsão de recebimento. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Reembolsos › Avisos para receber lembretes de vencimento.'}</p></section>
   </div>`;
 }
 function copiarLinha(b) { (navigator.clipboard ? navigator.clipboard.writeText(b) : Promise.reject()).then(() => toast('Código do boleto copiado. Cole no app do banco.'), () => prompt('Copie o código do boleto:', b)); }
 
-/* --- avisos no celular (ntfy agendado, máx. 3 dias à frente). Mensagem sem valores nem nomes. --- */
-let _finAvisoInfo = '';
+/* --- avisos de vencimento (v3.5): o app grava em avisos/agenda.json (repositório privado brio-obras-dados) só as
+   DATAS e o tipo (bol = boleto a pagar, rec = recebimento previsto), sem valores, nomes ou ids. Uma rotina diária do
+   GitHub (.github/workflows/avisos.yml, 8h) lê a agenda e manda o aviso pelo ntfy: não depende de abrir o app. --- */
+let _finAvisoInfo = '', _agUlt = '';
 async function finAgendarAvisos() {
+  if (!finAberto() || !ghOk() || !navigator.onLine || (typeof ehAdmin === 'function' && !ehAdmin())) return;
+  const it = [...finAPagar().filter(l => l.venc).map(l => ({ t: 'bol', d: l.venc })), ...finReceb().filter(r => !r.rec && r.prev).map(r => ({ t: 'rec', d: r.prev }))]
+    .sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
+  const c = JSON.stringify(it); if (c === _agUlt) return;
+  try {
+    const { sha, dados } = await ghLerJson('avisos/agenda.json');
+    if (!dados || JSON.stringify(dados.itens || []) !== c) await ghGravar('avisos/agenda.json', new TextEncoder().encode(JSON.stringify({ geradoEm: new Date().toISOString(), itens: it }, null, 1)), 'agenda de vencimentos', sha);
+    _agUlt = c; _finAvisoInfo = '';
+  } catch (e) { _finAvisoInfo = 'Não consegui atualizar a agenda de avisos agora; tento de novo na próxima alteração.'; }
+}
+async function finAgendarAvisosNtfyAntigo() { // substituído pela rotina diária do GitHub (mantido só como referência)
   const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine || !finAberto()) return;
   const ag = FIN.avisos || (FIN.avisos = {}), agora_ = Date.now(), lim = agora_ + 71 * 36e5, fila = {};
   const add = (dia, k, txt) => { const at = new Date(dia + 'T08:00:00').getTime(); if (at < agora_ - 6e5 || at > lim) return; (fila[dia + k] = fila[dia + k] || { at, k, n: 0, txt }).n++; };
