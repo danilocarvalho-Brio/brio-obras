@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.1.2';
+const APP_VERSAO = '3.2.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1974,7 +1974,7 @@ const PES_T = { emp: 'Empreiteiro', forn: 'Fornecedor' };
 let FIN = null, _finKey = null, _finSalt = null, _finUlt = 0, _finSalvarT = null, _finErros = 0, _finEspera = 0;
 let _finSync = { rodando: false, erro: '', ult: 0 };
 const finAberto = () => !!(FIN && _finKey);
-const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
+const finNovo = () => ({ schema: 1, obras: [], lanc: [], pessoas: [], contratos: [], receb: [], metas: { margem: 25, resultado: 0, ano: new Date().getFullYear() }, metasUpd: 0, criado: agora() });
 const pctBR = (v, d = 1) => v == null || !isFinite(v) ? '—' : `${v.toFixed(d).replace('.', ',')}%`;
 const ppBR = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} p.p.`;
 const brl0 = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -2013,11 +2013,11 @@ async function finLerNuvem() {
 }
 function finMesclar(a, b) {
   if (!b) return a; if (!a) return b;
-  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos) };
+  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) } };
   if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
   return m;
 }
-const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), f.metas, f.metasUpd || 0]);
+const finCanon = f => JSON.stringify([ordId(f.obras), ordId(f.lanc), ordId(f.pessoas), ordId(f.contratos), ordId(f.receb || []), JSON.stringify(f.avisos || {}), f.metas, f.metasUpd || 0]);
 async function finSincronizar(manual) {
   if (!finAberto() || !finTemNuvem() || !navigator.onLine || _finSync.rodando) return;
   _finSync.rodando = true; _finSync.erro = ''; finSelo();
@@ -2186,6 +2186,11 @@ function finLeituras(c, todos) {
   if (s1 > 0) add(s0 > s1 * 1.3 ? 'at' : 'in', `Custos lançados em ${nomeMes(m0).split(' ')[0]}: <b>${brl0(s0)}</b> (${s0 >= s1 ? '+' : '−'}${pctBR(Math.abs(s0 / s1 - 1) * 100, 0)} contra ${nomeMes(m1).split(' ')[0]}).`, '/fin/lanc');
   if (finEst()) { const m0 = mesDe(isoDia()), fm = soma(todos.filter(l => l.oid === EST_ID && mesDe(l.data) === m0)); if (c.orcMensal && fm > c.orcMensal) add('at', `Custos fixos de ${nomeMes(m0).split(' ')[0]}: <b>${brl0(fm)}</b>, acima do orçamento mensal de ${brl0(c.orcMensal)} (+${brl0(fm - c.orcMensal)}).`, '/fin/est'); if (c.res > 0 && c.fixoProj > 0) add('in', `A estrutura fixa projetada no ano (<b>${brl0(c.fixoProj)}</b>) consome ${pctBR(c.fixoProj / c.res * 100, 0)} do resultado projetado das obras.`, '/fin/est'); }
   const sEmp = finContratos().reduce((a, k) => a + Math.max(0, (+k.valor || 0) - soma(pagosContrato(k))), 0); if (sEmp > 0) add('in', `Saldo a pagar aos empreiteiros pelos contratos: <b>${brl0(sEmp)}</b>.`, '/fin/cad');
+  { const P = resumoPrazos();
+    if (P.venc.length) add('cr', `<b>${P.venc.length} conta(s) a pagar vencida(s)</b>: ${brl0(soma(P.venc))}.`, '/fin/contas');
+    if (P.prox.length) add('at', `${P.prox.length} conta(s) vencem nos próximos 3 dias: <b>${brl0(soma(P.prox))}</b>.`, '/fin/contas');
+    if (P.recAtr.length) add('at', `${P.recAtr.length} nota(s) emitida(s) com previsão de recebimento vencida: <b>${brl0(soma(P.recAtr))}</b>. Cobrar o cliente?`, '/fin/contas');
+    if (P.recProx.length) add('in', `Previsto receber nos próximos 7 dias: <b>${brl0(soma(P.recProx))}</b> (${P.recProx.length} nota(s)).`, '/fin/contas'); }
   const ap = soma(finLancs().filter(l => !l.pago)); if (ap > 0) add('in', `<b>${brl0(ap)}</b> em lançamentos a pagar.`, '/fin/lanc');
   const rp = rbs().filter(r => r.status === 'pend'); if (rp.length) add('at', `${rp.length} pedido(s) de reembolso da equipe aguardando aprovação (${brl0(soma(rp))}).`, '/reemb');
   const ord = { cr: 0, at: 1, ok: 2, in: 3 }; return L.sort((a, b) => ord[a.k] - ord[b.k]);
@@ -2213,14 +2218,17 @@ const barraConsumo = (n) => `<div class="cons" title="Consumo do orçamento ${pc
 /* ---------- moldura das telas do financeiro ---------- */
 function finAbas(at) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
-  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
+  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
 }
 const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAbas(at)}`;
 
+let _finAvAg = false;
 async function finRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
   _finUlt = agora();
+  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); }
   if (parts[1] === 'lanc') await telaFinLanc(app);
+  else if (parts[1] === 'contas') await telaFinContas(app);
   else if (parts[1] === 'obras') await telaFinObras(app);
   else if (parts[1] === 'obra' && parts[2]) await telaFinObra(app, parts[2]);
   else if (parts[1] === 'est') await telaFinEst(app);
@@ -2293,7 +2301,7 @@ function modalObra(id) {
       <label class="f">Orçamento de custos por linha</label>
       <div class="orcg">${Object.entries(LINHAS).map(([k, l]) => `<div><small>${l}</small><div class="money"><span>R$</span><input class="i mo-orc" data-k="${k}" inputmode="decimal" value="${valBR(orc[k])}" placeholder="0,00" oninput="moCalc()"></div></div>`).join('')}</div>
       <div class="orct" id="mo-calc"></div></div>
-    <div class="row2"><div><label class="f">Meta de margem desta obra (%)</label><input class="i" id="mo-meta" inputmode="decimal" value="${o.meta === '' || o.meta == null ? '' : String(o.meta).replace('.', ',')}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}"></div><div></div></div>
+    <div class="row2"><div><label class="f">Meta de margem desta obra (%)</label><input class="i" id="mo-meta" inputmode="decimal" value="${o.meta === '' || o.meta == null ? '' : String(o.meta).replace('.', ',')}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}"></div><div><label class="f">Código da obra nas notas fiscais</label><input class="i" id="mo-cn" value="${esc(o.codNota || '')}" placeholder="Ex.: CO008"></div></div>
     <label class="f">Observações</label><textarea class="i" id="mo-obs" style="min-height:60px">${esc(o.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
   moCalc();
@@ -2307,7 +2315,7 @@ function salvarObra(id) {
   const orc = {}; $$('.mo-orc').forEach(i => { orc[i.dataset.k] = numBR(i.value); });
   const mt = $('#mo-meta').value.trim();
   let o = id ? finObra(id) : null; if (!o) { o = { id: novoId(), cod: proxCodigo(), criado: agora() }; FIN.obras.push(o); }
-  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc, meta: mt === '' ? '' : numBR(mt), obs: $('#mo-obs').value.trim(), upd: agora() });
+  Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: $('#mo-uid').value, ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc, meta: mt === '' ? '' : numBR(mt), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`Obra ${o.cod} salva.`); ir(`/fin/obra/${o.id}`); render();
 }
 function excluirObra(id) {
@@ -2336,6 +2344,7 @@ async function telaFinObra(app, id) {
         <tr class="tot nl"><td>Total</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r ${n.R > n.O && n.O ? 'neg' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${n.O ? pctBR(n.consumo, 0) : '—'}</td></tr></tbody></table></div>
         <p class="muted fnota">Desvio positivo = gastou mais que o orçado na linha. ${o.uid ? 'Reembolsos aprovados da equipe nesta obra entram sozinhos na linha Reembolso.' : ''}</p></section>
     </div>
+    ${secFatObra(o, n)}
     <section class="fcard"><header><h3>Empreiteiros da obra</h3><button class="lnk" onclick="modalContrato(null,'','${id}')">+ Contrato</button></header>${tabEmpObra(id)}</section>
     <section class="fcard"><header><h3>Lançamentos da obra (${ls.length})</h3><button class="lnk" onclick="modalLanc(null,'${id}')">+ Lançar gasto</button></header>${tabelaLanc(ls, false)}</section>
   </div>`;
@@ -2365,26 +2374,39 @@ async function telaFinLanc(app) {
     <section class="fcard">${todos.length ? tabelaLanc(ls) : `<div class="vazio2"><b>Nenhum gasto lançado ainda.</b><span>Toque em “Lançar gasto”: data, obra, linha e valor. Leva 10 segundos.</span>${finObras().length ? `<button class="btn gold" onclick="modalLanc()">${ICO.plus} Lançar gasto</button>` : `<button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar uma obra primeiro</button>`}</div>`}</section>
   </div>`;
 }
-let _lcLinha = 'mat', _lcPago = true;
+let _lcLinha = 'mat', _lcPago = true, _lcNota = null;
 function lcChips(oid) {
   const L = linhasDe(finObra(oid)); if (!L[_lcLinha]) _lcLinha = Object.keys(L)[0];
   return Object.entries(L).map(([k, t]) => `<button class="chip ${_lcLinha === k ? 'on' : ''}" data-k="${k}" onclick="_lcLinha='${k}';$$('.lcl .chip').forEach(b=>b.classList.toggle('on',b.dataset.k==='${k}'))">${t}</button>`).join('');
 }
 function lcObraMudou() { $('.lcl').innerHTML = lcChips($('#lc-obra').value); lcDica(); }
 const pessoaPorNome = nome => { const n = String(nome || '').trim().toLowerCase(); return n ? finPessoas().find(p => p.nome.toLowerCase() === n) : null; };
+const pessoaPorDoc = doc => { const d = String(doc || '').replace(/\D/g, ''); return d ? finPessoas().find(p => String(p.doc || '').replace(/\D/g, '') === d) : null; };
 function lcDica() {
   const el = $('#lc-dica'); if (!el) return; const nome = $('#lc-forn').value.trim(), p = pessoaPorNome(nome), oid = $('#lc-obra').value;
-  if (!p) { el.innerHTML = nome ? '<span class="muted">Não está no cadastro: o lançamento fica só com o nome digitado.</span>' : ''; return; }
+  if (!p) { el.innerHTML = nome ? `<span class="muted">${_lcNota && _lcNota.prestDoc ? 'Fornecedor novo: será cadastrado com o CNPJ da nota.' : 'Não está no cadastro: o lançamento fica só com o nome digitado.'}</span>` : ''; return; }
   const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
   el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
 }
+function lcSit(pago) { _lcPago = pago; $$('.lcp .chip').forEach((b, i) => b.classList.toggle('on', i === (pago ? 0 : 1))); $('#lc-ap').hidden = pago; }
+function lcBoleto(v) {
+  const b = lerBoleto(v), el = $('#lc-bdica'); if (!el) return;
+  if (!String(v || '').replace(/\D/g, '')) { el.textContent = ''; return; }
+  if (!b) { el.innerHTML = '<span class="muted">Cole os 47 números da linha digitável (ou 48 de conta de consumo).</span>'; return; }
+  if (b.valor) $('#lc-val').value = valBR(b.valor); if (b.venc) $('#lc-venc').value = b.venc;
+  el.innerHTML = `✓ Boleto lido: <b>${b.valor ? brl(b.valor) : 'valor não informado'}</b>${b.venc ? ` · vence <b>${fmtD(b.venc)}</b>` : ' · informe o vencimento'}`;
+}
 function modalLanc(id, oid, pre = {}) {
   if (!finObras().length) { toast('Cadastre uma obra (centro de custo) primeiro.'); return modalObra(); }
-  const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: isoDia(), oid: oid || UI.ultOid || '', linha: pre.linha || (oid === EST_ID ? 'esc' : UI.ultLinha) || 'mat', pago: true, forn: pre.pid ? (finPessoa(pre.pid) || {}).nome : '' };
+  const nt = _lcNota = pre.nota || null, dup = nt && nt.dups && nt.dups[0];
+  const fornNota = nt ? (pessoaPorDoc(nt.prestDoc) || {}).nome || nt.prest : '';
+  const oidNota = nt && nt.codObra ? (obrasProj().find(o => String(o.codNota || '').toUpperCase() === nt.codObra.toUpperCase()) || {}).id : '';
+  const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: (nt && nt.emis) || isoDia(), oid: oid || oidNota || (nt ? '' : UI.ultOid) || '', linha: pre.linha || (oid === EST_ID ? 'esc' : UI.ultLinha) || 'mat', pago: pre.pago !== false, forn: pre.pid ? (finPessoa(pre.pid) || {}).nome : fornNota, valor: nt ? nt.valor : '', desc: nt ? String(nt.desc || nt.servico || '').slice(0, 140) : '', doc: nt && nt.num ? `NF ${nt.num}` : '', venc: dup ? dup.venc : '' };
   _lcLinha = l.linha; _lcPago = l.pago !== false;
   const est = finEst(), obs = obrasProj().filter(o => o.status !== 'can' || o.id === l.oid);
   const nomes = [...new Set([...finPessoas().map(p => p.nome), ...finLancs().map(x => x.forn)].filter(Boolean))].slice(0, 200);
-  modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : 'Lançar gasto'}</h3>
+  modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : pre.boleto ? 'Lançar boleto' : nt ? 'Nota recebida' : 'Lançar gasto'}</h3>
+    ${nt ? `<div class="lido">✓ Lido da nota${nt.num ? ` nº ${esc(nt.num)}` : ''} de <b>${esc(nt.prest || '')}</b>${nt.dups && nt.dups.length > 1 ? ` · ${nt.dups.length} parcelas: serão lançadas separadas, cada uma com seu vencimento` : ''}. Confira, escolha a obra e a linha.</div>` : id ? '' : `<div class="lcimp"><button class="btn sm lt" onclick="$('#nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button>${inputNota('pag')}</div>`}
     <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="lc-data" value="${esc(l.data)}"></div>
       <div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="lc-val" inputmode="decimal" value="${valBR(l.valor)}" placeholder="0,00"></div></div></div>
     <label class="f">Centro de custo</label><select class="i" id="lc-obra" onchange="lcObraMudou()"><option value="">Escolha…</option>${est ? `<optgroup label="Estrutura (custos fixos)"><option value="${EST_ID}" ${l.oid === EST_ID ? 'selected' : ''}>${esc(est.cod)} · ${esc(est.nome)}</option></optgroup>` : ''}<optgroup label="Obras">${obs.map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</optgroup></select>
@@ -2393,23 +2415,33 @@ function modalLanc(id, oid, pre = {}) {
     <div class="row2"><div><label class="f">Fornecedor / empreiteiro</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl" oninput="lcDica()" placeholder="Digite para buscar no cadastro"><datalist id="lc-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
       <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
     <div class="lcd" id="lc-dica"></div>
-    <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="_lcPago=true;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===0))">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="_lcPago=false;$$('.lcp .chip').forEach((b,i)=>b.classList.toggle('on',i===1))">A pagar</button></div>
-    <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
-  setTimeout(() => { lcDica(); const v = $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
+    <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="lcSit(true)">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="lcSit(false)">A pagar</button></div>
+    <div class="fbox" id="lc-ap" ${_lcPago ? 'hidden' : ''}>
+      <label class="f" style="margin-top:0">Linha digitável do boleto (opcional)</label><input class="i" id="lc-bol" inputmode="numeric" value="${esc(fmtLinha(l.bol || ''))}" placeholder="Cole aqui: o app lê valor e vencimento" oninput="lcBoleto(this.value)"><div class="lcd" id="lc-bdica"></div>
+      <div class="row2"><div><label class="f">Vencimento</label><input class="i" type="date" id="lc-venc" value="${esc(l.venc || '')}"></div><div><p class="muted" style="font-size:12.5px;margin:30px 0 0">Você recebe aviso no celular na véspera e no dia.</p></div></div></div>
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirLanc('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button>${id || nt ? '' : '<button class="btn lt" onclick="salvarLanc(\'\',true)">Salvar e lançar outro</button>'}<button class="btn gold" onclick="salvarLanc('${id || ''}')">Salvar</button></div></div>`);
+  setTimeout(() => { lcDica(); if (l.bol) lcBoleto(l.bol); const v = pre.boleto ? $('#lc-bol') : $('#lc-val'); if (v && AP === 'pc' && !id) v.focus(); }, 50);
 }
 function salvarLanc(id, outro) {
   const valor = numBR($('#lc-val').value), oid = $('#lc-obra').value, data = $('#lc-data').value;
   if (!data) return toast('Informe a data.'); if (!oid) return toast('Escolha o centro de custo.'); if (!(valor > 0)) return toast('Informe o valor.');
-  const forn = $('#lc-forn').value.trim(), p = pessoaPorNome(forn);
-  let l = id ? FIN.lanc.find(x => x.id === id) : null; if (!l) { l = { id: novoId(), criado: agora(), por: CFG.nome || '' }; FIN.lanc.push(l); }
-  Object.assign(l, { data, oid, linha: _lcLinha, valor, desc: $('#lc-desc').value.trim(), forn: p ? p.nome : forn, pid: p ? p.id : '', doc: $('#lc-doc').value.trim(), pago: _lcPago, upd: agora() });
-  UI.ultOid = oid; if (oid !== EST_ID) UI.ultLinha = _lcLinha; finSalvar();
+  const venc = _lcPago ? '' : $('#lc-venc').value, bol = _lcPago ? '' : $('#lc-bol').value.replace(/\D/g, '');
+  if (!_lcPago && !venc && !confirm('Conta a pagar sem vencimento: você não vai receber aviso. Salvar assim mesmo?')) return;
+  let forn = $('#lc-forn').value.trim(), p = pessoaPorNome(forn);
+  if (!p && _lcNota && forn && _lcNota.prestDoc) { p = { id: novoId(), tipo: 'forn', nome: forn, doc: fmtDoc(_lcNota.prestDoc), pix: '', tel: '', esp: '', obs: 'Cadastrado a partir de nota fiscal', criado: agora(), upd: agora() }; FIN.pessoas = FIN.pessoas || []; FIN.pessoas.push(p); }
+  const base = { data, oid, linha: _lcLinha, desc: $('#lc-desc').value.trim(), forn: p ? p.nome : forn, pid: p ? p.id : '', doc: $('#lc-doc').value.trim(), pago: _lcPago, bol, upd: agora() };
+  const dups = !id && !_lcPago && _lcNota && _lcNota.dups && _lcNota.dups.length > 1 ? _lcNota.dups : null;
+  let l;
+  if (dups) dups.forEach((d, i) => { l = { id: novoId(), criado: agora(), por: CFG.nome || '', ...base, valor: d.valor, venc: d.venc, desc: `${base.desc} · parcela ${i + 1}/${dups.length}`.trim() }; FIN.lanc.push(l); });
+  else { l = id ? FIN.lanc.find(x => x.id === id) : null; if (!l) { l = { id: novoId(), criado: agora(), por: CFG.nome || '' }; FIN.lanc.push(l); } Object.assign(l, base, { valor, venc }); }
+  _lcNota = null; UI.ultOid = oid; if (oid !== EST_ID) UI.ultLinha = _lcLinha; finSalvar(); setTimeout(finAgendarAvisos, 800);
   const o = finObra(oid), c = p ? finContratos().find(k => k.pid === p.id && k.oid === oid) : null;
-  let msg = `Lançado em ${o.cod} · ${nomeLinha(_lcLinha)}: ${brl(valor)}`;
-  if (c) msg = `Pagamento de ${p.nome} lançado. Saldo do contrato: ${brl((+c.valor || 0) - pagoDe(c))}.`;
+  let msg = `Lançado em ${o.cod} · ${nomeLinha(_lcLinha)}: ${brl(valor)}${venc ? ` · vence ${fmtD(venc)}` : ''}`;
+  if (dups) msg = `${dups.length} parcelas lançadas a pagar, cada uma com seu vencimento.`;
+  else if (c) msg = `Pagamento de ${p.nome} lançado. Saldo do contrato: ${brl((+c.valor || 0) - pagoDe(c))}.`;
   else if (!ehFixo(o)) { const n = obraNum(o), orc = +n.orc[_lcLinha] || 0; if (orc && n.real[_lcLinha] > orc) msg = `Lançado. Atenção: ${nomeLinha(_lcLinha)} de ${o.cod} passou do orçado (${pctBR(n.real[_lcLinha] / orc * 100, 0)}).`; }
   const oferta = c && _lcPago && !id && !outro; if (!oferta) toast(msg, 3500); fecharModal(); render(); if (outro) setTimeout(() => modalLanc(null, oid), 80);
-  else if (c && _lcPago && !id) setTimeout(() => ofertaEnvio(p.id, oid, l.id), 120);
+  else if (oferta) setTimeout(() => ofertaEnvio(p.id, oid, l.id), 120);
 }
 function excluirLanc(id) { if (!confirm('Excluir este lançamento?')) return; const l = FIN.lanc.find(x => x.id === id); l.del = true; l.upd = agora(); finSalvar(); fecharModal(); render(); }
 
@@ -2665,6 +2697,242 @@ async function relEmp(app, pid) {
   </div>${relRodape('Extrato do empreiteiro')}</div></div>`;
 }
 
+/* ================= NOTAS FISCAIS, BOLETOS, CONTAS A PAGAR E A RECEBER ================= */
+/* Tudo é lido no próprio aparelho: nenhuma nota ou boleto é enviado a serviço externo. */
+const ehBrio = (nome, doc) => /\bBRIO\b/i.test(nome || '') || String(doc || '').replace(/\D/g, '') === '69640675000100';
+const numNota = s => { const m = String(s || '').match(/-?[\d.]*\d,\d{2}/); return m ? +m[0].replace(/\./g, '').replace(',', '.') : (/^\d+(\.\d+)?$/.test(String(s || '').trim()) ? +s : 0); };
+const dataNota = s => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`; const n = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})/); return n ? n[0] : ''; };
+const somaDias = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return isoDia(x); };
+const diasAte = iso => Math.round((new Date(iso + 'T12:00:00') - new Date(isoDia() + 'T12:00:00')) / 864e5);
+
+/* --- PDF: extrai o texto com posição (DANFSe nacional e PDFs com texto) --- */
+async function inflar(raw) { // deflate sem exigir o checksum final (alguns emissores, como o da NFS-e, o omitem)
+  const rd = new Blob([raw.slice(2)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), partes = []; let n = 0;
+  try { for (;;) { const { done, value } = await rd.read(); if (done) break; partes.push(value); n += value.length; } } catch (e) { if (!n) throw e; }
+  const out = new Uint8Array(n); let o = 0; partes.forEach(p => { out.set(p, o); o += p.length; }); return out;
+}
+async function pdfItens(buf) {
+  const b = new Uint8Array(buf), s = new TextDecoder('latin1').decode(b), itens = [];
+  let p = 0;
+  while ((p = s.indexOf('stream', p)) >= 0) {
+    if (s.slice(p - 3, p) === 'end') { p += 6; continue; }
+    const dic = s.slice(Math.max(s.lastIndexOf(' obj', p), p - 2000), p); let ini = p + 6; if (s[ini] === '\r') ini++; if (s[ini] === '\n') ini++;
+    let len = +(dic.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/) || [])[1];
+    if (!len || s.slice(ini + len, ini + len + 12).indexOf('endstream') < 0) { const f = s.indexOf('endstream', ini); if (f < 0) break; len = f - ini; while (len > 0 && /[\r\n]/.test(s[ini + len - 1])) len--; }
+    p = ini + len;
+    if (/\/Subtype\s*\/(Image|XML)|\/Type\s*\/(XObject|Metadata)/.test(dic) && !/\/Subtype\s*\/Form/.test(dic)) continue;
+    let txt;
+    try {
+      const raw = b.slice(ini, ini + len);
+      if (/FlateDecode/.test(dic)) txt = new TextDecoder('latin1').decode(await inflar(raw));
+      else if (!/\/Filter/.test(dic)) txt = new TextDecoder('latin1').decode(raw); else continue;
+    } catch (e) { continue; }
+    if (/\bBT\b/.test(txt)) lerConteudoPdf(txt, itens);
+  }
+  return itens;
+}
+function lerConteudoPdf(c, itens) {
+  let i = 0, ops = [], bloco = 0, lx = 0, ly = 0, lead = 0;
+  const lit = () => { let d = 1, o = ''; i++; while (i < c.length && d) { const ch = c[i]; if (ch === '\\') { const n = c[i + 1]; const mp = { n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' }; if (n in mp) { o += mp[n]; i += 2; continue; } if (/[0-7]/.test(n)) { const oc = c.substr(i + 1, 3).match(/^[0-7]{1,3}/)[0]; o += String.fromCharCode(parseInt(oc, 8)); i += 1 + oc.length; continue; } i += 2; continue; } if (ch === '(') d++; if (ch === ')') { d--; if (!d) break; } o += ch; i++; } i++; return o; };
+  const hex = () => { const f = c.indexOf('>', i); const h = c.slice(i + 1, f).replace(/\s/g, ''); i = f + 1; let o = ''; for (let k = 0; k < h.length; k += 2) o += String.fromCharCode(parseInt(h.substr(k, 2).padEnd(2, '0'), 16)); return o; };
+  const push = t => { if (!t) return; const u = itens[itens.length - 1]; if (u && u.bl === bloco && Math.abs(u.y - ly) < 0.6) u.t += (/-$/.test(u.t) ? '' : ' ') + t; else itens.push({ x: lx, y: ly, t, bl: bloco }); };
+  while (i < c.length) {
+    const ch = c[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '%') { while (i < c.length && c[i] !== '\n') i++; continue; }
+    if (ch === '(') { ops.push({ s: lit() }); continue; }
+    if (ch === '<' && c[i + 1] !== '<') { ops.push({ s: hex() }); continue; }
+    if (ch === '[') { ops.push('['); i++; continue; }
+    if (ch === ']') { const arr = []; while (ops.length && ops[ops.length - 1] !== '[') arr.unshift(ops.pop()); ops.pop(); ops.push({ a: arr }); i++; continue; }
+    if (ch === '<' || ch === '>') { i += 2; continue; }
+    const m = c.slice(i, i + 40).match(/^[^\s()<>\[\]\/%]+|^\/[^\s()<>\[\]\/%]*/); if (!m) { i++; continue; }
+    const tok = m[0]; i += tok.length;
+    if (tok[0] === '/' || /^[-+.\d]/.test(tok)) { ops.push(tok); continue; }
+    const n = k => +ops[ops.length - k];
+    switch (tok) {
+      case 'BT': bloco++; lx = ly = 0; break;
+      case 'Tm': lx = n(2); ly = n(1); break;
+      case 'Td': lx += n(2); ly += n(1); break;
+      case 'TD': lead = -n(1); lx += n(2); ly += n(1); break;
+      case 'TL': lead = n(1); break;
+      case 'T*': ly -= lead; break;
+      case 'Tj': push((ops[ops.length - 1] || {}).s); break;
+      case "'": case '"': ly -= lead; push((ops[ops.length - 1] || {}).s); break;
+      case 'TJ': { const a = (ops[ops.length - 1] || {}).a || []; push(a.map(x => x.s != null ? x.s : (+x < -200 ? ' ' : '')).join('')); break; }
+    }
+    ops = [];
+  }
+}
+function lerDanfse(itens) {
+  const T = t => t.replace(/\s+/g, ' ').trim(), it = itens.map(x => ({ ...x, t: T(x.t) }));
+  const achar = (re, abaixoDe) => it.filter(x => re.test(x.t) && (abaixoDe == null || x.y < abaixoDe)).sort((a, b) => b.y - a.y)[0];
+  const abaixo = (lb, multi) => { if (!lb) return ''; const cand = it.filter(x => x.y < lb.y - 0.5 && lb.y - x.y < 14 && Math.abs(x.x - lb.x) < 4).sort((a, b) => b.y - a.y); if (!cand.length) return ''; if (!multi) return cand[0].t; const out = [cand[0]]; for (;;) { const u = out[out.length - 1], nx = it.filter(x => x.y < u.y - 0.5 && u.y - x.y < 11 && Math.abs(x.x - u.x) < 4).sort((a, b) => b.y - a.y)[0]; if (!nx || nx.t === nx.t.toUpperCase() && nx.t.length > 12) break; out.push(nx); } return out.map(x => x.t).join(' '); };
+  const tudo = [...it].sort((a, b) => b.y - a.y || a.x - b.x).map(x => x.t).join('\n');
+  const hTom = achar(/^TOMADOR/i), hPre = achar(/^PRESTADOR/i), hInt = achar(/^INTERMEDI/i), hServ = achar(/^SERVI[ÇC]O PRESTADO/i);
+  const nomeEm = (h, lim) => h ? abaixo(it.filter(x => /^Nome \/ Nome Empresarial/i.test(x.t) && x.y < h.y && (!lim || x.y > lim.y)).sort((a, b) => b.y - a.y)[0]) : '';
+  const docEm = h => h ? abaixo(it.filter(x => /^CNPJ \/ CPF/i.test(x.t) && Math.abs(x.y - h.y) < 3).sort((a, b) => a.x - b.x)[0]) : '';
+  const r = {
+    fonte: 'pdf', num: abaixo(achar(/^N[ÚU]MERO DA NFS-?e$/i)) || abaixo(achar(/^N[ºo°]?\s*NFS-?e/i)).split('/')[0].trim(),
+    emis: dataNota(abaixo(achar(/EMISS[ÃA]O DA NFS-?e/i))) || dataNota(abaixo(achar(/^COMPET[ÊE]NCIA/i))),
+    prest: nomeEm(hPre, hTom), prestDoc: docEm(hPre), toma: nomeEm(hTom, hInt || hServ), tomaDoc: docEm(hTom),
+    valor: numNota(abaixo(achar(/VALOR DA OPERA[ÇC][ÃA]O/i)) || abaixo(achar(/^VALOR L[ÍI]QUIDO DA NFS-?e$/i)) || abaixo(achar(/VALOR (TOTAL )?DO SERVI[ÇC]O/i))),
+    servico: hServ ? (it.filter(x => x.y < hServ.y - 8 && hServ.y - x.y < 26 && Math.abs(x.x - hServ.x) < 4).sort((a, b) => b.y - a.y)[0] || {}).t || '' : '',
+    desc: abaixo(achar(/^Descri[çc][ãa]o do Servi[çc]o$/i), true),
+    inf: (tudo.split(/INFORMA[ÇC][ÕO]ES COMPLEMENTARES/i)[1] || '').split('\n').slice(0, 4).join(' '),
+  };
+  if (!r.valor) { const m = tudo.match(/VALOR (?:TOTAL|L[ÍI]QUIDO)[^\n]*\n?[^\n]*?R\$\s*([\d.]+,\d{2})/i); if (m) r.valor = numNota(m[1]); }
+  r.codObra = ((r.inf + ' ' + r.desc).match(/C[óo]d(?:igo)?\.?\s*(?:da\s*)?Obra\s*:?\s*([A-Z0-9][\w./-]*)/i) || [])[1] || '';
+  r.txt = tudo; return r;
+}
+/* --- XML: NFS-e nacional e NF-e (produtos) --- */
+function lerXmlNota(txt) {
+  const d = new DOMParser().parseFromString(txt, 'application/xml'), q = (tag, el = d) => { const e = el.getElementsByTagNameNS('*', tag)[0] || el.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; }, el = tag => d.getElementsByTagNameNS('*', tag)[0] || d.getElementsByTagName(tag)[0];
+  if (d.getElementsByTagName('parsererror').length) throw new Error('XML inválido');
+  if (el('infNFe')) { // NF-e de produtos
+    const em = el('emit'), de = el('dest'), dups = [...d.getElementsByTagNameNS('*', 'dup')].map(x => ({ n: q('nDup', x), venc: q('dVenc', x), valor: +q('vDup', x) }));
+    return { fonte: 'nfe', num: q('nNF'), emis: dataNota(q('dhEmi') || q('dEmi')), prest: q('xNome', em), prestDoc: q('CNPJ', em) || q('CPF', em), toma: de ? q('xNome', de) : '', tomaDoc: de ? (q('CNPJ', de) || q('CPF', de)) : '', valor: +q('vNF'), desc: q('xProd'), inf: q('infCpl'), dups };
+  }
+  const em = el('emit') || el('prest'), to = el('toma');
+  const r = { fonte: 'nfse', num: q('nNFSe') || q('nDPS') || q('Numero'), emis: dataNota(q('dhEmi') || q('dhProc') || q('dCompet') || q('DataEmissao')), prest: em ? q('xNome', em) : q('RazaoSocial'), prestDoc: em ? (q('CNPJ', em) || q('CPF', em)) : '', toma: to ? q('xNome', to) : '', tomaDoc: to ? (q('CNPJ', to) || q('CPF', to)) : '', valor: +(q('vServ') || q('vLiq') || q('ValorServicos') || 0), desc: q('xDescServ') || q('Discriminacao'), servico: q('xTribNac'), inf: q('xInfComp') || q('infAdic') };
+  r.codObra = ((r.inf + ' ' + r.desc).match(/C[óo]d(?:igo)?\.?\s*(?:da\s*)?Obra\s*:?\s*([A-Z0-9][\w./-]*)/i) || [])[1] || ''; return r;
+}
+async function lerNotaArquivo(f) {
+  const nome = (f.name || '').toLowerCase();
+  if (nome.endsWith('.xml') || /xml/.test(f.type)) return lerXmlNota(await f.text());
+  if (nome.endsWith('.pdf') || /pdf/.test(f.type)) { const it = await pdfItens(await f.arrayBuffer()); if (!it.length) throw new Error('este PDF não tem texto (parece digitalizado/foto). Preencha os campos à mão.'); return lerDanfse(it); }
+  throw new Error('envie o PDF ou o XML da nota');
+}
+/* sugere a obra: código da obra na nota → cliente → nome */
+function sugerirObra(r) {
+  const obs = obrasProj().filter(o => o.status !== 'can'), norm = s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (r.codObra) { const o = obs.find(o => norm(o.codNota) === norm(r.codObra) || norm(o.cod) === norm(r.codObra) || norm(o.proposta) === norm(r.codObra)); if (o) return o.id; }
+  const cli = norm(r.toma), pal = cli.split(/\W+/).filter(w => w.length > 3 && !/^(LTDA|EIRELI|SISTEMA|ENSINO|EDUCACAO|EDUCACIONAL|SERVICOS|COMERCIO)$/.test(w));
+  const cand = obs.filter(o => pal.some(w => norm(o.cliente).includes(w) || norm(o.nome).includes(w)));
+  return cand.length === 1 ? cand[0].id : '';
+}
+async function importarNota(f, destino) {
+  if (!f) return; toast('Lendo a nota…');
+  try {
+    const r = await lerNotaArquivo(f);
+    if (ehBrio(r.prest, r.prestDoc)) return modalReceb(null, r);
+    if (destino === 'rec') toast('Esta nota não foi emitida pela Brio: lançando como gasto (a pagar).', 3500);
+    modalLanc(null, '', { nota: r, pago: false });
+  } catch (e) { toast('Não consegui ler a nota: ' + e.message, 5000); }
+}
+const inputNota = (destino = '') => `<input type="file" id="nf-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden onchange="importarNota(this.files[0],'${destino}');this.value=''">`;
+
+/* --- Boleto: linha digitável / código de barras → valor e vencimento --- */
+function lerBoleto(s) {
+  const d = String(s || '').replace(/\D/g, ''); if (!d) return null;
+  const venc = f => { f = +f; if (!f) return ''; const base = f >= 1000 ? new Date(2025, 1, 22) : new Date(1997, 9, 7); base.setDate(base.getDate() + (f >= 1000 ? f - 1000 : f)); return isoDia(base); };
+  if (d[0] === '8') { // contas de consumo / tributos (48 ou 44 dígitos): valor sim, vencimento normalmente não
+    const cb = d.length === 48 ? d.slice(0, 11) + d.slice(12, 23) + d.slice(24, 35) + d.slice(36, 47) : d.length === 44 ? d : ''; if (!cb) return null;
+    return { tipo: 'conv', valor: /[6-9]/.test(cb[2]) ? +cb.slice(4, 15) / 100 : 0, venc: '' };
+  }
+  if (d.length === 47) return { tipo: 'banco', banco: d.slice(0, 3), valor: +d.slice(37, 47) / 100, venc: venc(d.slice(33, 37)) };
+  if (d.length === 44) return { tipo: 'banco', banco: d.slice(0, 3), valor: +d.slice(9, 19) / 100, venc: venc(d.slice(5, 9)) };
+  return null;
+}
+const fmtLinha = s => { const d = String(s || '').replace(/\D/g, ''); return d.length === 47 ? `${d.slice(0, 5)}.${d.slice(5, 10)} ${d.slice(10, 15)}.${d.slice(15, 21)} ${d.slice(21, 26)}.${d.slice(26, 32)} ${d[32]} ${d.slice(33)}` : d; };
+
+/* --- Contas a receber (notas emitidas pela Brio / medições) --- */
+const finReceb = () => (FIN.receb || []).filter(r => !r.del);
+const recebDaObra = oid => finReceb().filter(r => r.oid === oid);
+function modalReceb(id, nota, oidPre) {
+  const r = id ? FIN.receb.find(x => x.id === id) : nota ? { oid: sugerirObra(nota), cliente: nota.toma, valor: nota.valor, num: nota.num, emis: nota.emis || isoDia(), desc: [nota.desc, nota.codObra ? `Cód. obra ${nota.codObra}` : ''].filter(Boolean).join(' · '), codObra: nota.codObra, fonte: nota.fonte } : { emis: isoDia(), oid: oidPre || '', cliente: oidPre ? (finObra(oidPre) || {}).cliente || '' : '' };
+  const o = r.oid ? finObra(r.oid) : null;
+  modal(`<div class="modal fm"><h3>${id ? 'Nota emitida / a receber' : nota ? 'Nota emitida lida' : 'Nova conta a receber'}</h3>
+    ${nota ? `<div class="lido">✓ Lido da nota${nota.num ? ` nº ${esc(nota.num)}` : ''}: confira e informe a previsão de pagamento.${nota.codObra ? ` Código da obra na nota: <b>${esc(nota.codObra)}</b>.` : ''}</div>` : ''}
+    <label class="f">Cliente</label><input class="i" id="rc-cli" value="${esc(r.cliente || '')}">
+    <div class="row2"><div><label class="f">Valor medido / faturado</label><div class="money"><span>R$</span><input class="i" id="rc-val" inputmode="decimal" value="${valBR(r.valor)}" placeholder="0,00"></div></div>
+      <div><label class="f">Previsão de pagamento *</label><input class="i" type="date" id="rc-prev" value="${esc(r.prev || '')}"></div></div>
+    <label class="f">Obra${r.codObra && !o ? ` <span class="muted">(nenhuma obra com o código ${esc(r.codObra)}; escolha e o app aprende)</span>` : ''}</label><select class="i" id="rc-obra"><option value="">Escolha a obra…</option>${obrasProj().filter(x => x.status !== 'can' || x.id === r.oid).map(x => `<option value="${x.id}" ${r.oid === x.id ? 'selected' : ''}>${esc(x.cod)} · ${esc(x.nome)}${x.cliente ? ` (${esc(x.cliente)})` : ''}</option>`).join('')}</select>
+    <label class="f">Descrição</label><input class="i" id="rc-desc" value="${esc(r.desc || '')}" placeholder="Ex.: 1ª medição">
+    <div class="row2"><div><label class="f">Nº da nota</label><input class="i" id="rc-num" value="${esc(r.num || '')}"></div><div><label class="f">Emissão</label><input class="i" type="date" id="rc-emis" value="${esc(r.emis || '')}"></div></div>
+    ${id ? `<label class="f">Recebimento</label><div class="row2"><div><div class="chips rcq"><button class="chip ${!r.rec ? 'on' : ''}" onclick="$$('.rcq .chip').forEach((b,i)=>b.classList.toggle('on',i===0))">A receber</button><button class="chip ${r.rec ? 'on' : ''}" onclick="$$('.rcq .chip').forEach((b,i)=>b.classList.toggle('on',i===1));if(!$('#rc-drec').value)$('#rc-drec').value=isoDia()">Recebido</button></div></div><div><input class="i" type="date" id="rc-drec" value="${esc(r.dRec || '')}" title="Data do recebimento"></div></div>` : ''}
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirReceb('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarReceb('${id || ''}','${esc(r.codObra || '')}','${r.fonte || ''}')">Salvar</button></div></div>`);
+}
+function salvarReceb(id, codObra, fonte) {
+  const valor = numBR($('#rc-val').value), prev = $('#rc-prev').value, oid = $('#rc-obra').value;
+  if (!(valor > 0)) return toast('Informe o valor.'); if (!prev) return toast('Informe a previsão de pagamento.');
+  let r = id ? FIN.receb.find(x => x.id === id) : null; if (!r) { r = { id: novoId(), criado: agora(), fonte }; FIN.receb = FIN.receb || []; FIN.receb.push(r); }
+  const q = $('.rcq .chip.on'), rec = q ? q.textContent === 'Recebido' : !!r.rec;
+  Object.assign(r, { cliente: $('#rc-cli').value.trim(), valor, prev, oid, desc: $('#rc-desc').value.trim(), num: $('#rc-num').value.trim(), emis: $('#rc-emis').value, codObra: codObra || r.codObra || '', rec, dRec: rec ? ($('#rc-drec') ? $('#rc-drec').value || isoDia() : isoDia()) : '', upd: agora() });
+  if (oid && r.codObra) { const o = finObra(oid); if (o && !o.codNota) { o.codNota = r.codObra; o.upd = agora(); } }
+  finSalvar(); fecharModal(); toast(rec ? 'Recebimento registrado.' : `A receber: ${brl(valor)} em ${fmtD(prev)}.`, 3000); render();
+}
+function excluirReceb(id) { if (!confirm('Excluir esta conta a receber?')) return; const r = FIN.receb.find(x => x.id === id); r.del = true; r.upd = agora(); finSalvar(); fecharModal(); render(); }
+function marcarRecebido(id) { const r = FIN.receb.find(x => x.id === id); r.rec = true; r.dRec = isoDia(); r.upd = agora(); finSalvar(); toast(`Recebido: ${brl(r.valor)}.`); render(); }
+function marcarPago(id) { const l = FIN.lanc.find(x => x.id === id); l.pago = true; l.dPag = isoDia(); l.upd = agora(); finSalvar(); toast(`Pago: ${brl(l.valor)}.`); render(); }
+
+/* --- prazos --- */
+const finAPagar = () => finLancs().filter(l => !l.pago);
+const prazoTag = (iso, feito) => { if (feito) return '<span class="pz ok">✓ quitado</span>'; if (!iso) return '<span class="pz">sem data</span>'; const d = diasAte(iso); return d < 0 ? `<span class="pz cr">▲ vencido há ${-d} dia(s)</span>` : d === 0 ? '<span class="pz cr">! vence hoje</span>' : d <= 3 ? `<span class="pz at">! em ${d} dia(s)</span>` : `<span class="pz">em ${d} dias</span>`; };
+function resumoPrazos() {
+  const ap = finAPagar(), ar = finReceb().filter(r => !r.rec);
+  return { ap, ar, venc: ap.filter(l => l.venc && diasAte(l.venc) < 0), prox: ap.filter(l => l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 3), recAtr: ar.filter(r => diasAte(r.prev) < 0), recProx: ar.filter(r => diasAte(r.prev) >= 0 && diasAte(r.prev) <= 7) };
+}
+
+/* --- TELA: Contas (a pagar e a receber) --- */
+async function telaFinContas(app) {
+  const P = resumoPrazos(), ordV = (a, b) => String(a.venc || '9999').localeCompare(String(b.venc || '9999')), fb = UI.fpag || '', apTodos = [...P.ap].sort(ordV), ap = apTodos.filter(l => !fb || (fb === 'bol' ? l.bol : fb === 'venc' ? l.venc && diasAte(l.venc) < 0 : l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)), ar = [...P.ar].sort((a, b) => a.prev.localeCompare(b.prev));
+  const recebidos = finReceb().filter(r => r.rec).sort((a, b) => String(b.dRec).localeCompare(String(a.dRec))).slice(0, 8);
+  const tot30 = (ls, k) => soma(ls.filter(x => x[k] && diasAte(x[k]) <= 30));
+  app.innerHTML = finTopo('Contas a pagar e a receber', 'Notas fiscais, boletos e vencimentos', 'contas', `<button class="ico txt-opc" onclick="$('#nf-file').click()" title="Importar nota fiscal (PDF ou XML)">${ICO.doc}<span>Importar nota</span></button><button class="ico txt-opc" onclick="modalLanc(null,'',{pago:false,boleto:true})" title="Lançar boleto">${ICO.plus}<span>Boleto</span></button>${inputNota()}`) + `
+    <div class="fk">
+      <div class="fkc fh"><small>A receber</small><b>${brl0(soma(ar))}</b><span>${ar.length} nota(s) · ${brl0(tot30(ar, 'prev'))} previsto em até 30 dias</span>${P.recAtr.length ? `<em class="nok">▲ ${P.recAtr.length} com previsão vencida (${brl0(soma(P.recAtr))})</em>` : `<em class="ok">✓ nenhum recebimento atrasado</em>`}</div>
+      <div class="fkc"><small>A pagar</small><b>${brl0(soma(ap))}</b><span>${ap.length} conta(s) · ${brl0(tot30(ap, 'venc'))} vence em até 30 dias</span></div>
+      <div class="fkc"><small>Vencidas</small><b>${brl0(soma(P.venc))}</b><span>${P.venc.length ? `▲ ${P.venc.length} conta(s) em atraso` : '✓ nada vencido'}</span></div>
+      <div class="fkc"><small>Vencem em 3 dias</small><b>${brl0(soma(P.prox))}</b><span>${P.prox.length} conta(s)</span></div>
+      <div class="fkc"><small>Saldo previsto 30 dias</small><b>${brl0(tot30(ar, 'prev') - tot30(ap, 'venc'))}</b><span>a receber − a pagar</span></div>
+    </div>
+    <section class="fcard"><header><h3>A receber · notas emitidas</h3><span><button class="lnk" onclick="$('#nf-file').click()">Importar nota emitida</button> · <button class="lnk" onclick="modalReceb()">+ Manual</button></span></header>
+      ${ar.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Previsão</th><th>Prazo</th><th>Cliente</th><th>Obra</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody>
+        ${ar.map(r => { const o = finObra(r.oid); return `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.prev)}</td><td class="nw">${prazoTag(r.prev)}</td><td>${esc(r.cliente || '')}</td><td>${o ? `<span class="cod">${esc(o.cod)}</span> ${esc(o.nome)}` : '<span class="muted">—</span>'}</td><td>${esc(r.desc || '')}${r.num ? `<small>NF ${esc(r.num)}</small>` : ''}</td><td class="r nw"><b>${brl(r.valor)}</b></td><td><button class="btn sm lt" onclick="event.stopPropagation();marcarRecebido('${r.id}')">Recebido</button></td></tr>`; }).join('')}
+        <tr class="tot"><td colspan="5">Total a receber</td><td class="r nw">${brl(soma(ar))}</td><td></td></tr></tbody></table></div>`
+      : `<div class="vazio2"><b>Nada a receber lançado.</b><span>Importe o PDF ou o XML da nota que a Brio emitiu: o app lê o cliente, o valor e a descrição. Você só informa a previsão de pagamento.</span><button class="btn gold" onclick="$('#nf-file').click()">${ICO.doc} Importar nota emitida</button></div>`}
+    </section>
+    <section class="fcard"><header><h3>A pagar · todas as obras e a estrutura</h3><span><button class="lnk" onclick="modalLanc(null,'',{pago:false,boleto:true})">+ Boleto</button> · <button class="lnk" onclick="$('#nf-file').click()">Importar nota</button></span></header>
+      ${apTodos.length ? `<div class="pagres"><div><small>Total a pagar</small><b>${brl(soma(apTodos))}</b><span>${apTodos.length} conta(s)</span></div><div><small>Vencidos</small><b class="${P.venc.length ? 'neg' : ''}">${brl(soma(P.venc))}</b><span>${P.venc.length} conta(s)</span></div><div><small>Próximos 7 dias</small><b>${brl(soma(apTodos.filter(l => l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)))}</b></div><div><small>Até o fim do mês</small><b>${brl(soma(apTodos.filter(l => l.venc && l.venc <= isoDia().slice(0, 8) + '31')))}</b></div><div><small>Só boletos</small><b>${brl(soma(apTodos.filter(l => l.bol)))}</b><span>${apTodos.filter(l => l.bol).length} boleto(s)</span></div></div><div class="chips" style="margin:4px 0 10px">${[['', 'Todas'], ['bol', 'Só boletos'], ['venc', 'Vencidas'], ['7d', 'Próximos 7 dias']].map(([k, l]) => `<button class="chip ${fb === k ? 'on' : ''}" onclick="UI.fpag='${k}';render()">${l}</button>`).join('')}</div>` : ''}
+      ${ap.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Vencimento</th><th>Prazo</th><th>Fornecedor</th><th>Centro de custo</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody>
+        ${ap.map(l => { const o = finObra(l.oid); return `<tr onclick="modalLanc('${l.id}')"><td class="nw">${l.venc ? fmtD(l.venc) : '—'}</td><td class="nw">${prazoTag(l.venc)}</td><td>${esc(l.forn || '')}</td><td>${o ? `<span class="cod">${esc(o.cod)}</span> ${esc(o.nome)}` : ''}</td><td>${esc(l.desc || '')}${l.bol ? '<small>boleto</small>' : l.doc ? `<small>${esc(l.doc)}</small>` : ''}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.bol ? `<button class="btn sm lt" data-b="${esc(l.bol)}" onclick="event.stopPropagation();copiarLinha(this.dataset.b)" title="Copiar a linha digitável para pagar no banco">Copiar código</button> ` : ''}<button class="btn sm lt" onclick="event.stopPropagation();marcarPago('${l.id}')">Pago</button></td></tr>`; }).join('')}
+        <tr class="tot"><td colspan="5">Total ${fb ? 'filtrado' : 'a pagar'}</td><td class="r nw">${brl(soma(ap))}</td><td></td></tr></tbody></table></div>`
+      : apTodos.length ? '<p class="muted">Nada neste filtro.</p>' : `<div class="vazio2"><b>Nenhuma conta a pagar.</b><span>Toque em “Boleto” e cole a linha digitável: o app lê o valor e o vencimento sozinho e te avisa antes de vencer.</span><button class="btn gold" onclick="modalLanc(null,'',{pago:false,boleto:true})">${ICO.plus} Lançar boleto</button></div>`}
+    </section>
+    ${recebidos.length ? `<section class="fcard"><header><h3>Últimos recebimentos</h3></header><div class="tbw"><table class="ft"><tbody>${recebidos.map(r => { const o = finObra(r.oid); return `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.dRec)}</td><td>${esc(r.cliente || '')}</td><td>${o ? esc(o.cod) : ''}</td><td>${esc(r.desc || '')}</td><td class="r nw">${brl(r.valor)}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}
+    <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Os avisos chegam no app <b>ntfy</b> do celular (mesmo canal dos reembolsos), na véspera e no dia, às 8h, sem mostrar valores nem nomes. Eles são agendados sempre que o financeiro é aberto, para os vencimentos dos próximos 3 dias: abra o financeiro ao menos a cada 2 dias. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Reembolsos › Avisos para receber lembretes de vencimento.'}</p></section>
+  </div>`;
+}
+function copiarLinha(b) { (navigator.clipboard ? navigator.clipboard.writeText(b) : Promise.reject()).then(() => toast('Código do boleto copiado. Cole no app do banco.'), () => prompt('Copie o código do boleto:', b)); }
+
+/* --- avisos no celular (ntfy agendado, máx. 3 dias à frente). Mensagem sem valores nem nomes. --- */
+let _finAvisoInfo = '';
+async function finAgendarAvisos() {
+  const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine || !finAberto()) return;
+  const ag = FIN.avisos || (FIN.avisos = {}), agora_ = Date.now(), lim = agora_ + 71 * 36e5, fila = {};
+  const add = (dia, k, txt) => { const at = new Date(dia + 'T08:00:00').getTime(); if (at < agora_ - 6e5 || at > lim) return; (fila[dia + k] = fila[dia + k] || { at, k, n: 0, txt }).n++; };
+  finAPagar().filter(l => l.venc).forEach(l => { add(somaDias(l.venc, -1), 'pv', 'vence amanhã'); add(l.venc, 'ph', 'vence hoje'); });
+  finReceb().filter(r => !r.rec && r.prev).forEach(r => { add(r.prev, 'rh', 'tem previsão de recebimento hoje'); });
+  let n = 0;
+  for (const [chave, f] of Object.entries(fila)) {
+    const ass = `${chave}:${f.n}`; if (ag[chave] === ass) continue;
+    const corpo = f.k[0] === 'r' ? `${f.n === 1 ? '1 nota emitida' : f.n + ' notas emitidas'} ${f.txt}. Confira se o cliente pagou.` : `${f.n === 1 ? '1 conta' : f.n + ' contas'} a pagar ${f.n === 1 ? f.txt : f.txt.replace('vence', 'vencem')}.`;
+    try {
+      const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: corpo + ' Abra o financeiro da Brio.', headers: { Title: f.k[0] === 'r' ? 'Brio - previsão de recebimento' : 'Brio - vencimento', Tags: f.k[0] === 'r' ? 'moneybag' : 'calendar', Priority: f.k === 'ph' ? 'high' : 'default', At: String(Math.floor(Math.max(f.at, agora_ + 6e4) / 1000)), Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/contas' } });
+      if (r.ok) { ag[chave] = ass; n++; }
+    } catch (e) { }
+  }
+  Object.keys(ag).forEach(k => { if (k.slice(0, 10) < somaDias(isoDia(), -5)) delete ag[k]; });
+  if (n) { FIN.avisosUpd = agora(); finSalvar(); }
+  _finAvisoInfo = n ? `Agendei ${n} aviso(s) agora.` : '';
+}
+
+function secFatObra(o, n) {
+  const rs = recebDaObra(o.id).sort((a, b) => String(a.emis).localeCompare(String(b.emis))), F = soma(rs), R = soma(rs.filter(r => r.rec));
+  return `<section class="fcard"><header><h3>Faturamento · notas emitidas</h3><button class="lnk" onclick="modalReceb(null,null,'${o.id}')">+ Conta a receber</button></header>
+    <div class="ctrv" style="margin-bottom:10px"><span>Faturado <b>${brl(F)}</b>${n.V ? ` (${pctBR(F / n.V * 100, 0)} do valor da obra)` : ''}</span><span>Recebido <b>${brl(R)}</b></span><span>A receber <b>${brl(F - R)}</b></span>${n.V ? `<span>Falta faturar <b>${brl(n.V - F)}</b></span>` : ''}</div>
+    ${rs.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Emissão</th><th>Nota</th><th>Descrição</th><th>Previsão</th><th>Situação</th><th class="r">Valor</th></tr></thead><tbody>${rs.map(r => `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.emis)}</td><td>${esc(r.num || '—')}</td><td>${esc(r.desc || '')}</td><td class="nw">${fmtD(r.prev)}</td><td class="nw">${r.rec ? `<span class="pz ok">✓ recebido ${fmtD(r.dRec)}</span>` : prazoTag(r.prev)}</td><td class="r nw"><b>${brl(r.valor)}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">Nenhuma nota emitida para esta obra. Importe em Contas › Importar nota.</p>'}</section>`;
+}
 /* ---------- METAS ---------- */
 function modalMetas() {
   const m = FIN.metas || {};
