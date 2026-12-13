@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.5.1';
+const APP_VERSAO = '3.6.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -98,7 +98,7 @@ function desenharMoldura() {
   const rota = (location.hash || '#/').slice(2), emRel = rota.startsWith('rel/');
   document.body.classList.toggle('em-rel', emRel);
   const lado = $('#lado'), barra = $('#tabbar'), aviso = $('#aviso-inst');
-  const uAtual = (rota.match(/^(?:u|p|fotos|vist)\/([^/]+)/) || [])[1];
+  const uAtual = (rota.match(/^(?:u|p|fotos|vist|rdo)\/([^/]+)/) || [])[1];
   if (lado) lado.innerHTML = AP !== 'pc' ? '' : `
     <a class="lg" href="#/"><img src="logo-branco.png" alt="Brio"></a>
     <nav>
@@ -305,6 +305,7 @@ function pedirFotos(uid, pid, fase) {
 }
 async function receberFotos(files) {
   if (!_fotoAlvo || !files.length) return;
+  if (_fotoAlvo.rdo) return rdoReceberFotos(files);
   const { uid, pid } = _fotoAlvo; let { fase } = _fotoAlvo;
   const u = unidade(uid), p = projeto(u, pid); if (!p) return;
   if (!fase) fase = p.status === 'con' ? 'depois' : p.status === 'and' ? 'durante' : 'antes';
@@ -349,6 +350,7 @@ async function render() {
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
+    else if (parts[0] === 'rdo' && parts[1]) await (parts[2] ? telaRdo(app, parts[1], parts[2]) : telaRdoLista(app, parts[1]));
     else if (parts[0] === 'config') await telaConfig(app);
     else await (ehAdmin() ? telaInicio : telaPainel)(app);
   } catch (e) { console.error(e); app.innerHTML = `<div class="wrap"><div class="card">Erro: ${esc(e.message)}</div></div>`; }
@@ -486,6 +488,7 @@ async function telaUnidade(app, uid) {
         <div style="margin-top:12px">${stackBar(r.c, r.total)}</div>
         <div class="legend" style="margin-top:8px">${['con', 'and', 'nao', 'can'].map(k => `<span><i class="dot ${k}"></i>${STATUS[k].label}: ${r.c[k]}</span>`).join('')}</div>
         <div class="acts">
+          <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório da unidade</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
@@ -913,6 +916,7 @@ async function telaCrono(app, uid) {
         </div>
         <div class="acts">
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório semanal</button>
+          <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn" onclick="ir('/vist/${encodeURIComponent(uid)}')">✓ Vistoria final (${vs.resp}/${vs.n})</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
@@ -1018,7 +1022,7 @@ function modalUnidade(uid) {
     <div class="row2">${campo('nome', 'Nome da unidade')}${campo('marca', 'Marca (Elite, Pensi, pH, Eleva…)')}</div>
     <div class="row2">${campo('sigla', 'Sigla')}${campo('proposta', 'Proposta (BEO-…)')}</div>
     <div class="row2">${campo('contratante', 'Contratante')}${campo('acomp', 'Acompanhamento')}</div>
-    <div class="row2">${campo('encarregado', 'Encarregado / equipe')}<div></div></div>
+    <div class="row2">${campo('encarregado', 'Encarregado / equipe')}${campo('endereco', 'Endereço / local da obra')}</div>
     <div class="row2">${campo('inicio', 'Início', 'date')}${campo('termino', 'Término', 'date')}</div>
     ${uid ? '' : `<label class="f">Projetos (opcional) — um por linha</label><textarea class="i" id="mu-projs" placeholder="Pintura das salas&#10;Troca do piso do pátio&#10;Novo quadro elétrico"></textarea>`}
     <div class="acts">${uid && ehAdmin() ? `<button class="btn red" onclick="excluirUnidade('${esc(uid)}')">Excluir unidade</button><span style="flex:1"></span>` : ''}
@@ -1029,7 +1033,7 @@ function salvarUnidade(uid) {
   if (!g('nome')) return toast('Informe o nome da unidade.');
   let u = uid ? unidade(uid) : null;
   if (!u) { u = { id: 'u-' + novoId(), projetos: [], ordem: S.unidades.length + 1 }; S.unidades.push(u); }
-  ['nome', 'marca', 'sigla', 'proposta', 'contratante', 'acomp', 'encarregado', 'inicio', 'termino'].forEach(k => u[k] = g(k));
+  ['nome', 'marca', 'sigla', 'proposta', 'contratante', 'acomp', 'encarregado', 'endereco', 'inicio', 'termino'].forEach(k => u[k] = g(k));
   if (!u.marca) u.marca = 'Outras';
   const pj = $('#mu-projs');
   if (pj) pj.value.split('\n').map(s => s.trim()).filter(Boolean).forEach((d, i) => u.projetos.push(novoProjeto(u, d, '', `${i + 1}`)));
@@ -1446,7 +1450,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos),
     equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso };
 }
 
@@ -1525,10 +1529,10 @@ async function syncCiclo() {
   await verificarAcesso();
   log('Lendo dados da nuvem…');
   const { sha, dados } = await ghLerJson(ARQ_DADOS);
-  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []);
+  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1553,7 +1557,7 @@ async function syncCiclo() {
   }
   // grava dados mesclados
   const todas = [...mapa.values()];
-  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
+  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), rdos: ordId(S.rdos), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
   const novo = JSON.stringify(saida, null, 1);
   const mudouNuvem = !dados || canon(dados) !== canon(S) || JSON.stringify((dados.fotos || []).map(f => f.id + f.upd).sort()) !== JSON.stringify(saida.fotos.map(f => f.id + f.upd).sort());
   if (mudouNuvem) { log('Gravando dados na nuvem…'); await ghGravar(ARQ_DADOS, new TextEncoder().encode(novo), `${NOME_AP} ${new Date().toLocaleString('pt-BR')}`, sha); }
@@ -1566,7 +1570,7 @@ async function syncCiclo() {
   await avisarReembolsos();
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
-  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
+  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
 }
 async function baixarFoto(f) {
   if (!ghOk() || !navigator.onLine) return false;
@@ -1624,7 +1628,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), o.equipe || null, o.equipeUpd || 0, o.eu || null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -1666,20 +1670,20 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos });
-        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [] },
-          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id) });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos });
+        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)) },
+          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
-        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos;
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos];
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
-        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)),
+        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))),
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
       _eqInfo[a.id] = { ok: true, ts: agora(), dele: dados && dados.origem !== 'Brio · administração' ? dados.atualizadoEm : (_eqInfo[a.id] || {}).dele };
@@ -3158,6 +3162,371 @@ async function relFin(app) {
     <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Relatório de gastos · confidencial')}</div></div>`;
 }
+
+/* ================= DIÁRIO DE OBRA (RDO) =================
+   Um relatório por obra e por dia, com numeração automática por obra (nº 1, 2, 3…).
+   Fica em S.rdos (lista própria, mesclada por id/upd como os reembolsos) e vai para a equipe de campo
+   junto com as obras dela: quem acompanha a obra preenche pelo celular. Sem valores em R$.
+   As fotos do RDO ficam no mesmo banco de fotos, com unidadeId 'rdo:<obra>' e projetoId = id do RDO,
+   para não se misturarem com as fotos dos projetos. O PDF é gerado no próprio aparelho (sem servidor). */
+const RDO_TEMPO = ['Claro', 'Parcialmente nublado', 'Nublado', 'Chuvoso', 'Chuva forte'];
+const RDO_COND = ['Praticável', 'Impraticável'];
+const RDO_ATV = { ini: 'Iniciada', and: 'Em andamento', con: 'Concluída', par: 'Paralisada' };
+const RDO_ST = { and: 'Em preenchimento', fin: 'Finalizado' };
+const RDO_FUNCOES = ['Engenheiro', 'Encarregado', 'Mestre de obras', 'Pedreiro', 'Servente', 'Ajudante', 'Pintor', 'Eletricista', 'Bombeiro hidráulico', 'Gesseiro', 'Carpinteiro', 'Serralheiro', 'Marceneiro', 'Soldador', 'Técnico de segurança', 'Vidraceiro', 'Montador'];
+const RDO_EQUIP = ['Ferramentas diversas', 'Andaime', 'Escada', 'Betoneira', 'Martelo rompedor', 'Furadeira', 'Esmerilhadeira', 'Serra mármore', 'Lixadeira', 'Compressor', 'Gerador', 'Caçamba', 'Máquina de solda', 'Pistola de pintura'];
+const DIAS_SEM = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const diaSemana = iso => iso ? DIAS_SEM[new Date(iso + 'T12:00').getDay()] : '';
+const rdoN3 = n => String(n || 0).padStart(3, '0');
+const rdosDa = uid => (S.rdos || []).filter(r => r.uid === uid && !r.del).sort((a, b) => (b.n || 0) - (a.n || 0));
+const rdoPorId = id => (S.rdos || []).find(r => r.id === id);
+const quemSou = () => ehAdmin() ? RESPONSAVEL : eu().nome;
+const rdoTotMo = r => (r.mo || []).reduce((a, m) => a + (+m.q || 0), 0);
+function prazoRdo(u, dia) {
+  if (!u.inicio || !u.termino) return null;
+  const tot = difDias(u.inicio, u.termino) + 1;
+  return { tot, dec: Math.max(0, Math.min(tot, difDias(u.inicio, dia) + 1)), venc: Math.max(0, difDias(dia, u.termino)) };
+}
+let _rdoId = null;
+function rdoNovo(uid) {
+  const u = unidade(uid); if (!u) return;
+  const hoje = isoDia(), ja = rdosDa(uid).find(r => r.data === hoje);
+  if (ja) { toast(`O RDO de hoje já existe (nº ${rdoN3(ja.n)}).`); return ir(`/rdo/${encodeURIComponent(uid)}/${ja.id}`); }
+  const ant = rdosDa(uid)[0], n = 1 + Math.max(0, ...(S.rdos || []).filter(r => r.uid === uid).map(r => +r.n || 0));
+  const r = { id: 'rdo-' + novoId(), uid, n, data: hoje, status: 'and',
+    clima: { manha: { tempo: 'Claro', cond: 'Praticável' }, tarde: { tempo: 'Claro', cond: 'Praticável' } },
+    mo: ant ? JSON.parse(JSON.stringify(ant.mo || [])) : [{ f: 'Encarregado', q: 1, tipo: 'Própria' }],
+    eq: ant ? JSON.parse(JSON.stringify(ant.eq || [])) : [{ n: 'Ferramentas diversas', q: 1 }],
+    atv: [], ocor: '', obs: '', local: (ant && ant.local) || u.endereco || '', resp: (ant && ant.resp) || RESPONSAVEL,
+    criadoPor: quemSou(), criado: agora(), modPor: quemSou(), upd: agora() };
+  (S.rdos = S.rdos || []).push(r); salvar();
+  if (ant) toast('Equipe e equipamentos copiados do RDO anterior. Ajuste o que mudou.', 3200);
+  ir(`/rdo/${encodeURIComponent(uid)}/${r.id}`);
+}
+function rdoMud(fn, redesenhar) {
+  const r = rdoPorId(_rdoId); if (!r) return;
+  fn(r); r.upd = agora(); r.modPor = quemSou(); salvar(); if (redesenhar) render();
+}
+const rdoSet = (k, v, red) => rdoMud(r => { r[k] = v; }, red);
+const rdoClima = (per, k, v) => rdoMud(r => { r.clima = r.clima || {}; r.clima[per] = { ...(r.clima[per] || {}), [k]: v }; });
+const rdoItem = (lista, i, k, v) => rdoMud(r => { if (r[lista] && r[lista][i]) r[lista][i][k] = v; });
+function rdoAdd(lista) {
+  rdoMud(r => { r[lista] = r[lista] || []; r[lista].push(lista === 'mo' ? { f: '', q: 1, tipo: 'Própria' } : lista === 'eq' ? { n: '', q: 1 } : { id: novoId(), txt: '', st: 'and' }); }, true);
+  setTimeout(() => { const el = $$(`[data-l="${lista}"]`).pop(); if (el) el.focus(); }, 60);
+}
+function rdoDel(lista, i) { rdoMud(r => { (r[lista] || []).splice(i, 1); }, true); }
+function rdoDoProjeto(uid, pid) {
+  const p = projeto(unidade(uid), pid); if (!p) return;
+  rdoMud(r => { r.atv = r.atv || []; r.atv.push({ id: novoId(), pid, txt: `${p.item} · ${p.desc}`, st: p.status === 'con' ? 'con' : p.status === 'nao' ? 'ini' : 'and' }); }, true);
+}
+function rdoExcluir(uid, rid) {
+  const r = rdoPorId(rid); if (!r || !confirm(`Excluir o RDO nº ${rdoN3(r.n)} de ${fmtD(r.data)}? O número não é reaproveitado.`)) return;
+  r.del = true; r.upd = agora(); r.modPor = quemSou(); salvar(); ir(`/rdo/${encodeURIComponent(uid)}`);
+}
+/* fotos do RDO (câmera ou galeria) */
+function rdoPedirFotos(rid) { _fotoAlvo = { rdo: rid }; const inp = $('#file-foto'); inp.value = ''; inp.click(); }
+async function rdoReceberFotos(files) {
+  const r = rdoPorId(_fotoAlvo.rdo), u = r && unidade(r.uid); if (!u) return;
+  toast(`Processando ${files.length} foto(s)…`, 8000); let n = 0;
+  for (const file of files) {
+    try {
+      const data = new Date(file.lastModified && Math.abs(agora() - file.lastModified) < 864e5 * 400 ? file.lastModified : agora()).toISOString();
+      const { blob, thumb, w, h } = await processarFoto(file, `${fmtDH(data)}  ·  ${u.sigla || u.nome}  ·  RDO ${rdoN3(r.n)}`);
+      const d = new Date(data), car = `${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}-${z2(d.getHours())}${z2(d.getMinutes())}`;
+      const f = { id: novoId(), unidadeId: 'rdo:' + u.id, projetoId: r.id, fase: 'rdo', legenda: '', data, noRel: true, blob, thumb, w, h, synced: false, del: false, upd: agora() };
+      f.path = `fotos/${nomeArq(`${z2(u.ordem ?? 0)} ${u.nome}`)}/RDO/rdo-${rdoN3(r.n)}-${car}-${f.id}.jpg`;
+      await DB.fotoPut(f); n++;
+    } catch (e) { console.error(e); }
+  }
+  r.upd = agora(); r.modPor = quemSou(); S.alterado = agora(); await DB.put('state', S);
+  toast(`${n} foto(s) no RDO nº ${rdoN3(r.n)}`); syncAgendar(3000); render();
+}
+async function rdoLegenda(fid, v) {
+  const f = await DB.fotoGet(fid); if (!f) return; f.legenda = v.trim(); f.upd = agora(); await DB.fotoPut(f);
+  S.alterado = agora(); await DB.put('state', S); syncAgendar(4000);
+}
+
+/* ---------- telas ---------- */
+async function telaRdoLista(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const ls = rdosDa(uid), nf = {};
+  (await DB.fotosPor('uni', 'rdo:' + uid)).filter(f => !f.del).forEach(f => { nf[f.projetoId] = (nf[f.projetoId] || 0) + 1; });
+  app.innerHTML = topo({ titulo: 'Diário de obra', sub: `${u.nome} · ${ls.length} relatório(s)`, voltar: `/u/${encodeURIComponent(uid)}` }) + `
+  <div class="wrap">
+    <div class="card rdohero"><div><b>Relatório Diário de Obra (RDO)</b><span class="muted">Registre o dia: clima, equipe, equipamentos, atividades, ocorrências e fotos. A numeração é automática e o PDF sai pronto para salvar no Drive ou enviar ao cliente.</span></div>
+      <button class="btn gold" onclick="rdoNovo('${esc(uid)}')">${ICO.plus} Novo RDO de hoje</button></div>
+    ${ls.length ? ls.map(r => `<div class="card rdoc" onclick="ir('/rdo/${encodeURIComponent(uid)}/${r.id}')">
+      <div class="rdon"><small>RDO nº</small><b>${rdoN3(r.n)}</b></div>
+      <div class="rdoi"><b>${fmtD(r.data)} · ${diaSemana(r.data)}</b><span>${(r.atv || []).length} atividade(s) · ${rdoTotMo(r)} pessoa(s) · ${nf[r.id] || 0} foto(s)</span><span class="muted">por ${esc(r.criadoPor || '—')} · atualizado ${fmtTs(r.upd)}</span></div>
+      <div class="rdoa"><span class="rdost ${r.status}">${RDO_ST[r.status] || ''}</span><button class="btn sm lt" onclick="event.stopPropagation();rdoPdf('${r.id}')">${ICO.doc} PDF</button></div>
+    </div>`).join('') : '<div class="vazio">Nenhum diário ainda. Toque em “Novo RDO de hoje”.</div>'}
+  </div>`;
+}
+async function telaRdo(app, uid, rid) {
+  const u = unidade(uid), r = rdoPorId(rid); if (!u || !r || r.del) return ir(`/rdo/${encodeURIComponent(uid)}`);
+  _rdoId = rid;
+  const fotos = (await DB.fotosPor('proj', rid)).filter(f => !f.del).sort((a, b) => a.data.localeCompare(b.data));
+  const pz = prazoRdo(u, r.data), cl = r.clima || {};
+  const sel = (opts, v, on) => `<select class="i" onchange="${on}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const xb = (lista, i) => `<button class="rdox" title="Remover" onclick="rdoDel('${lista}',${i})">✕</button>`;
+  const projs = u.projetos.filter(p => p.status !== 'can');
+  app.innerHTML = topo({ titulo: `RDO nº ${rdoN3(r.n)}`, sub: `${u.nome} · ${fmtD(r.data)} · ${diaSemana(r.data)}`, voltar: `/rdo/${encodeURIComponent(uid)}`,
+    acoes: `<button class="ico" onclick="rdoPdf('${rid}')">${ICO.doc} PDF</button>` }) + `
+  <div class="wrap rdoed">
+    <div class="card">
+      <div class="rdo3">
+        <div><label class="f">Data do relatório</label><input class="i" type="date" value="${r.data}" onchange="rdoSet('data', this.value, true)"></div>
+        <div><label class="f">Situação</label><select class="i" onchange="rdoSet('status', this.value)">${Object.entries(RDO_ST).map(([k, v]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div><label class="f">Responsável</label><input class="i" value="${esc(r.resp || '')}" oninput="rdoSet('resp', this.value)"></div>
+      </div>
+      <label class="f">Local / endereço da obra</label><input class="i" value="${esc(r.local || '')}" placeholder="Ex.: Av. Rio Branco, 138 - 14º andar" oninput="rdoSet('local', this.value)">
+      <div class="rdokv"><span>Prazo contratual <b>${pz ? `${pz.tot} dias` : '—'}</b></span><span>Decorrido <b>${pz ? `${pz.dec} dias` : '—'}</b></span><span>A vencer <b>${pz ? `${pz.venc} dias` : '—'}</b></span><span class="muted">${u.inicio ? `${fmtD(u.inicio)} a ${fmtD(u.termino)}` : 'Informe início e término em “Editar dados” da obra'}</span></div>
+    </div>
+
+    <div class="card"><h3 class="rdoh">Condição climática</h3>
+      ${['manha', 'tarde'].map(per => `<div class="rdocl"><b>${per === 'manha' ? 'Manhã' : 'Tarde'}</b>${sel(RDO_TEMPO, (cl[per] || {}).tempo, `rdoClima('${per}','tempo',this.value)`)}${sel(RDO_COND, (cl[per] || {}).cond, `rdoClima('${per}','cond',this.value)`)}</div>`).join('')}
+    </div>
+
+    <div class="card"><h3 class="rdoh">Mão de obra <span class="muted">${rdoTotMo(r)} pessoa(s)</span></h3>
+      <datalist id="rdo-funcoes">${RDO_FUNCOES.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+      ${(r.mo || []).map((m, i) => `<div class="rdomo"><input class="i" data-l="mo" list="rdo-funcoes" placeholder="Função ou nome" value="${esc(m.f || '')}" oninput="rdoItem('mo',${i},'f',this.value)">
+        <input class="i" type="number" min="0" inputmode="numeric" value="${+m.q || 0}" oninput="rdoItem('mo',${i},'q',+this.value||0)" onchange="render()">
+        ${sel(['Própria', 'Terceirizada'], m.tipo || 'Própria', `rdoItem('mo',${i},'tipo',this.value)`)}${xb('mo', i)}</div>`).join('') || '<p class="muted">Ninguém informado.</p>'}
+      <button class="btn sm lt" onclick="rdoAdd('mo')">${ICO.plus} Função</button>
+    </div>
+
+    <div class="card"><h3 class="rdoh">Equipamentos <span class="muted">${(r.eq || []).length}</span></h3>
+      <datalist id="rdo-equip">${RDO_EQUIP.map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+      ${(r.eq || []).map((m, i) => `<div class="rdoeq"><input class="i" data-l="eq" list="rdo-equip" placeholder="Equipamento" value="${esc(m.n || '')}" oninput="rdoItem('eq',${i},'n',this.value)">
+        <input class="i" type="number" min="0" inputmode="numeric" value="${+m.q || 0}" oninput="rdoItem('eq',${i},'q',+this.value||0)">${xb('eq', i)}</div>`).join('') || '<p class="muted">Nenhum equipamento informado.</p>'}
+      <button class="btn sm lt" onclick="rdoAdd('eq')">${ICO.plus} Equipamento</button>
+    </div>
+
+    <div class="card"><h3 class="rdoh">Atividades do dia <span class="muted">${(r.atv || []).length}</span></h3>
+      ${(r.atv || []).map((a, i) => `<div class="rdoat"><textarea class="i" data-l="atv" placeholder="Descreva o serviço executado" oninput="rdoItem('atv',${i},'txt',this.value)">${esc(a.txt || '')}</textarea>
+        <div class="rdoatb"><select class="i" onchange="rdoItem('atv',${i},'st',this.value)">${Object.entries(RDO_ATV).map(([k, v]) => `<option value="${k}" ${a.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${xb('atv', i)}</div></div>`).join('') || '<p class="muted">Nenhuma atividade ainda.</p>'}
+      <div class="acts" style="margin-top:8px"><button class="btn sm lt" onclick="rdoAdd('atv')">${ICO.plus} Atividade</button>
+        ${projs.length ? `<select class="i rdoproj" onchange="if(this.value)rdoDoProjeto('${esc(uid)}',this.value)"><option value="">+ Puxar de um projeto da obra…</option>${projs.map(p => `<option value="${esc(p.id)}">${esc(p.item)} · ${esc(String(p.desc).slice(0, 70))}</option>`).join('')}</select>` : ''}</div>
+    </div>
+
+    <div class="card"><h3 class="rdoh">Ocorrências</h3>
+      <textarea class="i" placeholder="Interferências, atrasos, acidentes, visitas, falta de material, chuva…" oninput="rdoSet('ocor', this.value)">${esc(r.ocor || '')}</textarea>
+      <h3 class="rdoh" style="margin-top:14px">Observações / comentários</h3>
+      <textarea class="i" placeholder="Orientações, pedidos do cliente, próximos passos…" oninput="rdoSet('obs', this.value)">${esc(r.obs || '')}</textarea>
+    </div>
+
+    <div class="card"><h3 class="rdoh">Fotos <span class="muted">${fotos.length}</span></h3>
+      <div class="rdofotos">${fotos.map(f => { const src = f.thumb ? urlDe(f.thumb) : f.blob ? urlDe(f.blob) : ''; return `<div class="rdof"><button class="fth" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : '<span style="top:40%;bottom:auto">na nuvem</span>'}<span>${fmtDH(f.data).slice(11)}</span>${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>
+        <input class="i" placeholder="Legenda da foto" value="${esc(f.legenda || '')}" onchange="rdoLegenda('${f.id}', this.value)"></div>`; }).join('')}</div>
+      <button class="btn" style="margin-top:10px" onclick="rdoPedirFotos('${rid}')">${ICO.cam} Adicionar fotos</button>
+    </div>
+
+    <div class="acts rdofim"><button class="btn gold" onclick="rdoPdf('${rid}')">${ICO.doc} Gerar PDF do RDO nº ${rdoN3(r.n)}</button><span style="flex:1"></span>
+      <button class="btn red" onclick="rdoExcluir('${esc(uid)}','${rid}')">Excluir RDO</button></div>
+    <p class="muted" style="margin-top:12px">Criado por ${esc(r.criadoPor || '—')} em ${fmtTs(r.criado)} · última modificação: ${esc(r.modPor || '—')} em ${fmtTs(r.upd)}. Tudo fica salvo sozinho no aparelho e sincroniza com a Brio quando houver internet.</p>
+  </div>`;
+}
+
+/* ---------- PDF gerado no aparelho (texto em Helvetica + fotos JPEG) ---------- */
+const PDF_W = 595.28, PDF_H = 841.89;
+const PDF_ANSI = { 8211: 150, 8212: 151, 8216: 145, 8217: 146, 8218: 130, 8220: 147, 8221: 148, 8226: 149, 8230: 133, 8364: 128, 8482: 153 };
+function pdfTxt(s) {
+  let o = '';
+  for (const ch of String(s ?? '')) {
+    let c = ch.codePointAt(0);
+    if (c < 32 || (c >= 127 && c < 160)) c = 32; else if (c > 255) c = PDF_ANSI[c] || 63;
+    const x = String.fromCharCode(c); o += (x === '(' || x === ')' || x === '\\') ? '\\' + x : x;
+  }
+  return o;
+}
+const _pdfCtx = document.createElement('canvas').getContext('2d');
+function pdfLarg(s, sz, b) { _pdfCtx.font = `${b ? 'bold ' : ''}${sz}px Arial, Helvetica, sans-serif`; return _pdfCtx.measureText(String(s ?? '')).width; }
+function pdfQuebra(s, sz, b, w) {
+  const out = [];
+  for (const par of String(s ?? '').split(/\r?\n/)) {
+    let l = '';
+    for (let p of par.split(/\s+/).filter(Boolean)) {
+      while (pdfLarg(p, sz, b) > w && p.length > 1) { let k = p.length - 1; while (k > 1 && pdfLarg(p.slice(0, k), sz, b) > w) k--; if (l) { out.push(l); l = ''; } out.push(p.slice(0, k)); p = p.slice(k); }
+      const t = l ? l + ' ' + p : p;
+      if (pdfLarg(t, sz, b) <= w) l = t; else { out.push(l); l = p; }
+    }
+    out.push(l);
+  }
+  return out;
+}
+class PdfDoc {
+  constructor() { this.pgs = []; this.imgs = []; this.pg = null; }
+  static rgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => (v / 255).toFixed(3)).join(' '); }
+  nova() { this.pg = []; this.pgs.push(this.pg); }
+  ret(x, y, w, h, fill, stroke, lw = 0.6) { // y = topo do retângulo
+    let s = ''; if (fill) s += PdfDoc.rgb(fill) + ' rg '; if (stroke) s += `${PdfDoc.rgb(stroke)} RG ${lw} w `;
+    this.pg.push(s + `${x.toFixed(2)} ${(PDF_H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re ${fill && stroke ? 'B' : fill ? 'f' : 'S'}`);
+  }
+  linha(x1, y1, x2, y2, cor = '#D9D4C9', lw = 0.6) { this.pg.push(`${PdfDoc.rgb(cor)} RG ${lw} w ${x1.toFixed(2)} ${(PDF_H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(PDF_H - y2).toFixed(2)} l S`); }
+  txt(x, y, s, sz = 9, b = false, cor = '#1F2333', alin = 'l') { // y = linha de base
+    if (alin !== 'l') { const w = pdfLarg(s, sz, b); x = alin === 'r' ? x - w : x - w / 2; }
+    this.pg.push(`BT /${b ? 'F2' : 'F1'} ${sz} Tf ${PdfDoc.rgb(cor)} rg ${x.toFixed(2)} ${(PDF_H - y).toFixed(2)} Td (${pdfTxt(s)}) Tj ET`);
+  }
+  addImg(bytes, w, h) { this.imgs.push({ bytes, w, h }); return this.imgs.length - 1; }
+  img(i, x, y, w, h) { this.pg.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PDF_H - y - h).toFixed(2)} cm /Im${i} Do Q`); }
+  gerar(titulo) {
+    const partes = [], offs = []; let tam = 0;
+    const put = p => { partes.push(p); tam += p.length; };
+    const obj = (n, ...corpo) => { offs[n] = tam; put(`${n} 0 obj\n`); corpo.forEach(put); put('\nendobj\n'); };
+    put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const nI = 6, nP = nI + this.imgs.length, nObj = nP + this.pgs.length * 2;
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, `<< /Type /Pages /Kids [${this.pgs.map((_, i) => `${nP + i * 2} 0 R`).join(' ')}] /Count ${this.pgs.length} >>`);
+    obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    obj(5, `<< /Title (${pdfTxt(titulo || '')}) /Author (Brio Engenharia) /Producer (Brio Obras) >>`);
+    this.imgs.forEach((im, i) => obj(nI + i, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`, im.bytes, '\nendstream'));
+    const xo = this.imgs.map((_, i) => `/Im${i} ${nI + i} 0 R`).join(' ');
+    this.pgs.forEach((ops, i) => {
+      const c = ops.join('\n');
+      obj(nP + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${nP + i * 2 + 1} 0 R >>`);
+      obj(nP + i * 2 + 1, `<< /Length ${c.length} >>\nstream\n`, c, '\nendstream');
+    });
+    const xref = tam; let x = `xref\n0 ${nObj}\n0000000000 65535 f \n`;
+    for (let n = 1; n < nObj; n++) x += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+    put(x + `trailer\n<< /Size ${nObj} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(tam); let o = 0;
+    for (const p of partes) { if (typeof p === 'string') { for (let i = 0; i < p.length; i++) out[o++] = p.charCodeAt(i) & 255; } else { out.set(p, o); o += p.length; } }
+    return new Blob([out], { type: 'application/pdf' });
+  }
+}
+async function pdfJpeg(fonte, max, fundo, q = 0.82) { // reamostra para JPEG RGB (fotos e logo)
+  const im = await carregarImg(fonte); let w = im.naturalWidth, h = im.naturalHeight; const k = Math.min(1, max / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = fundo || '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+  return { bytes: new Uint8Array(await (await canvasBlob(cv, q)).arrayBuffer()), w, h };
+}
+let _rdoLogo = null;
+async function rdoLogo() { if (_rdoLogo) return _rdoLogo; try { const b = await (await fetch('logo-branco.png')).blob(); _rdoLogo = await pdfJpeg(b, 600, '#111143', 0.92); } catch (e) { _rdoLogo = null; } return _rdoLogo; }
+
+async function rdoPdf(rid) {
+  const r = rdoPorId(rid), u = r && unidade(r.uid); if (!u) return;
+  toast('Gerando o PDF…', 10000);
+  let fotos = (await DB.fotosPor('proj', rid)).filter(f => !f.del && f.noRel !== false).sort((a, b) => a.data.localeCompare(b.data));
+  for (const f of fotos) if (!f.blob && f.path) await baixarFoto(f);
+  const faltam = fotos.filter(f => !f.blob).length; fotos = fotos.filter(f => f.blob);
+  const NAVY = '#111143', GOLD = '#B1822A', TX = '#1F2333', MUT = '#6B6E80', LN = '#D9D4C9', FD = '#F5F2EC';
+  const d = new PdfDoc(), M = 34, W = PDF_W - 2 * M, LIM = PDF_H - 50, num = rdoN3(r.n);
+  const logo = await rdoLogo(), iLogo = logo ? d.addImg(logo.bytes, logo.w, logo.h) : -1;
+  let y = 0;
+  const cab = () => {
+    d.nova(); d.ret(0, 0, PDF_W, 66, NAVY); d.ret(0, 66, PDF_W, 3, GOLD);
+    let x = M; if (iLogo >= 0) { const h = 30, w = logo.w / logo.h * h; d.img(iLogo, M, 18, w, h); x = M + w + 16; }
+    d.txt(x, 31, 'RELATÓRIO DIÁRIO DE OBRA (RDO)', 13, true, '#FFFFFF');
+    d.txt(x, 47, `${u.nome}  ·  ${fmtD(r.data)}  ·  ${diaSemana(r.data)}`, 9, false, '#CC9A39');
+    d.txt(PDF_W - M, 25, 'RDO nº', 8, false, '#FFFFFF', 'r'); d.txt(PDF_W - M, 50, num, 22, true, '#CC9A39', 'r');
+    y = 86;
+  };
+  const cabe = h => { if (y + h > LIM) cab(); };
+  const secao = (t, prox = 0) => { cabe(44 + prox); d.ret(M, y, W, 18, FD); d.ret(M, y, 3, 18, GOLD); d.txt(M + 10, y + 12.5, t.toUpperCase(), 8.5, true, NAVY); y += 24; };
+  cab();
+  // identificação
+  const pz = prazoRdo(u, r.data), c1 = 84, v1 = W / 2 - c1, c2 = 92, v2 = W / 2 - c2;
+  const linhas = [
+    ['Obra', u.nome, 'Data do relatório', fmtD(r.data)],
+    ['Contratante', u.contratante || '—', 'Dia da semana', diaSemana(r.data)],
+    ['Local', r.local || u.endereco || '—', 'Prazo contratual', pz ? `${pz.tot} dias (${fmtD(u.inicio)} a ${fmtD(u.termino)})` : '—'],
+    ['Proposta / contrato', u.proposta || '—', 'Prazo decorrido', pz ? `${pz.dec} dias` : '—'],
+    ['Responsável', r.resp || RESPONSAVEL, 'Prazo a vencer', pz ? `${pz.venc} dias` : '—'],
+    ['Preenchido por', r.criadoPor || '—', 'Emitido em', fmtDH(new Date().toISOString())],
+  ];
+  linhas.forEach(([l1, a, l2, b]) => {
+    const la = pdfQuebra(a, 8.5, false, v1 - 10), lb = pdfQuebra(b, 8.5, false, v2 - 10), h = Math.max(la.length, lb.length) * 11 + 8;
+    cabe(h);
+    d.ret(M, y, c1, h, FD, LN); d.ret(M + c1, y, v1, h, null, LN); d.ret(M + W / 2, y, c2, h, FD, LN); d.ret(M + W / 2 + c2, y, v2, h, null, LN);
+    d.txt(M + 5, y + 12, l1, 8, true, NAVY); d.txt(M + W / 2 + 5, y + 12, l2, 8, true, NAVY);
+    la.forEach((t, i) => d.txt(M + c1 + 5, y + 12 + i * 11, t, 8.5, l1 === 'Obra', TX)); lb.forEach((t, i) => d.txt(M + W / 2 + c2 + 5, y + 12 + i * 11, t, 8.5, false, TX));
+    y += h;
+  });
+  y += 14;
+  // clima
+  secao('Condição climática');
+  const cw = W / 3, cl = r.clima || {};
+  [['Período', 'Tempo', 'Condição'], ['Manhã', (cl.manha || {}).tempo || '—', (cl.manha || {}).cond || '—'], ['Tarde', (cl.tarde || {}).tempo || '—', (cl.tarde || {}).cond || '—']].forEach((row, k) => {
+    row.forEach((t, i) => { d.ret(M + i * cw, y, cw, 17, k === 0 || i === 0 ? FD : null, LN); d.txt(M + i * cw + 6, y + 11.5, t, 8.5, k === 0 || i === 0, k === 0 ? NAVY : TX); });
+    y += 17;
+  });
+  y += 14;
+  // grade de itens (mão de obra / equipamentos)
+  const grade = (itens, rotulo) => {
+    if (!itens.length) { cabe(16); d.txt(M + 2, y + 9, 'Não informado.', 8.5, false, MUT); y += 18; return; }
+    const n = 4, gw = W / n;
+    for (let i = 0; i < itens.length; i += n) {
+      const fila = itens.slice(i, i + n), ls = fila.map(it => pdfQuebra(rotulo(it), 8, false, gw - 10).slice(0, 2)), h = 14 + Math.max(...ls.map(x => x.length)) * 10 + 4;
+      cabe(h);
+      fila.forEach((it, k) => { const x = M + k * gw; d.ret(x, y, gw, h, null, LN); ls[k].forEach((t, j) => d.txt(x + gw / 2, y + 11 + j * 10, t, 8, false, MUT, 'c')); d.txt(x + gw / 2, y + h - 5, String(+it.q || 0), 10.5, true, NAVY, 'c'); });
+      for (let k = fila.length; k < n; k++) d.ret(M + k * gw, y, gw, h, null, LN);
+      y += h;
+    }
+  };
+  const mo = (r.mo || []).filter(m => (m.f || '').trim()), tP = mo.filter(m => m.tipo !== 'Terceirizada').reduce((a, m) => a + (+m.q || 0), 0), tT = rdoTotMo({ mo }) - tP;
+  secao(`Mão de obra (${rdoTotMo({ mo })})`); grade(mo, m => m.f);
+  if (mo.length) { cabe(14); d.txt(M + 2, y + 11, `Própria: ${tP}   ·   Terceirizada: ${tT}`, 8, false, MUT); y += 16; }
+  y += 10;
+  const eq = (r.eq || []).filter(m => (m.n || '').trim());
+  secao(`Equipamentos (${eq.length})`); grade(eq, m => m.n); y += 14;
+  // atividades
+  const atv = (r.atv || []).filter(a => (a.txt || '').trim());
+  secao(`Atividades executadas (${atv.length})`);
+  if (!atv.length) { d.txt(M + 2, y + 9, 'Nenhuma atividade registrada.', 8.5, false, MUT); y += 18; }
+  const corSt = { con: '#2E7D4F', and: '#B1822A', ini: '#111143', par: '#B23B3B' };
+  atv.forEach((a, i) => {
+    const ls = pdfQuebra(a.txt, 9, false, W - 120), h = ls.length * 12 + 8;
+    cabe(h);
+    d.txt(M + 2, y + 11, `${i + 1}.`, 9, true, NAVY); ls.forEach((t, j) => d.txt(M + 18, y + 11 + j * 12, t, 9, false, TX));
+    d.txt(PDF_W - M - 2, y + 11, RDO_ATV[a.st] || '', 8, true, corSt[a.st] || MUT, 'r'); d.linha(M, y + h, M + W, y + h);
+    y += h;
+  });
+  y += 14;
+  // ocorrências e observações
+  [['Ocorrências', r.ocor], ['Observações', r.obs]].forEach(([t, v]) => {
+    if (!(v || '').trim()) return;
+    secao(t); pdfQuebra(v, 9, false, W - 6).forEach(l => { cabe(13); d.txt(M + 2, y + 10, l, 9, false, TX); y += 12.5; }); y += 14;
+  });
+  // fotos (2 por linha)
+  if (fotos.length) {
+    secao(`Registro fotográfico (${fotos.length})`, 250);
+    const fw = (W - 12) / 2, fh = 205;
+    for (let i = 0; i < fotos.length; i += 2) {
+      const par = fotos.slice(i, i + 2), leg = par.map((f, k) => pdfQuebra(`Foto ${i + k + 1}${f.legenda ? ': ' + f.legenda : ''} · ${fmtDH(f.data)}`, 8, false, fw - 4).slice(0, 3)), h = fh + 8 + Math.max(...leg.map(x => x.length)) * 10 + 10;
+      cabe(h);
+      for (let k = 0; k < par.length; k++) {
+        const x = M + k * (fw + 12); const j = await pdfJpeg(par[k].blob, 1400);
+        const s = Math.min(fw / j.w, fh / j.h), iw = j.w * s, ih = j.h * s;
+        d.ret(x, y, fw, fh, FD); d.img(d.addImg(j.bytes, j.w, j.h), x + (fw - iw) / 2, y + (fh - ih) / 2, iw, ih);
+        leg[k].forEach((t, n) => d.txt(x + 2, y + fh + 13 + n * 10, t, 8, false, MUT));
+      }
+      y += h;
+    }
+  }
+  // assinaturas
+  cabe(96); y += 46;
+  const sw = W / 2 - 30;
+  [[M + 10, r.resp || RESPONSAVEL, 'Brio Engenharia · responsável'], [M + W / 2 + 20, 'Contratante / fiscalização', u.contratante || '']].forEach(([x, a, b]) => {
+    d.linha(x, y, x + sw, y, '#8A8CA0', 0.8); d.txt(x + sw / 2, y + 12, a, 8.5, true, NAVY, 'c'); if (b) d.txt(x + sw / 2, y + 23, b, 7.5, false, MUT, 'c');
+  });
+  y += 38; d.txt(M, y, `Criado por ${r.criadoPor || '—'} em ${fmtTs(r.criado)}  ·  última modificação: ${r.modPor || '—'} em ${fmtTs(r.upd)}`, 7, false, MUT);
+  // rodapé com paginação
+  d.pgs.forEach((pg, i) => { d.pg = pg; d.linha(M, PDF_H - 34, PDF_W - M, PDF_H - 34, GOLD, 0.8); d.txt(M, PDF_H - 22, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, MUT); d.txt(PDF_W - M, PDF_H - 22, `RDO nº ${num}  ·  Página ${i + 1} de ${d.pgs.length}`, 7, true, NAVY, 'r'); });
+  const nome = `RDO ${num} - ${nomeArq(u.nome)} - ${fmtD(r.data).replace(/\//g, '-')}.pdf`;
+  const blob = d.gerar(`RDO nº ${num} - ${u.nome} - ${fmtD(r.data)}`);
+  rdoPdfPronto(blob, nome, faltam);
+}
+let _rdoArq = null;
+function rdoPdfPronto(blob, nome, faltam) {
+  _rdoArq = new File([blob], nome, { type: 'application/pdf' }); const url = URL.createObjectURL(blob);
+  const comp = navigator.canShare && navigator.canShare({ files: [_rdoArq] });
+  toast('PDF pronto.');
+  modal(`<div class="modal"><h3>PDF do diário pronto</h3><p><b>${esc(nome)}</b><br><span class="muted">${Math.max(1, Math.round(blob.size / 1024))} KB${faltam ? ` · ${faltam} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
+    <p class="muted">${comp ? 'Em “Enviar ou salvar” você escolhe Google Drive, Arquivos, WhatsApp ou e-mail.' : 'Baixe o arquivo e salve na pasta da obra no Drive, ou anexe no e-mail do cliente.'}</p>
+    <div class="acts">${comp ? `<button class="btn gold" onclick="rdoCompartilhar()">${ICO.share} Enviar ou salvar</button>` : ''}<a class="btn" href="${url}" download="${esc(nome)}">Baixar PDF</a><a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 60000));
+}
+function rdoCompartilhar() { if (_rdoArq) navigator.share({ files: [_rdoArq], title: _rdoArq.name }).catch(() => {}); }
 
 async function iniciar() {
   await DB.abrir();
