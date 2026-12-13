@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.4.3';
+const APP_VERSAO = '3.4.4';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2317,11 +2317,12 @@ async function telaFinObras(app) {
   app.innerHTML = finTopo('Centros de custo', `Estrutura + ${obs.length} obra(s)`, 'obras', `<button class="ico txt-opc" onclick="modalObra()" title="Nova obra">${ICO.plus}<span>Nova obra</span></button>`) + `
     ${cardEst(todos)}
     <h2 class="sec">Obras</h2>
+    ${obs.length ? `<button class="btn gold obnova2" onclick="modalObra()">${ICO.plus} Nova obra</button>` : ''}
     ${obs.length ? `<div class="obgrid">${obs.map(o => { const n = obraNum(o, todos), s = situObra(n); return `<a class="obc" href="#/fin/obra/${o.id}">
       <div class="obh"><span class="cod">${esc(o.cod)}</span>${situTag(s)}</div><b>${esc(o.nome)}</b><small>${esc([o.cliente, OB_ST[o.status]].filter(Boolean).join(' · '))}</small>
       <div class="obn"><div><small>Valor</small><b>${brl(n.V)}</b></div><div><small>Realizado</small><b>${brl(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
       ${n.O ? barraConsumo(n) : '<div class="muted" style="font-size:12.5px">Informe o valor e a meta da obra</div>'}</a>`; }).join('')}
-      <button class="obc obnova" onclick="modalObra()">${ICO.plus}<b>Nova obra</b><small>Cadastrar outro centro de custo</small></button></div>`
+      </div>`
     : `<div class="fcard"><div class="vazio2"><b>Nenhuma obra cadastrada.</b><span>Cada obra vira um centro de custo com código próprio (OB-AAAA-NNN).</span><button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar obra</button></div></div>`}
   </div>`;
 }
