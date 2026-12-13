@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.4.0';
+const APP_VERSAO = '3.4.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2223,7 +2223,7 @@ function graficoLinhas(orc, real, L = LINHAS) {
     const o = +orc[k] || 0, r = real[k] || 0, est = o > 0 && r > o, p = o ? r / o * 100 : null;
     return `<div class="bulr" title="${L[k]} · realizado ${brl(r)} · orçado ${brl(o)}${p != null ? ` · ${pctBR(p, 0)}` : ''}"><span class="bl">${L[k]}</span>
       <div class="bt"><span class="bo" style="width:${o / max * 100}%"></span><span class="br ${est ? 'est' : ''}" style="width:${r / max * 100}%"></span>${o ? `<i style="left:${o / max * 100}%"></i>` : ''}</div>
-      <span class="bv"><b>${brlK(r)}</b><small>${o ? `de ${brlK(o)} · ${est ? '▲ ' : ''}${pctBR(p, 0)}` : 'sem orçamento'}</small></span></div>`;
+      <span class="bv"><b>${brl(r)}</b><small>${o ? `de ${brl(o)} · ${est ? '▲ ' : ''}${pctBR(p, 0)}` : 'sem orçamento'}</small></span></div>`;
   }).join('')}<div class="bleg"><span><i class="lr"></i>Realizado</span><span><i class="lo"></i>Orçado</span><span><i class="lk"></i>Limite do orçamento</span></div></div>`;
 }
 function graficoMeses(todos) {
@@ -2319,7 +2319,7 @@ async function telaFinObras(app) {
     <h2 class="sec">Obras</h2>
     ${obs.length ? `<div class="obgrid">${obs.map(o => { const n = obraNum(o, todos), s = situObra(n); return `<a class="obc" href="#/fin/obra/${o.id}">
       <div class="obh"><span class="cod">${esc(o.cod)}</span>${situTag(s)}</div><b>${esc(o.nome)}</b><small>${esc([o.cliente, OB_ST[o.status]].filter(Boolean).join(' · '))}</small>
-      <div class="obn"><div><small>Valor</small><b>${brlK(n.V)}</b></div><div><small>Realizado</small><b>${brlK(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
+      <div class="obn"><div><small>Valor</small><b>${brl(n.V)}</b></div><div><small>Realizado</small><b>${brl(n.R)}</b></div><div><small>Margem proj.</small><b>${pctBR(n.margProj)}</b></div></div>
       ${n.O ? barraConsumo(n) : '<div class="muted" style="font-size:12.5px">Informe o valor e a meta da obra</div>'}</a>`; }).join('')}
       <button class="obc obnova" onclick="modalObra()">${ICO.plus}<b>Nova obra</b><small>Cadastrar outro centro de custo</small></button></div>`
     : `<div class="fcard"><div class="vazio2"><b>Nenhuma obra cadastrada.</b><span>Cada obra vira um centro de custo com código próprio (OB-AAAA-NNN).</span><button class="btn gold" onclick="modalObra()">${ICO.plus} Cadastrar obra</button></div></div>`}
@@ -2425,10 +2425,10 @@ async function telaFinObra(app, id) {
   const n = obraNum(o), s = situObra(n), ls = [...n.lo].sort((a, b) => b.data.localeCompare(a.data));
   app.innerHTML = finTopo(`${o.cod} · ${o.nome}`, [o.cliente, OB_ST[o.status], o.proposta].filter(Boolean).join(' · '), 'obras', `<button class="ico" onclick="modalObra('${id}')">Editar</button><button class="ico" onclick="UI.rf={...(UI.rf||{}),oid:'${id}'};ir('/rel/fin')">${ICO.doc} Relatório</button>`) + `
     <div class="fk">
-      <div class="fkc fh"><small>Resultado projetado</small><b>${brl0(n.resProj)}</b><span>Margem ${pctBR(n.margProj)} · meta ${pctBR(n.meta, 0)}</span>
+      <div class="fkc fh"><small>Resultado projetado</small><b>${brl(n.resProj)}</b><span>Margem ${pctBR(n.margProj)} · meta ${pctBR(n.meta, 0)}</span>
         <div class="mt"><span style="width:${n.V ? Math.max(0, Math.min(100, (n.margProj || 0) / Math.max(n.meta, 1) * 100)) : 0}%"></span><i style="left:100%"></i></div><em class="${s.k === 'ok' ? 'ok' : 'nok'}">${s.i} ${s.t}</em></div>
-      <div class="fkc"><small>Valor da obra</small><b>${brl0(n.V)}</b><span>${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
-      <div class="fkc"><small>Custo realizado</small><b>${brl0(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl0(n.O)} ${n.porMeta ? 'do teto' : 'orçado'}` : n.porMeta ? 'informe o valor da obra' : 'sem orçamento'}${n.aPagar ? ` · ${brl0(n.aPagar)} a pagar` : ''}</span></div>
+      <div class="fkc"><small>Valor da obra</small><b>${brl(n.V)}</b><span>${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
+      <div class="fkc"><small>Custo realizado</small><b>${brl(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl(n.O)} ${n.porMeta ? 'do teto' : 'orçado'}` : n.porMeta ? 'informe o valor da obra' : 'sem orçamento'}${n.aPagar ? ` · ${brl(n.aPagar)} a pagar` : ''}</span></div>
       <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'ligue ao acompanhamento para medir'}</span></div>
     </div>
     ${n.porMeta ? blocoTeto(o, n) : `<div class="fgrid">
@@ -2631,7 +2631,7 @@ function cardPessoa(p) {
   return `<div class="obc pes" onclick="${p.tipo === 'emp' ? `ir('/fin/emp/${p.id}')` : `modalPessoa('${p.id}')`}">
     <div class="obh"><span class="cod">${PES_T[p.tipo].toUpperCase()}</span>${p.esp ? `<span class="muted" style="font-size:12.5px">${esc(p.esp)}</span>` : ''}</div>
     <b>${esc(p.nome)}</b><small>${esc(p.doc ? fmtDoc(p.doc) : 'sem CPF/CNPJ')}${p.tel ? ` · ${esc(MASCARAS.tel(p.tel))}` : ''}</small>${p.email ? `<small class="pmail">${esc(p.email)}</small>` : ''}${pixHtml(p)}
-    ${r ? `<div class="obn"><div><small>Contratado</small><b>${brlK(r.V)}</b></div><div><small>Pago</small><b>${brlK(r.P)}</b></div><div><small>A receber</small><b>${brlK(r.S)}</b></div></div>${r.V ? `<div class="cons"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div>` : ''}` : `<div class="obn"><div><small>Total lançado</small><b>${brlK(gasto)}</b></div></div>`}</div>`;
+    ${r ? `<div class="obn"><div><small>Contratado</small><b>${brl(r.V)}</b></div><div><small>Pago</small><b>${brl(r.P)}</b></div><div><small>A receber</small><b>${brl(r.S)}</b></div></div>${r.V ? `<div class="cons"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div>` : ''}` : `<div class="obn"><div><small>Total lançado</small><b>${brl(gasto)}</b></div></div>`}</div>`;
 }
 async function telaFinCad(app) {
   const tab = UI.cadTab || 'emp', q = (UI.cadQ || '').toLowerCase(), vis = finPessoas(tab).filter(p => !q || `${p.nome} ${p.doc} ${String(p.doc || '').replace(/\D/g, '')} ${p.pix} ${p.esp} ${p.email || ''} ${p.tel || ''}`.toLowerCase().includes(q));
@@ -2721,7 +2721,7 @@ function cardEst(todos) {
   if (!est) return `<button class="obc estc nova" onclick="modalEst()"><b>+ Criar centro de custo de estrutura</b><small>Para os custos fixos da Brio: escritório, carro da empresa, pessoal CLT, pró-labore, contabilidade…</small></button>`;
   const lo = todos.filter(l => l.oid === EST_ID), m0 = mesDe(isoDia()), mE = soma(lo.filter(l => mesDe(l.data) === m0)), oE = Object.values(est.orc || {}).reduce((a, v) => a + (+v || 0), 0);
   return `<a class="obc estc" href="#/fin/est"><div class="obh"><span class="cod">${esc(est.cod)}</span><span class="muted" style="font-size:12.5px">Custos fixos</span></div><b>${esc(est.nome)}</b><small>Escritório, veículos, pessoal, pró-labore, serviços…</small>
-    <div class="obn"><div><small>Este mês</small><b>${brlK(mE)}</b></div><div><small>Orçamento/mês</small><b>${brlK(oE)}</b></div><div><small>No ano</small><b>${brlK(soma(lo.filter(l => String(l.data).startsWith(m0.slice(0, 4)))))}</b></div></div>
+    <div class="obn"><div><small>Este mês</small><b>${brl(mE)}</b></div><div><small>Orçamento/mês</small><b>${brl(oE)}</b></div><div><small>No ano</small><b>${brl(soma(lo.filter(l => String(l.data).startsWith(m0.slice(0, 4)))))}</b></div></div>
     ${oE ? `<div class="cons"><span class="${mE > oE ? 'est' : ''}" style="width:${Math.min(100, mE / oE * 100)}%"></span></div>` : ''}</a>`;
 }
 function tabEmpObra(id) {
