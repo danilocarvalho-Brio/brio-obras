@@ -4,7 +4,8 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '1.0.0';
+const APP_VERSAO = '1.1.0';
+const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
 const RESPONSAVEL = 'Danilo Carvalho';
@@ -1301,9 +1302,9 @@ async function telaConfig(app) {
   <div class="wrap">
     <div class="card"><h2 class="sec" style="margin-top:0">Sincronização com o PC (GitHub privado)</h2>
       <p class="muted">Com internet, o app envia sozinho dados e fotos ao repositório privado e recebe atualizações (ex.: unidades novas). Na rua, sem sinal, tudo fica salvo no ${NOME_AP} e sobe ao reconectar.</p>
-      <div class="row2"><div><label class="f">Usuário do GitHub</label><input class="i" id="c-owner" value="${esc(CFG.owner)}" autocapitalize="off" autocorrect="off"></div>
-      <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(CFG.repo || 'brio-obras-dados')}" autocapitalize="off" autocorrect="off"></div></div>
-      <label class="f">Token de acesso (fine-grained, só este repositório)</label><input class="i" id="c-token" type="password" value="${esc(CFG.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
+      <div class="row2"><div><label class="f">Usuário do GitHub</label><input class="i" id="c-owner" value="${esc(GH_OWNER)}" readonly style="background:#f3f2ef"></div>
+      <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(GH_REPO)}" readonly style="background:#f3f2ef"></div></div>
+      <label class="f">Token de acesso${CFG.token ? ` — o salvo termina em …${esc(CFG.token.slice(-4))}` : ' — nenhum salvo'}</label><input class="i" id="c-token" type="password" value="${esc(CFG.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="c-auto" ${CFG.auto ? 'checked' : ''} style="width:22px;height:22px"> Sincronizar automaticamente quando houver internet</label>
       <div class="acts"><button class="btn" onclick="salvarCfg()">Salvar</button><button class="btn gold" onclick="salvarCfg()">Sincronizar agora</button></div>
       <p class="muted">Última sincronização: <b>${CFG.ultimaSync ? fmtDH(new Date(CFG.ultimaSync).toISOString()) : 'nunca'}</b> · fotos aguardando envio: <b>${pend}</b></p>
@@ -1321,11 +1322,11 @@ async function telaConfig(app) {
   </div>`;
 }
 async function salvarCfg() {
-  CFG.owner = $('#c-owner').value.trim(); CFG.repo = $('#c-repo').value.trim(); CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked;
+  CFG.owner = GH_OWNER; CFG.repo = GH_REPO; CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked;
   if (!CFG.owner || !CFG.repo) return toast('Preencha o usuário do GitHub e o repositório de dados.');
   if (!CFG.token) return toast('Cole o token de acesso (começa com github_pat_).');
   if (!/^(github_pat_|ghp_)\w+$/.test(CFG.token)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
-  await DB.put('cfg', CFG); toast('Configuração salva. Sincronizando…'); syncAgora(true);
+  await DB.put('cfg', CFG); log(`Token salvo: termina em …${CFG.token.slice(-4)}`); toast('Configuração salva. Sincronizando…'); syncAgora(true);
 }
 
 /* ---------------- ZIP (sem compressão) ---------------- */
@@ -1549,7 +1550,7 @@ async function baixarTodasFotos() {
 async function iniciar() {
   await DB.abrir();
   const st = await DB.get('state'); if (st) S = st;
-  const cf = await DB.get('cfg'); if (cf) { CFG = { ...CFG, ...cf }; if (!CFG.owner) CFG.owner = 'danilocarvalho-Brio'; if (!CFG.repo) CFG.repo = 'brio-obras-dados'; }
+  const cf = await DB.get('cfg'); if (cf) CFG = { ...CFG, ...cf }; CFG.owner = GH_OWNER; CFG.repo = GH_REPO;
   if (!S.unidades.length && window.DADOS_INICIAIS) { S = mesclar(S, window.DADOS_INICIAIS); S.alterado = 0; } // 1ª abertura: 14 unidades aprovadas
   // unidades que passaram a ser acompanhadas por cronograma (Eleva): troca a versão antiga se ela ainda não foi usada
   (window.DADOS_INICIAIS ? window.DADOS_INICIAIS.unidades : []).filter(ehCrono).forEach(su => {
@@ -1573,7 +1574,7 @@ async function iniciar() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAgendar(1500); });
   setInterval(() => { if ((S.alterado || 0) > (CFG.ultimaSync || 0)) syncAgendar(100); }, 120000);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(e => console.warn(e)); let _rec = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (_rec || location.hash.startsWith('#/rel/')) return; _rec = true; location.reload(); }); }
   await render();
   syncAgendar(1200);
 }
