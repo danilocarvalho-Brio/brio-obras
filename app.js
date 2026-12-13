@@ -1305,7 +1305,7 @@ async function telaConfig(app) {
       <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(CFG.repo || 'brio-obras-dados')}" autocapitalize="off" autocorrect="off"></div></div>
       <label class="f">Token de acesso (fine-grained, só este repositório)</label><input class="i" id="c-token" type="password" value="${esc(CFG.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="c-auto" ${CFG.auto ? 'checked' : ''} style="width:22px;height:22px"> Sincronizar automaticamente quando houver internet</label>
-      <div class="acts"><button class="btn" onclick="salvarCfg()">Salvar</button><button class="btn gold" onclick="syncAgora(true)">Sincronizar agora</button></div>
+      <div class="acts"><button class="btn" onclick="salvarCfg()">Salvar</button><button class="btn gold" onclick="salvarCfg()">Sincronizar agora</button></div>
       <p class="muted">Última sincronização: <b>${CFG.ultimaSync ? fmtDH(new Date(CFG.ultimaSync).toISOString()) : 'nunca'}</b> · fotos aguardando envio: <b>${pend}</b></p>
       <div class="log" id="synclog">${esc(_log.join('\n') || 'Sem eventos nesta sessão.')}</div>
       <div class="acts"><button class="btn lt sm" onclick="baixarTodasFotos()">Baixar fotos que estão só na nuvem</button></div>
@@ -1321,8 +1321,11 @@ async function telaConfig(app) {
   </div>`;
 }
 async function salvarCfg() {
-  CFG.owner = $('#c-owner').value.trim(); CFG.repo = $('#c-repo').value.trim(); CFG.token = $('#c-token').value.trim(); CFG.auto = $('#c-auto').checked;
-  await DB.put('cfg', CFG); toast('Configuração salva.'); syncAgora(true);
+  CFG.owner = $('#c-owner').value.trim(); CFG.repo = $('#c-repo').value.trim(); CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked;
+  if (!CFG.owner || !CFG.repo) return toast('Preencha o usuário do GitHub e o repositório de dados.');
+  if (!CFG.token) return toast('Cole o token de acesso (começa com github_pat_).');
+  if (!/^(github_pat_|ghp_)\w+$/.test(CFG.token)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
+  await DB.put('cfg', CFG); toast('Configuração salva. Sincronizando…'); syncAgora(true);
 }
 
 /* ---------------- ZIP (sem compressão) ---------------- */
