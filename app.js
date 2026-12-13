@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.4.1';
+const APP_VERSAO = '3.4.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2353,22 +2353,19 @@ function propsSugerir(nome) {
     return { p, s };
   }).filter(x => x && x.s > 0).sort((a, b) => b.s - a.s || dataProp(b.p.data).localeCompare(dataProp(a.p.data)) || String(b.p.rev).localeCompare(String(a.p.rev))).slice(0, 4);
 }
-let _moSug = [], _moPropMan = false, _moNomeT = 0;
+let _moPropMan = false, _moNomeT = 0;
+// preenche em silêncio só a versão mais recente da proposta que combina com o nome (sem lista de sugestões)
+let _moAuto = '';
 function moNome() {
   clearTimeout(_moNomeT); _moNomeT = setTimeout(() => {
-    const el = $('#mo-sug'); if (!el) return;
-    _moSug = propsSugerir($('#mo-nome').value);
-    const atual = $('#mo-prop').value.trim().toUpperCase();
-    if (!_moPropMan && _moSug.length && (_moSug.length === 1 || _moSug[0].s > _moSug[1].s || /aprov/i.test(_moSug[0].p.status))) moProp(0, true);
-    el.innerHTML = _moSug.length ? `<small class="muted">Propostas que combinam com o nome:</small>` + _moSug.map(({ p }, i) => `<button type="button" class="psug ${codProp(p).toUpperCase() === ($('#mo-prop').value.trim().toUpperCase() || atual) ? 'on' : ''}" onclick="moProp(${i})"><b>${esc(codProp(p))}</b> <span class="pst ${/aprov/i.test(p.status) ? 'ok' : ''}">${esc(p.status || '—')}</span><span>${esc(p.cliente || '')}${p.data ? ` · ${esc(p.data)}` : ''}</span><small>${esc(p.obj || '')}</small></button>`).join('')
-      : (PROPS && $('#mo-nome').value.trim().length > 2 ? '<small class="muted">Nenhuma proposta do registro combina com esse nome. Digite o código, se houver.</small>' : '');
+    const pr = $('#mo-prop'); if (!pr || _moPropMan) return;
+    const s = propsSugerir($('#mo-nome').value);
+    if (!s.length) { if (_moAuto && pr.value === _moAuto) pr.value = ''; _moAuto = ''; return; }
+    const cod = s[0].p.cod;
+    const v = PROPS.filter(p => p.cod === cod && !/cancel|recus/i.test(p.status)).sort((a, b) => dataProp(b.data).localeCompare(dataProp(a.data)) || String(b.rev).localeCompare(String(a.rev)))[0] || s[0].p;
+    pr.value = _moAuto = codProp(v);
+    const cli = $('#mo-cli'); if (cli && !cli.value.trim()) cli.value = v.contratante || '';
   }, 250);
-}
-function moProp(i, auto) {
-  const x = _moSug[i]; if (!x) return; const p = x.p;
-  $('#mo-prop').value = codProp(p); if (!auto) _moPropMan = true;
-  const cli = $('#mo-cli'); if (cli && !cli.value.trim()) cli.value = p.contratante || '';
-  $$('#mo-sug .psug').forEach((b, k) => b.classList.toggle('on', k === i));
 }
 /* código da obra nas notas fiscais: sequência CO### (CO008 já foi usado antes do app) */
 function proxCodNota() {
@@ -2380,12 +2377,11 @@ const pctIn = v => v === '' || v == null ? '' : String(v).replace('.', ',');
 function modalObra(id) {
   const o = id ? finObra(id) : { cod: proxCodigo(), status: 'and', meta: '', imp: impPadrao(), codNota: proxCodNota() };
   const usados = new Set(finObras().filter(x => x.id !== id && x.uid).map(x => x.uid));
-  _moPropMan = !!o.proposta; _moSug = [];
+  _moPropMan = !!o.proposta; _moAuto = '';
   modal(`<div class="modal fm"><h3>${id ? 'Editar obra' : 'Nova obra'} <span class="cod">${esc(o.cod)}</span></h3>
     <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey" oninput="moNome()">
     <div class="row2"><div><label class="f">Proposta aprovada</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="preenchida pelo nome" oninput="_moPropMan=!!this.value.trim()"></div>
       <div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div></div>
-    <div id="mo-sug" class="psugs"></div>
     <div class="row2"><div><label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label class="f">Ligar ao acompanhamento</label><select class="i" id="mo-uid"><option value="">Nenhum</option>${unidadesOrdenadas().filter(u => !usados.has(u.id) || u.id === o.uid).map(u => `<option value="${u.id}" ${o.uid === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div></div>
     <div class="row2"><div><label class="f">Início</label><input class="i" type="date" id="mo-ini" value="${esc(o.ini || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mo-fim" value="${esc(o.fim || '')}"></div></div>
@@ -2397,7 +2393,7 @@ function modalObra(id) {
     <p class="muted fnota" style="margin-top:4px">Gerado automaticamente. O financeiro coloca na descrição da nota (ex.: “Cod. Obra ${esc(o.codNota || 'CO009')}”) e o app reconhece a obra sozinho ao ler a nota.</p>
     <label class="f">Observações</label><textarea class="i" id="mo-obs" style="min-height:60px">${esc(o.obs || '')}</textarea>
     <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
-  moCalc(); propsCarregar().then(() => { if ($('#mo-sug')) moNome(); });
+  moCalc(); propsCarregar().then(() => { if ($('#mo-prop')) moNome(); });
 }
 function moCalc() {
   const el = $('#mo-calc'); if (!el) return;
