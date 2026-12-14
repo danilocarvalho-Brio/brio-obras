@@ -885,3 +885,6 @@ html[data-ap=cel] .pqtop{grid-template-columns:1fr 1fr;gap:8px}html[data-ap=cel]
 .acid{display:grid;grid-template-columns:1fr 1fr;gap:2.5mm 6mm;padding:3mm 4mm;background:#f6f6f9;border-left:1.5mm solid #B1822A}.acid b{display:block;font-size:9.5pt;color:#111143}.acid span{display:block;font-size:8.5pt;color:#33354a}
 .actx{font-size:9.5pt;line-height:1.55;text-align:justify;color:#22243a;margin:4mm 0}.actb td{font-size:9pt;padding-top:1.6mm;padding-bottom:1.6mm}.actb tbody tr:nth-child(even) td{background:#f7f7fa}.acemp{font-size:7.5pt;color:#6b6e80}
 .acass{display:grid;grid-template-columns:1fr 1fr;gap:14mm;margin:16mm 6mm 4mm;text-align:center;page-break-inside:avoid}.acass .acl{display:block;border-top:1px solid #111143;margin-bottom:2mm}.acass b{display:block;font-size:9.5pt;color:#111143}.acass small{font-size:8pt;color:#6b6e80}
+/* v3.21 assinatura */
+.rass div,.acass>div{position:relative}.assimg{position:absolute;left:50%;bottom:calc(100% - 3mm);transform:translateX(-50%);height:17mm;max-width:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none}.rass{margin-top:22mm}
+.rass,.rass.rass2{row-gap:22mm!important}
