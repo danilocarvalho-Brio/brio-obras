@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.23.3';
+const APP_VERSAO = '3.24.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1876,8 +1876,14 @@ Object.assign(ICO, {
 const ehAdmin = () => CFG.perfil !== 'acomp';
 const HOME_OBRAS = () => ehAdmin() ? '/fda' : '/';
 const repoAcomp = id => 'brio-acomp-' + id;
-const CATS = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
-const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra' };
+const CATS = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiantamento de passagem', adsal: 'Adiantamento de salário' };
+const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiant. passagem', adsal: 'Adiant. salário' };
+/* adiantamentos (pedido do usuário, 14/12/2026): passagem ou salário, pedidos pela mesma tela do reembolso. O de salário é pago na sexta-feira da semana,
+   com pedido feito no mínimo 2 dias antes; não entram como custo da obra (são descontados do salário/folha). */
+const CATS_ADI = ['adpass', 'adsal'], rbAdi = r => CATS_ADI.includes(r && r.cat);
+const dowIso = iso => new Date(iso + 'T12:00:00').getDay();
+const sextaAdi = (base = isoDia()) => { let n = (5 - dowIso(base) + 7) % 7; if (n < 2) n += 7; return somaDias(base, n); }; // 1ª sexta com 2 dias de antecedência
+const AVISO_ADSAL = () => `O adiantamento de salário é pago na <b>sexta-feira</b> da semana e precisa ser pedido com no mínimo <b>2 dias de antecedência</b> (até quarta-feira). Pedido feito hoje: pago na sexta <b>${fmtD(sextaAdi())}</b>.`;
 const RB_ST = { pend: 'Aguardando aprovação', apr: 'Aprovado · a pagar', rec: 'Recusado', pago: 'Pago' };
 const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numBR = s => { s = String(s || '').replace(/[R$\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
@@ -1926,7 +1932,7 @@ function rbCentros() {
   return [...cs.map(c => ({ v: 'cc:' + c.id, nome: c.nome, uid: c.uid || '', ccId: c.id })),
     ...us.filter(u => !comCc.has(u.id)).map(u => ({ v: 'u:' + u.id, nome: u.nome, uid: u.id }))]; // obra ainda sem centro de custo no financeiro
 }
-const rbCCNome = r => { const c = r && r.ccId && (S.ccs || []).find(x => x.id === r.ccId); return c ? c.nome : nomeUnidade(r && r.uid); };
+const rbCCNome = r => { if (r && !r.ccId && !r.uid) return 'Sem obra'; const c = r && r.ccId && (S.ccs || []).find(x => x.id === r.ccId); return c ? c.nome : nomeUnidade(r && r.uid); };
 const rbCCKey = r => r.ccId ? 'cc:' + r.ccId : 'u:' + r.uid;
 const fornLista = () => { const vistos = new Set(); return (S.fornPub || []).filter(f => !f.del).sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).filter(f => { const k = normNome(f.nome); if (vistos.has(k)) return false; vistos.add(k); return true; }); }; // nunca repete o mesmo nome na lista
 function ccPublicar() { // administração com o financeiro aberto: atualiza a lista pública (só nomes)
@@ -2070,8 +2076,8 @@ async function avisarReembolsos() {
   const top = S.eu && S.eu.aviso; if (ehAdmin() || !top) return;
   const novos = rbs().filter(r => r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
   try {
-    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de reembolso para aprovação.`,
-      headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/reemb' } });
+    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de ${novos.every(rbAdi) ? 'adiantamento (' + [...new Set(novos.map(x => CATS[x.cat].replace('Adiantamento de ', '')))].join(' e ') + ')' : novos.some(rbAdi) ? 'reembolso/adiantamento' : 'reembolso'} para aprovação.`,
+      headers: { Title: novos.every(rbAdi) ? 'Brio - pedido de adiantamento' : 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/reemb' } });
     if (r.ok) { novos.forEach(x => { x.avisado = true; }); await DB.put('state', S); log('Financeiro avisado do novo pedido.'); }
   } catch (e) { log('Aviso ao financeiro não enviado agora (vai na próxima sincronização).'); }
 }
@@ -2437,7 +2443,7 @@ function rbLinha(r, admin) {
 function rbResumoCard() {
   const rs = rbs(), g = st => soma(rs.filter(r => r.status === st));
   return `<div class="card rbcard"><div class="rbh"><i>${ICO.recibo}</i><div><b>Meus reembolsos</b><span class="muted">Aguardando: <b>${brl(g('pend'))}</b> · Aprovado a receber: <b>${brl(g('apr'))}</b> · Recebido: <b>${brl(g('pago'))}</b></span></div></div>
-    <div class="acts"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Novo reembolso</button><button class="btn lt" onclick="ir('/reemb')">Ver meus pedidos</button></div></div>`;
+    <div class="acts"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/reemb')">Ver meus pedidos</button></div></div>`;
 }
 async function telaReembolsos(app) {
   const st = UI.rbSt || ''; const todos = rbs().sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado);
@@ -2445,7 +2451,7 @@ async function telaReembolsos(app) {
   const mes = mesDe(isoDia());
   app.innerHTML = topo({ titulo: 'Meus reembolsos', sub: `${eu().nome} · pedidos e situação`, voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} PDF</button>` }) + `
   <div class="wrap">
-    <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Novo pedido de reembolso</button><button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
+    <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
     <div class="kpis">
       <div class="kpi dest"><small>Aguardando aprovação</small><b>${brl(soma(g('pend')))}</b><span class="kv">${g('pend').length} pedido(s)</span></div>
       <div class="kpi"><small>Aprovado · a receber</small><b>${brl(soma(g('apr')))}</b></div>
@@ -2454,7 +2460,8 @@ async function telaReembolsos(app) {
     </div>
     <div class="chips" style="margin-top:14px">${[['', 'Todos'], ['pend', 'Aguardando'], ['apr', 'Aprovados'], ['pago', 'Pagos'], ['rec', 'Recusados']].map(([k, l]) => `<button class="chip ${st === k ? 'on' : ''}" onclick="UI.rbSt='${k}';render()">${l} (${k ? g(k).length : todos.length})</button>`).join('')}</div>
     ${ls.length ? `<div class="rbl">${ls.map(r => rbLinha(r, false)).join('')}</div>` : `<div class="card vazio">Nenhum pedido ${st ? 'nesta situação' : 'ainda'}.<br><br>Gastou com alguma obra (almoço, Uber, frete, material, mão de obra)? Toque em <b>Novo pedido de reembolso</b>, escolha a obra e tire a foto do comprovante.</div>`}
-    <p class="muted" style="margin-top:14px">Enquanto o pedido está aguardando aprovação, você pode corrigir ou excluir. Se for recusado, você recebe o aviso com o motivo: toque no pedido, ajuste e reenvie. Aprovado, ele fica travado. Os avisos chegam pelo app ntfy, no mesmo canal da agenda.</p>
+    <p class="muted" style="margin-top:14px">Adiantamento de passagem ou de salário: toque em <b>Pedir reembolso ou adiantamento</b> e marque a opção. ${AVISO_ADSAL()}</p>
+    <p class="muted" style="margin-top:8px">Enquanto o pedido está aguardando aprovação, você pode corrigir ou excluir. Se for recusado, você recebe o aviso com o motivo: toque no pedido, ajuste e reenvie. Aprovado, ele fica travado. Os avisos chegam pelo app ntfy, no mesmo canal da agenda.</p>
   </div>`;
 }
 let _rbCat = '', _rbFoto = null;
@@ -2468,13 +2475,16 @@ function modalReembolso(id) {
   if (r && !cs.some(c => c.v === rk)) cs.push({ v: rk, nome: rbCCNome(r) }); // pedido antigo: mantém o centro de custo dele
   if (r && r.fornId && !fl.some(f => f.id === r.fornId)) fl.push({ id: r.fornId, nome: r.fornNome || 'Fornecedor' });
   const mostra = c => c ? '' : 'style="display:none"';
-  modal(`<div class="modal"><h3>${r ? `Reembolso ${esc(r.num)}${r.adm ? ' · ' + esc(r.pessoaNome) : ''}` : 'Novo pedido de reembolso'}</h3>
+  const tp = r ? (rbAdi(r) ? r.cat : 'reemb') : 'reemb';
+  modal(`<div class="modal"><h3>${r ? `Pedido ${esc(r.num)}${r.adm ? ' · ' + esc(r.pessoaNome) : ''}` : 'Novo pedido'}</h3>
+    <label class="f">O que você está pedindo?</label><div class="chips rbtipos">${[['reemb', 'Reembolso de gasto'], ['adpass', 'Adiantamento de passagem'], ['adsal', 'Adiantamento de salário']].map(([k, l]) => `<button type="button" class="chip ${tp === k ? 'on' : ''}" data-t="${k}" ${dis} onclick="rbTipo('${k}')">${l}</button>`).join('')}</div>
+    <div id="rb-adsal-aviso" class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a${tp === 'adsal' ? '' : ';display:none'}">${AVISO_ADSAL()}</div>
     ${escr ? `<input type="hidden" id="rb-quem" value="${esc(meId)}"><p class="muted" style="margin:2px 0 8px">Pedido por <b>${esc((escr.find(p => p.id === meId) || {}).nome || agNome(meId))}</b> <span style="font-size:12px">(quem usa este aparelho · trocar na Agenda)</span></p>` : ''}
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Reembolsos</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
-    <div class="row2"><div><label class="f">Data do gasto</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" max="${isoDia()}" ${dis}></div>
+    <div class="row2"><div><label class="f" id="rb-data-l">${tp === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor'}</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" ${tp === 'reemb' ? `max="${isoDia()}"` : ''} ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
-    <label class="f">Centro de custo (obra)</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
-    <label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div>
+    <div id="rb-cc-box" ${mostra(tp !== 'adsal')}><label class="f" id="rb-cc-l">${tp === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div></div>
     <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
       <label class="f">Fornecedor do material *</label><select class="i" id="rb-forn" ${dis} onchange="$('#rb-fnovo').style.display=this.value==='novo'?'':'none'">
         <option value="">Escolha o fornecedor…</option>${fl.map(f => `<option value="${esc(f.id)}" ${r && r.fornId === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}
@@ -2487,7 +2497,7 @@ function modalReembolso(id) {
         <div><label class="f">Nome do responsável *</label><input class="i" id="rb-fn-resp" maxlength="80" value="${esc(fn.resp || '')}" ${dis}></div></div>
       </div>
     </div>
-    <label class="f">Descrição</label><input class="i" id="rb-desc" maxlength="140" placeholder="Ex.: almoço da equipe · Uber até a obra · frete de areia" value="${esc(r ? r.desc : '')}" ${dis}>
+    <label class="f">Descrição</label><input class="i" id="rb-desc" maxlength="140" placeholder="${tp === 'reemb' ? 'Ex.: almoço da equipe · Uber até a obra · frete de areia' : 'Ex.: passagem da semana · adiantamento quinzenal'}" value="${esc(r ? r.desc : '')}" ${dis}>
     <label class="f">Comprovante (foto da nota ou recibo)</label>
     <div class="rbfoto"><div id="rb-prev" class="muted">${r && r.fotoId ? `<a href="javascript:verComprovante('${r.id}')">Ver comprovante anexado</a>` : 'Nenhum comprovante anexado.'}</div>
       ${pode ? `<button class="btn lt sm" onclick="$('#rb-file').click()">${ICO.cam} ${r && r.fotoId ? 'Trocar foto' : 'Tirar foto / anexar'}</button><input type="file" id="rb-file" accept="image/*" hidden onchange="rbFotoSel(this.files[0])">` : ''}</div>
@@ -2496,6 +2506,15 @@ function modalReembolso(id) {
 }
 function rbAvisarEscr(r) { const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine) return;
   fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${r.pessoaNome} registrou o pedido de reembolso ${r.num} (${rbCCNome(r)}) para aprovação.`, headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } }).then(x => { if (x.ok) { r.avisado = true; } }).catch(() => {}); }
+function rbTipo(t) {
+  document.querySelectorAll('.rbtipos .chip').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  _rbCat = t === 'reemb' ? '' : t; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.remove('on'));
+  const sh = (s, v) => { const e = $(s); if (e) e.style.display = v ? '' : 'none'; };
+  sh('#rb-cats-box', t === 'reemb'); sh('#rb-forn-box', false); sh('#rb-cc-box', t !== 'adsal'); sh('#rb-adsal-aviso', t === 'adsal');
+  $('#rb-cc-l').textContent = t === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
+  const dt = $('#rb-data'); if (t === 'reemb') { dt.max = isoDia(); dt.min = ''; if (dt.value > isoDia()) dt.value = isoDia(); } else { dt.max = ''; if (t === 'adsal') { dt.min = sextaAdi(); dt.value = sextaAdi(); } else dt.min = isoDia(); }
+  $('#rb-desc').placeholder = t === 'reemb' ? 'Ex.: almoço da equipe · Uber até a obra · frete de areia' : 'Ex.: passagem da semana · adiantamento quinzenal';
+}
 function rbCat(k) { _rbCat = k; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); const fb = $('#rb-forn-box'); if (fb) fb.style.display = k === 'mat' ? '' : 'none'; } // fornecedor só para material
 async function rbFotoSel(file) {
   if (!file) return; const el = $('#rb-prev'); el.textContent = 'Processando a foto…';
@@ -2504,12 +2523,16 @@ async function rbFotoSel(file) {
 }
 async function rbSalvar(id) {
   const valor = numBR($('#rb-valor').value), data = $('#rb-data').value, sel = $('#rb-uid').value, desc = $('#rb-desc').value.trim();
-  if (!data) return toast('Informe a data do gasto.');
+  const adi = CATS_ADI.includes(_rbCat), r00 = id ? (S.reembolsos || []).find(x => x.id === id) : null;
+  if (!data) return toast(adi ? 'Informe a data em que precisa do valor.' : 'Informe a data do gasto.');
   if (!(valor > 0)) return toast('Informe o valor (ex.: 30,00).');
-  if (!sel) return toast('Escolha o centro de custo.');
+  if (!sel && !adi) return toast('Escolha o centro de custo.');
   if (!_rbCat) return toast('Escolha o tipo de custo.');
+  if (!adi && data > isoDia()) return toast('A data do gasto não pode ser no futuro.');
+  if (_rbCat === 'adsal' && !(r00 && r00.data === data) && (dowIso(data) !== 5 || data < sextaAdi())) return toast(`Adiantamento de salário é pago só na sexta-feira, pedido com 2 dias de antecedência. A próxima data possível é ${fmtD(sextaAdi())}.`, 5000);
+  if (_rbCat === 'adpass' && data < isoDia() && !(r00 && r00.data === data)) return toast('A data do adiantamento não pode ser no passado.');
   const ccId = sel.startsWith('cc:') ? sel.slice(3) : '', r0 = id ? (S.reembolsos || []).find(x => x.id === id) : null;
-  const uid = ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || (r0 && r0.uid) || '') : sel.slice(2);
+  const uid = _rbCat === 'adsal' || !sel ? '' : ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || (r0 && r0.uid) || '') : sel.slice(2);
   let forn = { fornId: '', fornNome: '', fornNovo: null }; // fornecedor: só no reembolso de material
   if (_rbCat === 'mat') {
     const fv = $('#rb-forn').value; if (!fv) return toast('Escolha o fornecedor do material (ou cadastre, se não estiver na lista).', 4000);
@@ -2536,7 +2559,7 @@ async function rbSalvar(id) {
     S.reembolsos.push(r);
   } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustado e reenviado para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
   else r.hist.push({ ts: agora(), txt: 'Pedido corrigido' });
-  Object.assign(r, { data, uid, ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
+  Object.assign(r, { data, uid, ccId: _rbCat === 'adsal' ? '' : ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
   if (forn.fornNovo) r.fornNovo = forn.fornNovo; else delete r.fornNovo;
   if (_rbFoto) {
     if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
@@ -2544,7 +2567,7 @@ async function rbSalvar(id) {
     f.path = `reembolsos/${p.id || 'equipe'}/${r.num}-${f.id}.jpg`; await DB.fotoPut(f); r.fotoId = f.id; _rbFoto = null;
   }
   if (ehAdmin() && !id) rbAvisarEscr(r);
-  tocar(r); salvar(); fecharModal(); toast(reenvio ? `Pedido ${r.num} reenviado para aprovação.` : id ? 'Pedido corrigido.' : `Pedido ${r.num} de ${brl(r.valor)} enviado para aprovação.`, 3200); render();
+  tocar(r); salvar(); fecharModal(); toast(reenvio ? `Pedido ${r.num} reenviado para aprovação.` : id ? 'Pedido corrigido.' : `Pedido ${r.num} de ${brl(r.valor)} enviado para aprovação.${r.cat === 'adsal' ? ' Pagamento na sexta ' + fmtD(r.data) + ', se aprovado.' : ''}`, 4000); render();
 }
 function rbExcluir(id) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r || !(r.status === 'pend' || (r.status === 'rec' && !ehAdmin()))) return;
@@ -2923,7 +2946,7 @@ const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
 function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos na linha "Reembolso" da obra vinculada
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
   const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid]; // v3.17: o centro de custo escolhido no pedido vale primeiro
-  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && oidDe(r)).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: oidDe(r), linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${r.pessoaNome || nomePessoa(r.pessoaId)}`, forn: r.fornNome || r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
+  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && !rbAdi(r) && oidDe(r)).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: oidDe(r), linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${r.pessoaNome || nomePessoa(r.pessoaId)}`, forn: r.fornNome || r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
 }
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
