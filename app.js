@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.22.1';
+const APP_VERSAO = '3.23.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -396,6 +396,7 @@ async function render() {
     else if (parts[0] === 'prop' && ehAdmin()) await propRota(app, parts);
     else if (parts[0] === 'equipe' && ehAdmin()) await telaEquipe(app);
     else if (parts[0] === 'reemb') await (ehAdmin() ? telaFinanceiro : telaReembolsos)(app);
+    else if (parts[0] === 'pagar') await telaCpag(app);
     else if (parts[0] === 'rel' && parts[1] === 'reemb') await relReembolsos(app);
     else if (parts[0] === 'rel' && parts[1] === 'fin' && ehAdmin()) await relFin(app);
     else if (parts[0] === 'rel' && parts[1] === 'emp' && parts[2] && ehAdmin()) await relEmp(app, parts[2]);
@@ -446,6 +447,7 @@ async function telaPainel(app) {
   <div class="wrap">
     ${!S.unidades.length ? `<div class="card vazio"><b>Nenhuma unidade carregada ainda.</b><br><br>Configure a sincronização para receber as unidades, ou importe um arquivo de dados.<br><br><button class="btn" onclick="ir('/config')">${ICO.gear} Abrir configurações</button></div>` : ''}
     ${!ehAdmin() && S.unidades.length ? rbResumoCard() : ''}
+    ${!ehAdmin() && S.unidades.length ? `<a class="mod" href="#/pagar" style="margin-bottom:12px"><i>${ICO.doc}</i><div><b>Contas a pagar</b><span>Nota ou boleto de compra para a Brio pagar (boleto, PIX, cartão ou faturado) · ${cps().filter(r => r.status === 'pend').length} aguardando</span></div><em>›</em></a>` : ''}
     ${!ehAdmin() && S.unidades.length ? `<a class="mod" href="#/cadfunc" style="margin-bottom:12px"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · antes do início da obra, confira e cadastre quem faltar</span></div><em>›</em></a>` : ''}
     <div class="janela"><b>${esc(jTxt)}</b><div class="bar"><span style="width:${j.pct}%"></span></div><span class="muted">${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}</span></div>
     <div class="kpis">
@@ -1711,7 +1713,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), cadFunc: mesclarLista(local.cadFunc, remoto.cadFunc), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), cpag: mesclarLista(local.cpag, remoto.cpag), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), cadFunc: mesclarLista(local.cadFunc, remoto.cadFunc), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
     assin: remoto.assin && (!local.assin || (remoto.assin.upd || 0) >= (local.assin.upd || 0)) ? remoto.assin : local.assin, equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
@@ -1837,7 +1839,7 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
-  await avisarReembolsos(); await avisarSupr(); await avisarDecisoes(); await assinCarregar(); await cadCarregar();
+  await avisarReembolsos(); await avisarCpag(); await avisarSupr(); await avisarDecisoes(); await cpAvisarDecisoes(); await assinCarregar(); await cadCarregar();
   if (ehAdmin()) { if (!S.pesq && S.unidades.some(obraConcluida)) await pesqCfg(); try { if ((await pesqColetar()).length) { S.alterado = agora(); await DB.put('state', S); setTimeout(() => syncAgora(false), 2500); } } catch (e) { } }
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
@@ -1992,19 +1994,19 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.cadFunc), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.cpag), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.cadFunc), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
-  const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
+  const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0, npg = ehAdmin() ? (S.cpag || []).filter(r => !r.del && r.status === 'pend').length : 0;
   const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
-  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/prop" ${on(/^prop/.test(rota))}>${ICO.doc} Propostas</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
-    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
+  return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/pagar" ${on(rota === 'pagar')}>${ICO.doc} Contas a pagar${npg ? `<em class="nb">${npg}</em>` : ''}</a><a href="#/prop" ${on(/^prop/.test(rota))}>${ICO.doc} Propostas</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
+    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/pagar" ${on(rota === 'pagar')}>${ICO.doc} Contas a pagar</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
 }
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(/^prop/.test(rota), "ir('/prop')", ICO.doc, 'Propostas') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
-    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
+    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(rota === 'pagar', "ir('/pagar')", ICO.doc, 'A pagar') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
 }
 function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -2034,21 +2036,21 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
-        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
-          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
+        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], cpag: S.cpag || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
+          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), cpag: (dados.cpag || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
-        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.cpag = m.cpag; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
         S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); S.cadFunc = mesclarLista(S.cadFunc, dados.cadFunc || []); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
-        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
+        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), cpag: ordId((S.cpag || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), cadFunc: ordId(S.cadFunc || []), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
@@ -2401,6 +2403,7 @@ async function telaInicio(app) {
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
       <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
+      <a class="mod" href="#/pagar"><i>${ICO.doc}</i><div><b>Contas a pagar</b><span>${(() => { const p = (S.cpag || []).filter(r => !r.del), a = p.filter(r => r.status === 'pend').length, b = p.filter(r => r.status === 'apr').length, v = p.filter(r => (r.status === 'pend' || r.status === 'apr') && r.venc && diasAte(r.venc) <= 2).length; return `<b>${a}</b> aguardando aprovação · ${b} aprovada(s) a pagar${v ? ` · <b style="color:var(--and)">${v} vence(m) até depois de amanhã</b>` : ''}`; })()}</span></div><em>›</em></a>
       <a class="mod" href="#/agenda"><i>${ICO.cal}</i><div><b>Agenda</b><span>${agResumoInicio()}</span></div><em>›</em></a>
       <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
       <a class="mod" href="#/cadfunc"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · base das listas de acesso das obras</span></div><em>›</em></a>
@@ -3863,13 +3866,13 @@ function modalLanc(id, oid, pre = {}) {
   if (!finObras().length) { toast('Cadastre uma obra (centro de custo) primeiro.'); return modalObra(); }
   const nt = _lcNota = pre.nota || null, dup = nt && nt.dups && nt.dups[0];
   const fornNota = nt ? (pessoaPorDoc(nt.prestDoc) || {}).nome || nt.prest : '';
-  const oidNota = nt && nt.codObra ? (obrasProj().find(o => String(o.codNota || '').toUpperCase() === nt.codObra.toUpperCase()) || {}).id : '';
+  const oidNota = nt ? sugerirObra(nt) : '';
   const l = id ? (FIN.lanc || []).find(x => x.id === id) : { data: (nt && nt.emis) || isoDia(), oid: oid || oidNota || (nt ? '' : UI.ultOid) || '', linha: pre.linha || (oid === EST_ID ? 'esc' : UI.ultLinha) || 'mat', pago: pre.pago !== false, forn: pre.pid ? (finPessoa(pre.pid) || {}).nome : fornNota, valor: nt ? nt.valor : '', desc: nt ? String(nt.desc || nt.servico || '').slice(0, 140) : '', doc: nt && nt.num ? `NF ${nt.num}` : '', venc: dup ? dup.venc : '' };
   _lcLinha = l.linha; _lcPago = l.pago !== false;
   const est = finEst(), obs = obrasProj().filter(o => o.status !== 'can' || o.id === l.oid);
   const nomes = [...new Set([...finPessoas().map(p => p.nome), ...finLancs().map(x => x.forn)].filter(Boolean))].slice(0, 200);
   modal(`<div class="modal fm"><h3>${id ? 'Editar lançamento' : nt ? 'Nota recebida' : 'Lançar gasto'}</h3>
-    ${nt ? `<div class="lido">✓ Lido da nota${nt.num ? ` nº ${esc(nt.num)}` : ''} de <b>${esc(nt.prest || '')}</b>${nt.dups && nt.dups.length > 1 ? ` · ${nt.dups.length} parcelas: serão lançadas separadas, cada uma com seu vencimento` : ''}. Confira, escolha a obra e a linha.</div>` : id ? '' : `<div class="lcimp"><button class="btn sm lt" onclick="$('#nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button>${inputNota('pag')}</div>`}
+    ${nt ? `<div class="lido">✓ Lido da nota${nt.num ? ` nº ${esc(nt.num)}` : ''} de <b>${esc(nt.prest || '')}</b>${nt.dups && nt.dups.length > 1 ? ` · ${nt.dups.length} parcelas: serão lançadas separadas, cada uma com seu vencimento` : ''}. Confira, escolha a obra e a linha.</div>${sugestaoHtml(nt, oidNota)}` : id ? '' : `<div class="lcimp"><button class="btn sm lt" onclick="$('#nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button>${inputNota('pag')}</div>`}
     <div class="row2"><div><label class="f">Data</label><input class="i" type="date" id="lc-data" value="${esc(l.data)}"></div>
       <div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="lc-val" inputmode="decimal" value="${valBR(l.valor)}" placeholder="0,00"></div></div></div>
     <label class="f">Centro de custo</label><select class="i" id="lc-obra" onchange="lcObraMudou()"><option value="">Escolha…</option>${est ? `<optgroup label="Estrutura (custos fixos)"><option value="${EST_ID}" ${l.oid === EST_ID ? 'selected' : ''}>${esc(est.cod)} · ${esc(est.nome)}</option></optgroup>` : ''}<optgroup label="Obras">${obs.map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</optgroup></select>
@@ -4161,7 +4164,7 @@ async function relEmp(app, pid) {
 
 /* ================= NOTAS FISCAIS, BOLETOS, CONTAS A PAGAR E A RECEBER ================= */
 /* Tudo é lido no próprio aparelho: nenhuma nota ou boleto é enviado a serviço externo. */
-const ehBrio = (nome, doc) => /\bBRIO\b/i.test(nome || '') || String(doc || '').replace(/\D/g, '') === '69640675000100';
+const ehBrio = (nome, doc) => /\bBRIO\b/i.test(nome || '') || ['69640675000100', '54033726000150'].includes(String(doc || '').replace(/\D/g, ''));
 const numNota = s => { const m = String(s || '').match(/-?[\d.]*\d,\d{2}/); return m ? +m[0].replace(/\./g, '').replace(',', '.') : (/^\d+(\.\d+)?$/.test(String(s || '').trim()) ? +s : 0); };
 const dataNota = s => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`; const n = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})/); return n ? n[0] : ''; };
 const somaDias = (iso, d) => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() + d); return isoDia(x); };
@@ -4242,6 +4245,9 @@ function lerDanfse(itens) {
     desc: abaixo(achar(/^Descri[çc][ãa]o do Servi[çc]o$/i), true),
     inf: (tudo.split(/INFORMA[ÇC][ÕO]ES COMPLEMENTARES/i)[1] || '').split('\n').slice(0, 4).join(' '),
   };
+  { const lbE = hTom ? it.filter(x => /^Endere[çc]o$/i.test(x.t) && x.y < hTom.y && (!(hInt || hServ) || x.y > (hInt || hServ).y)).sort((a, b) => b.y - a.y)[0] : null; r.tomaEnd = abaixo(lbE); const lbC = hTom ? it.filter(x => /C[óo]digo IBGE \/ CEP/i.test(x.t) && x.y < hTom.y && (!(hInt || hServ) || x.y > (hInt || hServ).y)).sort((a, b) => b.y - a.y)[0] : null; r.tomaCep = (abaixo(lbC).split('/')[1] || '').trim(); }
+  r.obraEnd = ((r.inf + ' ' + r.desc).match(/(?:Endere[çc]o(?: da Obra)?|(?<!C[óo]d(?:igo)?\.?\s{0,2})\bOBRA)\s*:\s*((?!CO\d)[^;|]+(?:;[^;|]+)?)/i) || [])[1] || '';
+  if (!/\d{11}/.test(String(r.prestDoc).replace(/\D/g, ''))) { const reDoc = /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}/, d1 = ((tudo.split(/PRESTADOR \/ FORNECEDOR|PRESTADOR DO SERVI[ÇC]O|EMITENTE DA NFS-?e/i)[1] || '').match(reDoc) || [])[0], ch = (tudo.match(/\b\d{7}\d{2}(\d{14})\d{20,}/) || [])[1]; r.prestDoc = d1 || (ch ? ch.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : r.prestDoc); } // o rótulo "Prestador" do topo (situação da nota) confundia a busca
   if (!r.valor) { const m = tudo.match(/VALOR (?:TOTAL|L[ÍI]QUIDO)[^\n]*\n?[^\n]*?R\$\s*([\d.]+,\d{2})/i); if (m) r.valor = numNota(m[1]); }
   r.codObra = ((r.inf + ' ' + r.desc).match(/C[óo]d(?:igo)?\.?\s*(?:da\s*)?Obra\s*:?\s*([A-Z0-9][\w./-]*)/i) || [])[1] || '';
   r.txt = tudo; return r;
@@ -4264,15 +4270,56 @@ async function lerNotaArquivo(f) {
   if (nome.endsWith('.pdf') || /pdf/.test(f.type)) { const it = await pdfItens(await f.arrayBuffer()); if (!it.length) throw new Error('este PDF não tem texto (parece digitalizado/foto). Preencha os campos à mão.'); return lerDanfse(it); }
   throw new Error('envie o PDF ou o XML da nota');
 }
-/* sugere a obra: código da obra na nota → cliente → nome */
-function sugerirObra(r) {
-  const obs = obrasProj().filter(o => o.status !== 'can'), norm = s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  if (r.codObra) { const o = obs.find(o => norm(o.codNota) === norm(r.codObra) || norm(o.cod) === norm(r.codObra) || norm(o.proposta) === norm(r.codObra)); if (o) return o.id; }
-  const cli = norm(r.toma), pal = cli.split(/\W+/).filter(w => w.length > 3 && !/^(LTDA|EIRELI|SISTEMA|ENSINO|EDUCACAO|EDUCACIONAL|SERVICOS|COMERCIO)$/.test(w));
-  const cand = obs.filter(o => pal.some(w => norm(o.cliente).includes(w) || norm(o.nome).includes(w)));
-  return cand.length === 1 ? cand[0].id : '';
+/* v3.23 (14/12/2026): sugere a obra somando indícios, não só o "Cod. Obra".
+   O usuário reclamou que a nota entrava em outra obra. Causa: a Brio emite por DUAS empresas (Brio Engenharia 54.033.726 e
+   Brio Gestão de Projetos 69.640.675), cada uma com a sua sequência de "Cod. Obra" no emissor (CO002, CO008, CO069…), e o app
+   gerava os próprios CO009, CO010… e comparava só o código, sem olhar quem emitiu: um código igual de outra empresa (ou um
+   aprendido errado, que nunca era corrigido) mandava a nota para outra obra.
+   Agora: código só vale junto com o CNPJ de quem emitiu (aprendido a cada nota salva, e corrigido quando o usuário troca a obra);
+   a descrição, as informações complementares e o endereço da nota contam (nome da unidade, bairro, CEP, rua, código da proposta);
+   e, se o resultado for duvidoso, o app NÃO escolhe sozinho: mostra as opções. */
+const _nNorm = s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const _nGen = new Set('DE DA DO DAS DOS E EM NA NO OBRA OBRAS REFORMA REFORMAS UNIDADE ESCOLA COLEGIO INFANTIL SISTEMA ENSINO EDUCACAO EDUCACIONAL LTDA SA S A EIRELI SERVICO SERVICOS EXECUCAO PROJETO PROJETOS FIM ANO FERIAS MEIO RJ RIO JANEIRO RUA AV AVENIDA ESTRADA N BRIO ENGENHARIA GESTAO CIVIL MANUTENCAO GERAL'.split(' '));
+const _nPal = s => _nNorm(s).split(' ').filter(w => w.length > 2 && !_nGen.has(w) && !/^\d+$/.test(w));
+const _nDig = s => String(s || '').replace(/\D/g, '');
+const chaveCodNota = (prestDoc, cod) => cod ? `${_nDig(prestDoc) || '?'}|${String(cod).toUpperCase()}` : '';
+function rankObras(r) {
+  const obs = obrasProj().filter(o => o.status !== 'can');
+  const texto = _nNorm([r.desc, r.inf, r.servico, r.obraEnd].join(' ')), endT = _nNorm([r.tomaEnd, r.obraEnd].join(' ')), tudo = texto + ' ' + endT;
+  const ceps = new Set((String([r.tomaEnd, r.obraEnd, r.inf, r.tomaCep].join(' ')).match(/\d{2}\.?\d{3}-?\d{3}/g) || []).map(_nDig));
+  const chave = chaveCodNota(r.prestDoc, r.codObra), toma = _nPal(r.toma);
+  const out = obs.map(o => {
+    const u = o.uid ? unidade(o.uid) : null, mot = []; let pts = 0;
+    if (chave && (o.codsNota || []).includes(chave)) { pts += 60; mot.push(`código ${r.codObra} já usado nesta obra`); }
+    else if (r.codObra && String(o.codNota || '').toUpperCase() === r.codObra.toUpperCase()) { const nn = +(r.codObra.match(/\d+/) || [0])[0]; pts += nn > 8 ? 40 : 10; mot.push(`código ${r.codObra}`); } // CO009+ são gerados pelo app e postos na nota de propósito; CO008 e anteriores vêm de antes do app e se repetem
+    if (o.proposta && tudo.includes(_nNorm(o.proposta))) { pts += 60; mot.push(`proposta ${o.proposta}`); }
+    const nomes = [o.nome, u && u.nome].filter(Boolean), pal = [...new Set(nomes.flatMap(_nPal))];
+    const achou = pal.filter(w => new RegExp(`\\b${w}\\b`).test(tudo));
+    if (achou.length) { pts += Math.min(45, achou.length * 18); mot.push(`“${achou.join(' ').toLowerCase()}” na nota`); }
+    if (u) {
+      if (u.cep && ceps.has(_nDig(u.cep))) { pts += 40; mot.push('CEP da unidade'); }
+      const rua = _nPal(u.endereco).slice(0, 3); if (rua.length && rua.every(w => endT.includes(w))) { pts += 30; mot.push('endereço da unidade'); }
+      const b = _nPal(u.bairro); if (b.length && b.every(w => new RegExp(`\\b${w}\\b`).test(tudo))) { pts += 12; mot.push('bairro'); }
+    }
+    const cli = _nPal(o.cliente || (u && u.contratante) || ''); const cliOk = toma.length && cli.some(w => toma.includes(w));
+    if (cliOk) { pts += 8; mot.push('mesmo cliente'); } else if (toma.length && cli.length) pts -= 25; // cliente diferente do tomador: quase certeza que não é
+    if (r.valor && +o.valor && Math.abs(+o.valor - r.valor) < 0.01) { pts += 6; mot.push('mesmo valor da obra'); }
+    return { o, pts, mot };
+  }).filter(x => x.pts > 0).sort((a, b) => b.pts - a.pts);
+  return out;
 }
-async function importarNota(f, destino) {
+function sugerirObra(r) {
+  const rk = rankObras(r); r._rank = rk.slice(0, 4);
+  if (!rk.length) return '';
+  const [a, b] = rk; return a.pts >= 20 && (!b || a.pts - b.pts >= 12) ? a.o.id : '';
+}
+function aprenderCodNota(oid, prestDoc, cod) { // a nota salva ensina: este código desta empresa é desta obra (e de nenhuma outra)
+  const k = chaveCodNota(prestDoc, cod); if (!k || !oid) return;
+  (FIN.obras || []).forEach(o => { if (o.id !== oid && (o.codsNota || []).includes(k)) { o.codsNota = o.codsNota.filter(x => x !== k); o.upd = agora(); } });
+  const o = finObra(oid); if (o && !(o.codsNota || []).includes(k)) { o.codsNota = [...(o.codsNota || []), k]; o.upd = agora(); }
+}
+const sugestaoHtml = (r, oid) => { const rk = r && r._rank || []; if (!rk.length) return '<div class="lido" style="background:#fff7e6;border-color:#f0d9a8;color:#7a5200">Não deu para identificar a obra pela nota (descrição e endereço não citam nenhuma obra cadastrada). Escolha a obra abaixo: o app aprende o código desta nota.</div>';
+  const a = rk[0]; return oid ? `<div class="muted" style="font-size:12.5px;margin-top:4px">Obra sugerida por: ${esc(a.mot.join(' · '))}.</div>` : `<div class="lido" style="background:#fff7e6;border-color:#f0d9a8;color:#7a5200">Ficou em dúvida entre: ${rk.slice(0, 3).map(x => `<b>${esc(x.o.nome)}</b> (${esc(x.mot.join(', ') || 'indício fraco')})`).join(' · ')}. Escolha a obra certa abaixo.</div>`; };async function importarNota(f, destino) {
   if (!f) return; toast('Lendo a nota…');
   try {
     const r = await lerNotaArquivo(f);
@@ -4308,19 +4355,19 @@ function modalReceb(id, nota, oidPre) {
     <label class="f">Cliente</label><input class="i" id="rc-cli" value="${esc(r.cliente || '')}">
     <div class="row2"><div><label class="f">Valor medido / faturado</label><div class="money"><span>R$</span><input class="i" id="rc-val" inputmode="decimal" value="${valBR(r.valor)}" placeholder="0,00"></div></div>
       <div><label class="f">Previsão de pagamento *</label><input class="i" type="date" id="rc-prev" value="${esc(r.prev || '')}"></div></div>
-    <label class="f">Obra${r.codObra && !o ? ` <span class="muted">(nenhuma obra com o código ${esc(r.codObra)}; escolha e o app aprende)</span>` : ''}</label><select class="i" id="rc-obra"><option value="">Escolha a obra…</option>${obrasProj().filter(x => x.status !== 'can' || x.id === r.oid).map(x => `<option value="${x.id}" ${r.oid === x.id ? 'selected' : ''}>${esc(x.cod)} · ${esc(x.nome)}${x.cliente ? ` (${esc(x.cliente)})` : ''}</option>`).join('')}</select>
+    <label class="f">Obra</label>${nota ? sugestaoHtml(nota, r.oid) : ''}<select class="i" id="rc-obra"><option value="">Escolha a obra…</option>${obrasProj().filter(x => x.status !== 'can' || x.id === r.oid).map(x => `<option value="${x.id}" ${r.oid === x.id ? 'selected' : ''}>${esc(x.cod)} · ${esc(x.nome)}${x.cliente ? ` (${esc(x.cliente)})` : ''}</option>`).join('')}</select>
     <label class="f">Descrição</label><input class="i" id="rc-desc" value="${esc(r.desc || '')}" placeholder="Ex.: 1ª medição">
     <div class="row2"><div><label class="f">Nº da nota</label><input class="i" id="rc-num" value="${esc(r.num || '')}"></div><div><label class="f">Emissão</label><input class="i" type="date" id="rc-emis" value="${esc(r.emis || '')}"></div></div>
     ${id ? `<label class="f">Recebimento</label><div class="row2"><div><div class="chips rcq"><button class="chip ${!r.rec ? 'on' : ''}" onclick="$$('.rcq .chip').forEach((b,i)=>b.classList.toggle('on',i===0))">A receber</button><button class="chip ${r.rec ? 'on' : ''}" onclick="$$('.rcq .chip').forEach((b,i)=>b.classList.toggle('on',i===1));if(!$('#rc-drec').value)$('#rc-drec').value=isoDia()">Recebido</button></div></div><div><input class="i" type="date" id="rc-drec" value="${esc(r.dRec || '')}" title="Data do recebimento"></div></div>` : ''}
-    <div class="acts">${id ? `<button class="btn red" onclick="excluirReceb('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarReceb('${id || ''}','${esc(r.codObra || '')}','${r.fonte || ''}')">Salvar</button></div></div>`);
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirReceb('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarReceb('${id || ''}','${esc(r.codObra || '')}','${r.fonte || ''}','${esc(nota ? nota.prestDoc || '' : r.prestDoc || '')}')">Salvar</button></div></div>`);
 }
-function salvarReceb(id, codObra, fonte) {
+function salvarReceb(id, codObra, fonte, prestDoc) {
   const valor = numBR($('#rc-val').value), prev = $('#rc-prev').value, oid = $('#rc-obra').value;
   if (!(valor > 0)) return toast('Informe o valor.'); if (!prev) return toast('Informe a previsão de pagamento.');
   let r = id ? FIN.receb.find(x => x.id === id) : null; if (!r) { r = { id: novoId(), criado: agora(), fonte }; FIN.receb = FIN.receb || []; FIN.receb.push(r); }
   const q = $('.rcq .chip.on'), rec = q ? q.textContent === 'Recebido' : !!r.rec;
-  Object.assign(r, { cliente: $('#rc-cli').value.trim(), valor, prev, oid, desc: $('#rc-desc').value.trim(), num: $('#rc-num').value.trim(), emis: $('#rc-emis').value, codObra: codObra || r.codObra || '', rec, dRec: rec ? ($('#rc-drec') ? $('#rc-drec').value || isoDia() : isoDia()) : '', upd: agora() });
-  if (oid && r.codObra) { const o = finObra(oid); if (o && !o.codNota) { o.codNota = r.codObra; o.upd = agora(); } }
+  Object.assign(r, { cliente: $('#rc-cli').value.trim(), valor, prev, oid, desc: $('#rc-desc').value.trim(), num: $('#rc-num').value.trim(), emis: $('#rc-emis').value, codObra: codObra || r.codObra || '', rec, dRec: rec ? ($('#rc-drec') ? $('#rc-drec').value || isoDia() : isoDia()) : '', prestDoc: prestDoc || r.prestDoc || '', upd: agora() });
+  if (oid && r.codObra) aprenderCodNota(oid, r.prestDoc, r.codObra);
   finSalvar(); fecharModal(); toast(rec ? 'Recebimento registrado.' : `A receber: ${brl(valor)} em ${fmtD(prev)}.`, 3000); render();
 }
 function excluirReceb(id) { if (!confirm('Excluir esta conta a receber?')) return; const r = FIN.receb.find(x => x.id === id); r.del = true; r.upd = agora(); finSalvar(); fecharModal(); render(); }
@@ -4406,7 +4453,7 @@ function copiarLinha(b) { (navigator.clipboard ? navigator.clipboard.writeText(b
 let _finAvisoInfo = '', _agUlt = '';
 async function finAgendarAvisos() {
   if (!finAberto() || !ghOk() || !navigator.onLine || (typeof ehAdmin === 'function' && !ehAdmin())) return;
-  const it = [...finAPagar().filter(l => l.venc).map(l => ({ t: 'bol', d: l.venc })), ...finReceb().filter(r => !r.rec && r.prev).map(r => ({ t: 'rec', d: r.prev }))]
+  const it = [...finAPagar().filter(l => l.venc).map(l => ({ t: 'bol', d: l.venc })), ...(S.cpag || []).filter(r => !r.del && (r.status === 'pend' || r.status === 'apr') && r.venc).map(r => ({ t: 'bol', d: r.venc })), ...finReceb().filter(r => !r.rec && r.prev).map(r => ({ t: 'rec', d: r.prev }))]
     .sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
   const c = JSON.stringify(it); if (c === _agUlt) return;
   try {
@@ -5330,6 +5377,207 @@ function acCadIncluir(uid) {
   const a = acGarantir(uid), ids = [...document.querySelectorAll('.cfpick input:checked:not(:disabled)')].map(i => i.value); let n = 0;
   ids.forEach(id => { const p = cfLs().find(x => x.id === id); if (!p) return; a.pessoas.push({ id: novoId(), nome: p.nome, doc: p.doc, funcao: p.funcao || '', empresa: p.empresa || '', hor: '' }); n++; });
   if (n) acAlterou(a); fecharModal(); render(); toast(`${n} pessoa(s) incluída(s).${ids.some(id => !(cfLs().find(x => x.id === id) || {}).funcao) ? ' Confira as funções em branco.' : ''}`);
+}
+
+/* ================= CONTAS A PAGAR DA EQUIPE (v3.23, pedido do usuário em 14/12/2026) =================
+   Todos (equipe de campo, Danilo e financeiro) sobem notas e boletos de compras das obras para pagar.
+   S.cpag [{id, num, pessoaId, pessoaNome, uid, ccId, forma: boleto|pix|cartao|faturado, valor, data, venc, prazo, bol, pix, link,
+            forn, nf, desc, fotoId, status: pend|apr|pago|rec, decisao, pagoEm, motivo, hist, avisado, avisoDec}]
+   - Quem envia escolhe a forma: BOLETO (linha digitável: o app lê valor e vencimento), PIX (chave ou copia e cola),
+     CARTÃO, ou FATURADO (prazo em dias: o vencimento sai da data do pedido + prazo).
+   - Danilo e o financeiro são avisados no celular (mesmo canal dos reembolsos), sem valores na mensagem, com a forma e o vencimento.
+   - Na hora de pagar, o código de barras e a chave PIX aparecem separados, com botão de copiar.
+   - Vencimentos (todas as formas) entram na rotina diária de avisos (vence amanhã / hoje / vencido).
+   - A equipe vê só o que ela enviou; a administração vê tudo. Nada disso abre o cofre do financeiro. */
+const CP_FORMAS = { boleto: 'Boleto', pix: 'PIX', cartao: 'Cartão', faturado: 'Faturado' };
+const CP_ST = { pend: 'Aguardando aprovação', apr: 'Aprovado · a pagar', rec: 'Recusado', pago: 'Pago' };
+const cps = () => (S.cpag || []).filter(r => !r.del && (ehAdmin() || r.pessoaId === eu().id));
+const cpTag = r => `<span class="rbst rb-${r.status}">${CP_ST[r.status] || r.status}</span>`;
+const cpVence = r => r.venc ? (r.status === 'pago' ? `vencia ${fmtD(r.venc)}` : diasAte(r.venc) < 0 ? `<b style="color:var(--red,#b3261e)">venceu ${fmtD(r.venc)}</b>` : diasAte(r.venc) === 0 ? '<b style="color:var(--and,#b1822a)">vence hoje</b>' : `vence ${fmtD(r.venc)}`) : 'sem vencimento';
+const pixTipo = k => { const s = String(k || '').trim(), d = s.replace(/\D/g, ''); if (/^000201/.test(s)) return 'PIX copia e cola'; if (/@/.test(s)) return 'e-mail'; if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s)) return 'chave aleatória'; if (/^\+?55|^\(?\d{2}\)?\s?9/.test(s) && d.length >= 10 && d.length <= 13 && !/[.\/]/.test(s)) return 'telefone'; if (d.length === 14) return 'CNPJ'; if (d.length === 11) return 'CPF'; return 'chave'; };
+const cpAPagar = () => cps().filter(r => r.status === 'pend' || r.status === 'apr');
+
+async function telaCpag(app) {
+  const st = UI.cpSt || '', todos = cps().sort((a, b) => (a.status === 'pago') - (b.status === 'pago') || String(a.venc || '9').localeCompare(String(b.venc || '9')) || b.criado - a.criado);
+  const ls = todos.filter(r => !st || r.status === st), g = s => todos.filter(r => r.status === s), adm = ehAdmin();
+  const venc7 = cpAPagar().filter(r => r.venc && diasAte(r.venc) <= 7);
+  app.innerHTML = topo({ titulo: 'Contas a pagar', sub: adm ? 'Notas e boletos enviados pela equipe, por você e pelo financeiro' : `${eu().nome} · notas e boletos das obras para a Brio pagar`, voltar: adm ? '/' : HOME_OBRAS() }) + `
+  <div class="wrap">
+    <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="cpModal()">${ICO.plus} Nova conta a pagar</button></div>
+    <div class="kpis">
+      <div class="kpi dest"><small>Aguardando aprovação</small><b>${brl(soma(g('pend')))}</b><span class="kv">${g('pend').length} conta(s)</span></div>
+      <div class="kpi"><small>Aprovado · a pagar</small><b>${brl(soma(g('apr')))}</b><span class="kv">${g('apr').length} conta(s)</span></div>
+      <div class="kpi"><small>Vence em até 7 dias</small><b>${brl(soma(venc7))}</b><span class="kv">${venc7.length} conta(s)</span></div>
+      <div class="kpi"><small>Pago</small><b>${brl(soma(g('pago')))}</b></div>
+    </div>
+    <div class="chips" style="margin-top:14px">${[['', 'Todas'], ['pend', 'Aguardando'], ['apr', 'A pagar'], ['pago', 'Pagas'], ['rec', 'Recusadas']].map(([k, l]) => `<button class="chip ${st === k ? 'on' : ''}" onclick="UI.cpSt='${k}';render()">${l} (${k ? g(k).length : todos.length})</button>`).join('')}</div>
+    ${ls.length ? `<div class="rbl">${ls.map(r => cpLinha(r)).join('')}</div>` : `<div class="card vazio">Nenhuma conta ${st ? 'nesta situação' : 'ainda'}.<br><br>Comprou material ou serviço para uma obra e a Brio precisa pagar? Toque em <b>Nova conta a pagar</b>, escolha a obra, a forma de pagamento (boleto, PIX, cartão ou faturado) e anexe a foto da nota.</div>`}
+    <p class="muted" style="margin-top:14px">${adm ? 'Toque na conta para ver o código de barras ou a chave PIX separados, com botão de copiar. Vencimentos entram no aviso diário do celular.' : 'Enquanto a conta está aguardando aprovação, você pode corrigir ou excluir. Se for recusada, você recebe o aviso com o motivo: toque na conta, ajuste e reenvie.'}</p>
+  </div>`;
+}
+function cpLinha(r) {
+  const adm = ehAdmin();
+  return `<div class="rb rb-${r.status}" onclick="${adm ? `cpVer('${r.id}')` : `cpModal('${r.id}')`}">
+    <div class="rbv"><b>${brl(r.valor)}</b><small>${cpVence(r)}</small></div>
+    <div class="rbc"><b>${esc(r.forn || r.desc || 'Conta a pagar')}</b>
+      <div class="muted"><span class="ctag">${CP_FORMAS[r.forma] || ''}${r.forma === 'faturado' && r.prazo ? ' ' + r.prazo + ' dias' : ''}</span> ${esc(rbCCNome(r))} · ${esc(r.num)}${r.nf ? ' · NF ' + esc(r.nf) : ''}${adm ? ' · ' + esc(r.pessoaNome || '') : ''}</div>
+      ${r.desc && r.forn ? `<div class="muted" style="font-size:12.5px">${esc(r.desc)}</div>` : ''}
+      ${r.status === 'rec' && r.motivo ? `<div class="nc-badge" style="font-size:13px">Motivo: ${esc(r.motivo)}</div>` : ''}</div>
+    <div class="rba">${cpTag(r)}${adm && (r.status === 'pend' || r.status === 'apr') && (r.bol || r.pix) ? `<button class="chip" onclick="event.stopPropagation();${r.bol ? `copiarLinha('${esc(String(r.bol).replace(/\D/g, ''))}')` : `copiar('${esc(r.pix)}')`}">${r.bol ? 'Copiar código' : 'Copiar PIX'}</button>` : ''}</div>
+  </div>`;
+}
+let _cpForma = '', _cpFoto = null;
+function cpModal(id) {
+  const r = id ? (S.cpag || []).find(x => x.id === id) : null, pode = !r || r.status === 'pend' || r.status === 'rec' || ehAdmin(), dis = pode ? '' : 'disabled';
+  const cs = rbCentros(), rk = r ? rbCCKey(r) : ''; if (r && !cs.some(c => c.v === rk)) cs.push({ v: rk, nome: rbCCNome(r) });
+  if (!cs.length) return toast('Sincronize primeiro para receber as suas obras.');
+  _cpForma = r ? r.forma : ''; _cpFoto = null; const fl = fornLista();
+  modal(`<div class="modal"><h3>${r ? `Conta ${esc(r.num)}` : 'Nova conta a pagar'}</h3>
+    ${r ? `<p style="margin:4px 0 10px">${cpTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p>` : ''}` : `<p class="muted" style="margin:6px 0">Nota ou boleto de compra/serviço de uma obra para a Brio pagar. Danilo e o financeiro recebem o aviso no celular.</p>`}
+    <div class="lcimp" style="margin-bottom:6px">${pode ? `<button class="btn sm lt" onclick="$('#cp-nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button><input type="file" id="cp-nf-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden onchange="cpLerNota(this.files[0]);this.value=''"><span class="muted" id="cp-nf-dica" style="font-size:12.5px"></span>` : ''}</div>
+    <label class="f">Obra (centro de custo) *</label><select class="i" id="cp-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
+    <div class="row2"><div><label class="f">Fornecedor *</label><input class="i" id="cp-forn" list="cp-fl" maxlength="120" value="${esc(r ? r.forn : '')}" ${dis}><datalist id="cp-fl">${fl.map(f => `<option value="${esc(f.nome)}">`).join('')}</datalist></div>
+      <div><label class="f">Nº da nota</label><input class="i" id="cp-nf" maxlength="30" value="${esc(r ? r.nf || '' : '')}" placeholder="opcional" ${dis}></div></div>
+    <label class="f">O que foi comprado *</label><input class="i" id="cp-desc" maxlength="140" value="${esc(r ? r.desc : '')}" placeholder="Ex.: 40 sacos de argamassa AC-III · locação de andaime" ${dis}>
+    <div class="row2"><div><label class="f">Valor *</label><input class="i" id="cp-val" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div>
+      <div><label class="f">Data do pedido / nota</label><input class="i" type="date" id="cp-data" value="${r ? r.data : isoDia()}" onchange="cpPrazo()" ${dis}></div></div>
+    <label class="f">Forma de pagamento *</label><div class="chips cpf">${Object.entries(CP_FORMAS).map(([k, l]) => `<button type="button" class="chip ${_cpForma === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="cpForma('${k}')">${l}</button>`).join('')}</div>
+    <div id="cp-box-boleto" ${_cpForma === 'boleto' ? '' : 'style="display:none"'}><label class="f">Linha digitável do boleto *</label><input class="i" id="cp-bol" inputmode="numeric" value="${esc(fmtLinha(r ? r.bol || '' : ''))}" placeholder="Cole ou digite os números: o app lê valor e vencimento" oninput="cpBol(this.value)" ${dis}><div class="lcd" id="cp-bol-dica"></div></div>
+    <div id="cp-box-pix" ${_cpForma === 'pix' ? '' : 'style="display:none"'}><label class="f">Chave PIX do fornecedor * <span class="muted">(CNPJ, CPF, e-mail, telefone, aleatória ou PIX copia e cola)</span></label><input class="i" id="cp-pix" autocapitalize="off" value="${esc(r ? r.pix || '' : '')}" oninput="$('#cp-pix-dica').textContent=this.value.trim()?'Tipo: '+pixTipo(this.value):''" ${dis}><div class="lcd" id="cp-pix-dica">${r && r.pix ? 'Tipo: ' + pixTipo(r.pix) : ''}</div></div>
+    <div id="cp-box-cartao" ${_cpForma === 'cartao' ? '' : 'style="display:none"'}><label class="f">Link de pagamento ou observação</label><input class="i" id="cp-link" value="${esc(r ? r.link || '' : '')}" placeholder="Ex.: link do site · pagar no cartão da Brio em 3x" ${dis}></div>
+    <div id="cp-box-faturado" ${_cpForma === 'faturado' ? '' : 'style="display:none"'}><label class="f">Prazo do faturamento (dias) *</label><div class="chips cpprz">${[7, 14, 21, 28, 30, 45, 60].map(d => `<button type="button" class="chip ${r && +r.prazo === d ? 'on' : ''}" ${dis} onclick="$('#cp-prazo').value=${d};cpPrazo()">${d}</button>`).join('')}<input class="i" id="cp-prazo" inputmode="numeric" style="width:80px;display:inline-block" value="${esc(r ? r.prazo || '' : '')}" placeholder="dias" oninput="cpPrazo()" ${dis}></div><p class="muted" style="margin:6px 0 0;font-size:12.5px">Se o fornecedor mandar o boleto ou o PIX depois, abra a conta e acrescente.</p></div>
+    <label class="f">Vencimento *</label><input class="i" type="date" id="cp-venc" value="${esc(r ? r.venc || '' : '')}" ${dis}>
+    <label class="f">Foto da nota / boleto</label>
+    <div class="rbfoto"><div id="cp-prev" class="muted">${r && r.fotoId ? `<a href="javascript:cpFotoVer('${r.id}')">Ver foto anexada</a>` : 'Nenhuma foto anexada.'}</div>
+      ${pode ? `<button class="btn lt sm" onclick="$('#cp-file').click()">${ICO.cam} ${r && r.fotoId ? 'Trocar foto' : 'Tirar foto / anexar'}</button><input type="file" id="cp-file" accept="image/*" hidden onchange="cpFotoSel(this.files[0])">` : ''}</div>
+    <div class="acts">${r && pode && (r.status === 'pend' || r.status === 'rec') ? `<button class="btn red" onclick="cpExcluir('${r.id}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">${pode ? 'Cancelar' : 'Fechar'}</button>${pode ? `<button class="btn gold" onclick="cpSalvar('${r ? r.id : ''}')">${r ? (r.status === 'rec' ? 'Reenviar para aprovação' : 'Salvar') : 'Enviar'}</button>` : ''}</div>
+  </div>`);
+  if (r && r.bol) cpBol(r.bol);
+}
+function cpForma(k) { _cpForma = k; document.querySelectorAll('.cpf .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); Object.keys(CP_FORMAS).forEach(f => { const e = $('#cp-box-' + f); if (e) e.style.display = f === k ? '' : 'none'; }); if (k === 'faturado') cpPrazo(); }
+function cpPrazo() { const d = parseInt($('#cp-prazo') && $('#cp-prazo').value, 10), base = $('#cp-data').value || isoDia(); document.querySelectorAll('.cpprz .chip').forEach(b => b.classList.toggle('on', +b.textContent === d)); if (_cpForma === 'faturado' && d > 0) $('#cp-venc').value = somaDias(base, d); }
+function cpBol(v) {
+  const b = lerBoleto(v), el = $('#cp-bol-dica'); if (!el) return;
+  if (!String(v || '').replace(/\D/g, '')) { el.textContent = ''; return; }
+  if (!b) { el.innerHTML = '<span class="muted">Cole os 47 números da linha digitável (ou 48 de conta de consumo).</span>'; return; }
+  if (b.valor && !numBR($('#cp-val').value)) $('#cp-val').value = valBR(b.valor); if (b.venc) $('#cp-venc').value = b.venc;
+  el.innerHTML = `✓ Boleto lido: <b>${b.valor ? brl(b.valor) : 'valor não informado'}</b>${b.venc ? ` · vence <b>${fmtD(b.venc)}</b>` : ' · informe o vencimento'}`;
+}
+async function cpLerNota(f) {
+  if (!f) return; const el = $('#cp-nf-dica'); if (el) el.textContent = 'Lendo a nota…';
+  try {
+    const r = await lerNotaArquivo(f), d = r.dups && r.dups[0];
+    if (r.prest && !$('#cp-forn').value) $('#cp-forn').value = r.prest; if (r.num) $('#cp-nf').value = r.num;
+    if (r.valor && !numBR($('#cp-val').value)) $('#cp-val').value = valBR(r.valor); if (r.emis) $('#cp-data').value = r.emis;
+    if (!$('#cp-desc').value) $('#cp-desc').value = String(r.desc || r.servico || '').slice(0, 140);
+    if (d && d.venc) $('#cp-venc').value = d.venc;
+    if (el) el.textContent = `✓ Nota ${r.num || ''} lida${r.dups && r.dups.length > 1 ? ` (${r.dups.length} parcelas: confira o 1º vencimento)` : ''}. Confira os campos.`;
+  } catch (e) { if (el) el.textContent = 'Não consegui ler: ' + e.message; }
+}
+async function cpFotoSel(file) {
+  if (!file) return; const el = $('#cp-prev'); el.textContent = 'Processando a foto…';
+  try { _cpFoto = await processarFoto(file, `${fmtDH(new Date().toISOString())}  ·  Conta a pagar`); el.innerHTML = `<img src="${urlDe(_cpFoto.thumb)}" style="max-height:120px;border-radius:8px;display:block"> Foto pronta para enviar.`; }
+  catch (e) { console.error(e); _cpFoto = null; el.textContent = 'Não consegui ler essa imagem. Tente outra foto.'; }
+}
+async function cpSalvar(id) {
+  const sel = $('#cp-uid').value, forn = $('#cp-forn').value.trim(), desc = $('#cp-desc').value.trim(), valor = numBR($('#cp-val').value), data = $('#cp-data').value || isoDia();
+  const bol = String($('#cp-bol').value || '').replace(/\D/g, ''), pix = $('#cp-pix').value.trim(), prazo = parseInt($('#cp-prazo').value, 10) || 0;
+  let venc = $('#cp-venc').value;
+  if (!sel) return toast('Escolha a obra.'); if (!forn) return toast('Informe o fornecedor.'); if (!desc) return toast('Diga o que foi comprado.');
+  if (!(valor > 0)) return toast('Informe o valor (ex.: 350,00).'); if (!_cpForma) return toast('Escolha a forma de pagamento.');
+  if (_cpForma === 'boleto' && !lerBoleto(bol)) return toast('Informe a linha digitável do boleto (47 ou 48 números).', 4000);
+  if (_cpForma === 'pix' && pix.length < 5) return toast('Informe a chave PIX do fornecedor.');
+  if (_cpForma === 'faturado' && !(prazo > 0)) return toast('Informe o prazo do faturamento em dias.');
+  if (_cpForma === 'faturado' && !venc) venc = somaDias(data, prazo);
+  if (!venc) return toast('Informe o vencimento (a data para pagar).');
+  const ccId = sel.startsWith('cc:') ? sel.slice(3) : '', uid = ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || '') : sel.slice(2);
+  S.cpag = S.cpag || []; let r = id ? S.cpag.find(x => x.id === id) : null; const reenvio = !!(r && r.status === 'rec');
+  if (r && !ehAdmin() && !(r.status === 'pend' || r.status === 'rec')) return toast('Esta conta já foi analisada e não pode mais ser alterada.');
+  const p = ehAdmin() ? { id: agEuId(), nome: agNome(agEuId()) || RESPONSAVEL } : eu();
+  if (!r) {
+    const seq = Math.max(0, ...S.cpag.filter(x => x.pessoaId === p.id).map(x => x.seq || 0)) + 1;
+    r = { id: novoId(), seq, num: `CP-${iniciais(p.nome)}-${String(seq).padStart(4, '0')}`, pessoaId: p.id, pessoaNome: p.nome, status: 'pend', criado: agora(), hist: [{ ts: agora(), txt: 'Conta lançada' + (ehAdmin() ? ' (administração)' : '') }], ...(ehAdmin() ? { adm: true } : {}) };
+    S.cpag.push(r);
+  } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustada e reenviada para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
+  else r.hist.push({ ts: agora(), txt: 'Conta corrigida' + (ehAdmin() ? ' (administração)' : '') });
+  Object.assign(r, { uid, ccId, forn, desc, nf: $('#cp-nf').value.trim(), valor, data, venc, forma: _cpForma, prazo: _cpForma === 'faturado' ? prazo : 0, bol: _cpForma === 'boleto' || (_cpForma === 'faturado' && bol) ? bol : '', pix: _cpForma === 'pix' || (_cpForma === 'faturado' && pix) ? pix : '', link: _cpForma === 'cartao' ? $('#cp-link').value.trim() : '' });
+  if (_cpFoto) {
+    if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
+    const f = { id: novoId(), tipo: 'comp', cpagId: r.id, unidadeId: '_cpag', projetoId: '', fase: 'comp', legenda: `${r.num} · ${CP_FORMAS[r.forma]}`, data: new Date().toISOString(), noRel: false, ..._cpFoto, synced: false, del: false, upd: agora() };
+    f.path = `contas-a-pagar/${p.id || 'equipe'}/${r.num}-${f.id}.jpg`; await DB.fotoPut(f); r.fotoId = f.id; _cpFoto = null;
+  }
+  tocar(r); salvar(); fecharModal(); render(); setTimeout(finAgendarAvisos, 800);
+  toast(id && !reenvio ? 'Conta corrigida.' : `Conta ${r.num} enviada. ${navigator.onLine ? 'Danilo e o financeiro foram avisados.' : 'O aviso sai quando houver internet.'}`, 3500);
+  if (!id || reenvio) { if (ehAdmin()) cpAvisarAdm([r]); else { syncAgora(false).then(() => avisarCpag()).catch(() => {}); } }
+}
+function cpExcluir(id) { const r = (S.cpag || []).find(x => x.id === id); if (!r || !confirm(`Excluir a conta ${r.num} de ${brl(r.valor)}?`)) return; r.del = true; r.hist.push({ ts: agora(), txt: 'Conta excluída' }); tocar(r); salvar(); fecharModal(); render(); }
+async function cpFotoVer(id) {
+  const r = (S.cpag || []).find(x => x.id === id); if (!r || !r.fotoId) return;
+  const f = await DB.fotoGet(r.fotoId); if (!f) return toast('A foto ainda não chegou neste aparelho. Sincronize e tente de novo.');
+  if (!f.blob && f.path) { toast('Baixando a foto…'); if (!await baixarFoto(f)) return toast('Sem conexão para baixar a foto.'); }
+  const src = URL.createObjectURL(f.blob);
+  modal(`<div class="modal viewer"><img src="${src}"><div class="vb"><b>${esc(r.num)} · ${brl(r.valor)}</b><div class="muted">${esc(r.forn || '')} · ${esc(rbCCNome(r))}</div><div class="acts"><button class="btn lt" onclick="cpVer('${r.id}')">Voltar</button><button class="btn" onclick="fecharModal()">Fechar</button></div></div></div>`, () => URL.revokeObjectURL(src));
+}
+/* tela de aprovar e pagar: código de barras e PIX separados, prontos para copiar */
+function cpVer(id) {
+  const r = (S.cpag || []).find(x => x.id === id); if (!r) return; const bol = String(r.bol || '').replace(/\D/g, ''), b = bol ? lerBoleto(bol) : null;
+  const pagar = r.status === 'pend' || r.status === 'apr';
+  modal(`<div class="modal"><h3>${esc(r.num)} · ${brl(r.valor)}</h3><p>${cpTag(r)} <span class="muted">· ${CP_FORMAS[r.forma] || ''}${r.forma === 'faturado' && r.prazo ? ` ${r.prazo} dias` : ''} · ${cpVence(r)}</span></p>
+    <div class="card" style="margin:10px 0"><b>${esc(r.forn || '')}</b>${r.nf ? ` <span class="muted">· NF ${esc(r.nf)}</span>` : ''}<div class="muted">${esc(r.desc || '')}<br>Obra <b>${esc(rbCCNome(r))}</b> · pedido de ${fmtD(r.data)} · enviado por ${esc(r.pessoaNome || '')} em ${fmtTs(r.criado)}${r.link ? `<br>${/^https?:/.test(r.link) ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Link de pagamento</a>` : esc(r.link)}` : ''}${r.motivo ? `<br>Motivo da recusa: ${esc(r.motivo)}` : ''}</div></div>
+    ${bol ? `<div class="cppay"><small>Código de barras (linha digitável)${b && b.valor ? ` · ${brl(b.valor)}` : ''}${b && b.venc ? ` · vence ${fmtD(b.venc)}` : ''}</small><code>${esc(fmtLinha(bol))}</code><button class="btn gold" onclick="copiarLinha('${esc(bol)}')">Copiar código de barras</button></div>` : ''}
+    ${r.pix ? `<div class="cppay"><small>PIX · ${esc(pixTipo(r.pix))}</small><code>${esc(r.pix)}</code><button class="btn gold" onclick="copiar('${esc(r.pix)}')">Copiar chave PIX</button></div>` : ''}
+    ${r.forma === 'faturado' && !bol && !r.pix && pagar ? '<p class="muted">Faturado: o fornecedor ainda não mandou boleto nem PIX. Quando chegar, toque em <b>Editar</b> e acrescente.</p>' : ''}
+    <div class="card hist" style="margin:10px 0 0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
+    <div class="acts" style="flex-wrap:wrap">${r.fotoId ? `<button class="btn lt" onclick="cpFotoVer('${r.id}')">${ICO.img} Foto da nota</button>` : ''}<button class="btn lt" onclick="cpModal('${r.id}')">${ICO.edit} Editar</button><span style="flex:1"></span>
+      ${r.status === 'pend' ? `<button class="btn red" onclick="cpRecusar('${r.id}')">Recusar</button><button class="btn" onclick="cpDecidir('${r.id}','apr')">Aprovar</button>` : ''}
+      ${pagar ? `<button class="btn gold" onclick="cpDecidir('${r.id}','pago')">Marcar como pago</button>` : `<button class="btn lt" onclick="cpDecidir('${r.id}','${r.status === 'pago' ? 'apr' : 'pend'}')">Desfazer</button>`}</div></div>`);
+}
+function cpRecusar(id) {
+  const r = (S.cpag || []).find(x => x.id === id); if (!r) return;
+  modal(`<div class="modal"><h3>Recusar a conta ${esc(r.num)}</h3><p class="muted" style="margin:0 0 8px">${esc(r.pessoaNome || '')} · ${brl(r.valor)} · ${esc(r.forn || '')}</p>
+    <label class="f">Motivo (vai no aviso para quem enviou ajustar)</label><textarea class="i" id="cp-mot" rows="4" maxlength="300" placeholder="Ex.: boleto vencido, peça outro · valor diferente da nota · obra errada"></textarea>
+    <div class="acts"><button class="btn lt" onclick="cpVer('${r.id}')">Voltar</button><button class="btn red" onclick="cpRecusarOk('${r.id}')">Recusar e avisar</button></div></div>`);
+}
+function cpRecusarOk(id) { const m = ($('#cp-mot').value || '').trim(); if (m.length < 3) return toast('Escreva o motivo.'); const r = (S.cpag || []).find(x => x.id === id); r.motivo = m; cpDecidir(id, 'rec'); }
+function cpDecidir(id, st) {
+  const r = (S.cpag || []).find(x => x.id === id); if (!r) return;
+  if (ehAdmin() && !CFG.agEu) return quemAparelhoModal(() => cpDecidir(id, st));
+  const quem = agNome(agEuId());
+  if (st === 'apr' || st === 'rec') r.decisao = { por: quem, porId: agEuId(), ts: agora() };
+  if (st === 'pago') { r.pagoEm = isoDia(); if (!r.decisao) r.decisao = { por: quem, porId: agEuId(), ts: agora() }; } else delete r.pagoEm;
+  if (st === 'pend') { delete r.decisao; r.motivo = ''; }
+  r.status = st; (r.hist = r.hist || []).push({ ts: agora(), txt: `${ST_ACAO[st]} por ${quem}${st === 'rec' && r.motivo ? ' · motivo: ' + r.motivo : ''}` });
+  tocar(r); salvar(); fecharModal(); render(); setTimeout(finAgendarAvisos, 800);
+  toast(`${r.num}: ${ST_ACAO[st].toLowerCase()}.`, 2500); cpAvisarDecisoes().then(() => syncAgora(false)).catch(() => {});
+  if (st === 'pago' && finAberto() && confirm('Lançar este pagamento no centro de custo da obra, no financeiro?')) modalLanc(null, r.ccId && finObra(r.ccId) ? r.ccId : '', { nota: { prest: r.forn, valor: r.valor, emis: r.pagoEm, desc: r.desc, num: r.nf }, pago: true });
+}
+/* avisos (sem valores): equipe → Danilo e financeiro; administração → o outro da administração; decisão → quem enviou */
+const cpAvisoTxt = r => `${r.pessoaNome || 'Equipe'} enviou ${CP_FORMAS[r.forma] === 'PIX' ? 'um PIX' : CP_FORMAS[r.forma] === 'Cartão' ? 'uma conta no cartão' : CP_FORMAS[r.forma] === 'Faturado' ? `um pedido faturado (${r.prazo} dias)` : 'um boleto'} para pagar: ${r.forn || ''} · ${rbCCNome(r)} · ${r.venc ? 'vence ' + fmtD(r.venc) : 'sem vencimento'}${r.nf ? ' · NF ' + r.nf : ''}.`;
+async function avisarCpag() {
+  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top || !navigator.onLine) return;
+  const novos = (S.cpag || []).filter(r => !r.del && r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
+  for (const r of novos) {
+    try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: cpAvisoTxt(r), headers: { Title: `Brio - ${CP_FORMAS[r.forma]} para pagar`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: 'money_with_wings', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
+      if (x.ok) { r.avisado = true; tocar(r); } } catch (e) { break; }
+  }
+  await DB.put('state', S);
+}
+function cpAvisarAdm(ls) { const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine) return;
+  ls.forEach(r => fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: cpAvisoTxt(r), headers: { Title: `Brio - ${CP_FORMAS[r.forma]} para pagar`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: 'money_with_wings', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } }).then(x => { if (x.ok) { r.avisado = true; tocar(r); salvar(); } }).catch(() => {})); }
+async function cpAvisarDecisoes() {
+  if (!ehAdmin() || !navigator.onLine) return; let n = 0;
+  for (const r of (S.cpag || []).filter(x => !x.del)) {
+    const k = r.status === 'pago' ? 'pago:' + (r.pagoEm || '') : (r.status === 'apr' || r.status === 'rec') && r.decisao ? r.status + ':' + r.decisao.ts : '';
+    if (!k || r.avisoDec === k || !r.pessoaId) continue;
+    if (r.pessoaId === agEuId() || r.adm) { r.avisoDec = k; tocar(r); n++; continue; }
+    const p = agVivos(S.agPessoas).find(x => x.id === r.pessoaId); if (!p || !p.topico) continue;
+    const m = r.status === 'apr' ? { t: `Conta ${r.num} aprovada`, b: `${r.forn} · ${rbCCNome(r)}: aprovada para pagamento.`, tag: 'white_check_mark' }
+      : r.status === 'rec' ? { t: `Conta ${r.num} recusada - ajustar`, b: `${r.forn} · ${rbCCNome(r)}: recusada.\nMotivo: ${r.motivo || '-'}\nAbra o app, toque na conta, ajuste e reenvie.`, tag: 'warning' }
+      : { t: `Conta ${r.num} paga`, b: `${r.forn} · ${rbCCNome(r)}: paga em ${fmtD(r.pagoEm)}.`, tag: 'moneybag' };
+    try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(p.topico), { method: 'POST', body: m.b, headers: { Title: m.t.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: m.tag, Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
+      if (x.ok) { r.avisoDec = k; tocar(r); n++; } } catch (e) { break; }
+  }
+  if (n) { S.alterado = agora(); await DB.put('state', S); }
 }
 
 async function iniciar() {
