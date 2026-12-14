@@ -888,3 +888,5 @@ html[data-ap=cel] .pqtop{grid-template-columns:1fr 1fr;gap:8px}html[data-ap=cel]
 /* v3.21 assinatura */
 .rass div,.acass>div{position:relative}.assimg{position:absolute;left:50%;bottom:calc(100% - 3mm);transform:translateX(-50%);height:17mm;max-width:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none}.rass{margin-top:22mm}
 .rass,.rass.rass2{row-gap:22mm!important}
+/* v3.22 cadastro de funcionários */
+.cfpick{max-height:52vh;overflow:auto;margin-top:10px;border:1px solid #ececf2;border-radius:10px}.cfpick label{display:flex;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid #ececf2;cursor:pointer}.cfpick label:first-child{border-top:0}.cfpick input{width:20px;height:20px;flex:none}.cfpick b{display:block;color:#111143;font-size:14px}.cfpick small{display:block;color:#6b6e80;font-size:12px}.cfpick label.ja{opacity:.55}
