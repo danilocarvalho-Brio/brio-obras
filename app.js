@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.17.4';
+const APP_VERSAO = '3.17.5';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2592,7 +2592,7 @@ async function telaFinanceiro(app) {
       <div class="kpi"><small>Pago em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(todos.filter(r => r.status === 'pago' && mesDe(r.pagoEm) === mes)))}</b></div>
       <div class="kpi"><small>Custos de campo em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(custos.filter(r => mesDe(r.data) === mes)))}</b></div>
     </div>
-    <div class="acts" style="margin:0 0 6px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso (você ou financeiro)</button></div>
+    <div class="acts rbnovo"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso (você ou financeiro)</button></div>
     <h2 class="sec">Pedidos aguardando aprovação (${pend.length})</h2>
     ${pend.length ? `<div class="rbl">${pend.map(r => rbLinha(r, true)).join('')}</div>${pend.length > 1 ? `<div class="acts"><button class="btn" onclick="rbLote(${esc(JSON.stringify(pend.map(r => r.id)))},'apr','Aprovar os ${pend.length} pedidos (${brl(soma(pend))})?')">Aprovar todos (${brl(soma(pend))})</button></div>` : ''}` : '<div class="card muted">Nenhum pedido aguardando aprovação.</div>'}
     <h2 class="sec">Aprovados · a pagar (${brl(soma(apr))})</h2>
