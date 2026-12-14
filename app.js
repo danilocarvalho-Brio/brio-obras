@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.20.0';
+const APP_VERSAO = '3.21.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1461,7 +1461,7 @@ async function relUnidade(app, uid) {
     <div class="rsec">Registro por projeto${UI.relFotos ? ' — com fotos' : ''}</div>${det}
     ${semRegistro.length ? `<div class="rproj"><h4><span>Projetos ainda não iniciados (${semRegistro.length})</span></h4><div class="ck">${semRegistro.map(p => `<b>${esc(p.item)}</b> ${esc(p.desc)}`).join(' · ')}</div></div>` : ''}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
-    <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+    <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
 }
 
@@ -1533,7 +1533,7 @@ async function relCrono(app, uid) {
     <div class="ck" style="color:#6b6e80;font-size:7.5pt">Barra cinza: período previsto · dourado: executado · vermelho: mais de 10 p.p. abaixo do previsto · linha azul: data de referência (${fmtD(ref)}). Previsto calculado pelos dias de trabalho de cada atividade (todos os dias, exceto 25/12 e 01/01); avanço da obra ponderado pelo peso de cada atividade no valor contratado.</div>
     ${det ? `<div class="rsec">Registro fotográfico e verificações por atividade</div>${det}` : ''}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
-    <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+    <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
 }
 
@@ -1556,7 +1556,7 @@ async function relGeral(app) {
     <table class="rt"><thead><tr><th>Marca</th><th class="c">Unidades</th><th class="c">Projetos</th><th class="c">Concl.</th><th class="c">Andam.</th><th class="c">Não inic.</th><th class="r">Avanço</th></tr></thead><tbody>${porMarca}</tbody></table>
     ${UI.relPend ? tabelaPend(us, true) : ''}
     ${listas ? `<div class="rsec">Projetos por unidade</div>${listas}` : ''}
-    <div class="rass"><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+    <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Relatório geral')}</div></div>`;
 }
 
@@ -1711,7 +1711,7 @@ function mesclar(local, remoto) {
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
   return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
-    equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
+    assin: remoto.assin && (!local.assin || (remoto.assin.upd || 0) >= (local.assin.upd || 0)) ? remoto.assin : local.assin, equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
 
 /* ================= SINCRONIZAÇÃO (GitHub) ================= */
@@ -1728,8 +1728,16 @@ async function gh(metodo, caminho, corpo, accept, repo) {
   });
   return r;
 }
-async function ghLerJson(caminho, repo) {
-  const r = await gh('GET', caminho, null, null, repo);
+/* v3.21: assinatura do Danilo nos documentos. A imagem NÃO fica no site público: está em dados/assinatura.json
+   (repositório privado brio-obras-dados); a administração lê e repassa aos repositórios privados da equipe (S.assin). */
+const assinOk = () => !!(S.assin && S.assin.img && S.assin.ativa !== false);
+const assinHtml = () => assinOk() ? `<img class="assimg" src="${S.assin.img}" alt="">` : '';
+async function assinCarregar() {
+  if (!ehAdmin() || !navigator.onLine || (S.assin && agora() - (CFG.assinChk || 0) < 6 * 3600e3)) return;
+  try { const { dados } = await ghLerJson('dados/assinatura.json', GH_REPO); CFG.assinChk = agora(); await DB.put('cfg', CFG);
+    if (dados && dados.img && (!S.assin || (dados.upd || 0) > (S.assin.upd || 0))) { S.assin = { img: dados.img, upd: dados.upd || agora(), ativa: dados.ativa !== false }; S.alterado = agora(); await DB.put('state', S); } } catch (e) { console.warn(e); }
+}
+async function ghLerJson(caminho, repo) {  const r = await gh('GET', caminho, null, null, repo);
   if (r.status === 404) return { sha: null, dados: null };
   if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 140)}`);
   const j = await r.json(); let bytes;
@@ -1827,7 +1835,7 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
-  await avisarReembolsos(); await avisarSupr(); await avisarDecisoes();
+  await avisarReembolsos(); await avisarSupr(); await avisarDecisoes(); await assinCarregar();
   if (ehAdmin()) { if (!S.pesq && S.unidades.some(obraConcluida)) await pesqCfg(); try { if ((await pesqColetar()).length) { S.alterado = agora(); await DB.put('state', S); setTimeout(() => syncAgora(false), 2500); } } catch (e) { } }
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
@@ -1982,7 +1990,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -2039,7 +2047,7 @@ async function syncAcomp(a) {
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
-        plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
+        ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
@@ -2680,7 +2688,7 @@ async function relReembolsos(app) {
       <tr class="tot"><td colspan="${admin && !F.pessoa ? 7 : 6}"><b>Total (sem recusados)</b></td><td class="r"><b>${brl(soma(validos))}</b></td></tr></tbody></table>` : '<p style="color:#6b6e80">Nenhum lançamento no período.</p>'}
     ${validos.length ? `<div class="rsec">Por centro de custo e tipo de custo</div>${tabelaCentros(validos)}` : ''}
     ${comps}
-    <div class="rass rass2"><div>${esc(quem)}<br><span style="color:#6b6e80;font-size:8pt">Solicitante</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Aprovação · Brio Engenharia</span></div></div>
+    <div class="rass rass2"><div>${esc(quem)}<br><span style="color:#6b6e80;font-size:8pt">Solicitante</span></div><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Aprovação · Brio Engenharia</span></div></div>
   </div>${relRodape('Reembolsos')}</div></div>`;
 }
 
@@ -4144,7 +4152,7 @@ async function relEmp(app, pid) {
       <table class="rt"><thead><tr><th>Data</th><th>Descrição</th><th class="c">Situação</th><th class="r">Valor</th><th class="r">Recebido acumulado</th><th class="r">Saldo a receber</th></tr></thead><tbody>
       ${ps.length ? ps.map(l => { if (l.pago) ac += +l.valor || 0; return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td><td>${esc(l.desc || 'Pagamento')}</td><td class="c">${l.pago ? 'Pago' : 'Programado'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td><td class="r" style="white-space:nowrap">${brl(ac)}</td><td class="r" style="white-space:nowrap">${brl((+c.valor || 0) - ac)}</td></tr>`; }).join('') : '<tr><td colspan="6" style="color:#6b6e80">Nenhum pagamento até o momento.</td></tr>'}
       <tr class="tot"><td colspan="3"><b>Total recebido nesta obra</b></td><td class="r"><b>${brl(pg)}</b></td><td class="r">saldo a receber</td><td class="r"><b>${brl((+c.valor || 0) - pg)}</b></td></tr></tbody></table>`; }).join('') : '<p style="color:#6b6e80">Nenhum contrato registrado.</p>'}
-    <div class="rass rass2"><div>${esc(p.nome)}<br><span style="color:#6b6e80;font-size:8pt">Empreiteiro · confere os valores recebidos acima</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+    <div class="rass rass2"><div>${esc(p.nome)}<br><span style="color:#6b6e80;font-size:8pt">Empreiteiro · confere os valores recebidos acima</span></div><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Extrato do empreiteiro')}</div></div>`;
 }
 
@@ -4469,7 +4477,7 @@ async function relFin(app) {
     ${F.det && ls.length ? `<div class="rsec">Lançamentos do período</div><table class="rt"><thead><tr><th>Data</th>${o1 ? '' : '<th>Centro de custo</th>'}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
       ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${nomeLinha(l.linha)}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? 'Reembolso' : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
       <tr class="tot"><td colspan="${o1 ? 5 : 6}"><b>Total</b></td><td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>` : ''}
-    <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
+    <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Relatório de gastos · confidencial')}</div></div>`;
 }
 
@@ -4836,9 +4844,13 @@ async function rdoPdf(rid) {
     }
   }
   // assinaturas
-  cabe(96); y += 46;
-  const sw = W / 2 - 30;
-  [[M + 10, rdoResp(r, u), 'Brio Engenharia · responsável'], [M + W / 2 + 20, 'Contratante / fiscalização', u.contratante || '']].forEach(([x, a, b]) => {
+  cabe(110); y += 60;
+  // v3.21: assinatura do Danilo (responsável técnico) sai automática; quem elaborou o RDO, se for outra pessoa, assina ao lado
+  let iAss = -1, ass = null; if (assinOk()) { try { ass = await pdfJpeg(await (await fetch(S.assin.img)).blob(), 500, '#fff', 0.9); iAss = d.addImg(ass.bytes, ass.w, ass.h); } catch (e) { iAss = -1; } }
+  const resp = rdoResp(r, u), blocos = [...(resp !== RESPONSAVEL ? [[resp, 'Brio Engenharia · acompanhamento', false]] : []), [RESPONSAVEL, 'Brio Engenharia · responsável técnico', true], ['Contratante / fiscalização', u.contratante || '', false]];
+  const gap = 24, sw = (W - 20 - gap * (blocos.length - 1)) / blocos.length;
+  blocos.forEach(([a, b, eu], i) => { const x = M + 10 + i * (sw + gap);
+    if (eu && iAss >= 0) { const ih = 40, iw = Math.min(sw, ass.w / ass.h * ih); d.img(iAss, x + (sw - iw) / 2, y - ih + 6, iw, ih); }
     d.linha(x, y, x + sw, y, '#8A8CA0', 0.8); d.txt(x + sw / 2, y + 12, a, 8.5, true, NAVY, 'c'); if (b) d.txt(x + sw / 2, y + 23, b, 7.5, false, MUT, 'c');
   });
   y += 38; d.txt(M, y, `Criado por ${r.criadoPor || '—'} em ${fmtTs(r.criado)}  ·  última modificação: ${r.modPor || '—'} em ${fmtTs(r.upd)}`, 7, false, MUT);
@@ -5231,7 +5243,7 @@ async function relAcesso(app, uid) {
     </tbody></table>
     ${a.veiculos.length ? `<div class="rsec">Veículos autorizados (${a.veiculos.length})</div><table class="rt actb"><thead><tr><th>Tipo</th><th>Modelo</th><th>Placa</th><th>Cor</th></tr></thead><tbody>${a.veiculos.map(v => `<tr><td>${esc(v.tipo || '—')}</td><td>${esc(v.modelo || '—')}</td><td><b>${esc(v.placa.replace(/^([A-Z]{3})/, '$1-'))}</b></td><td>${esc(v.cor || '—')}</td></tr>`).join('')}</tbody></table>` : ''}
     ${a.obs ? `<div class="rsec">Observações</div><p class="actx" style="margin-top:0">${esc(a.obs)}</p>` : ''}
-    <div class="acass"><div><span class="acl"></span><b>${RESPONSAVEL}</b><small>Diretor Técnico · Brio Engenharia</small></div>
+    <div class="acass"><div>${assinHtml()}<span class="acl"></span><b>${RESPONSAVEL}</b><small>Diretor Técnico · Brio Engenharia</small></div>
       <div><span class="acl"></span><b>Recebido pela unidade</b><small>Nome, assinatura e data</small></div></div>
   </div>${relRodape(`Lista de acesso · ${esc(u.nome)} · Rev ${rev}`)}</div></div>`;
 }
