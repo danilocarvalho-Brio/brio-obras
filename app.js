@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.18.1';
+const APP_VERSAO = '3.18.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1303,7 +1303,7 @@ function modalProjeto(uid, pid) {
     <div class="row2"><div><label class="f">Item</label><input class="i" id="mp-item" value="${esc(p.item)}" placeholder="ex.: 3.4"></div>
     <div><label class="f">Etapa / frente</label><input class="i" id="mp-etapa" list="etapas" value="${esc(p.etapa)}"><datalist id="etapas">${etapas.map(e => `<option value="${esc(e)}">`).join('')}</datalist></div></div>
     <label class="f">Descrição ${cr ? 'da atividade' : 'do projeto'}</label><textarea class="i" id="mp-desc" style="min-height:70px">${esc(p.desc)}</textarea>
-    ${cr ? `<div class="row2"><div><label class="f">Início previsto</label><input class="i" type="date" id="mp-pini" value="${esc(p.pIni || '')}" min="${esc(u.inicio || '')}" max="${esc(u.termino || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mp-pfim" value="${esc(p.pFim || '')}" min="${esc(u.inicio || '')}" max="${esc(u.termino || '')}"></div></div>` : ''}
+    ${cr ? `<div class="row2"><div><label class="f">Início previsto (opcional)</label><input class="i" type="date" id="mp-pini" value="${esc(p.pIni || '')}" min="${esc(u.inicio || '')}" max="${esc(u.termino || '')}"></div><div><label class="f">Término previsto (opcional)</label><input class="i" type="date" id="mp-pfim" value="${esc(p.pFim || '')}" min="${esc(u.inicio || '')}" max="${esc(u.termino || '')}"></div></div>` : ''}
     <label class="f">Peso no avanço ${cr ? 'da obra' : 'da unidade'} (% — opcional)</label><input class="i" id="mp-valor" type="number" step="0.01" value="${+p.valor || ''}">
     <div class="acts">${pid ? `<button class="btn red" onclick="excluirProjeto('${esc(uid)}','${esc(pid)}')">Excluir</button><span style="flex:1"></span>` : ''}
     <button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="salvarProjeto('${esc(uid)}','${pid || ''}')">Salvar</button></div></div>`);
@@ -1311,13 +1311,13 @@ function modalProjeto(uid, pid) {
 function salvarProjeto(uid, pid) {
   const u = unidade(uid); const desc = $('#mp-desc').value.trim(); if (!desc) return toast(ehCrono(u) ? 'Descreva a atividade.' : 'Descreva o projeto.');
   const pi = $('#mp-pini') ? $('#mp-pini').value : null, pf = $('#mp-pfim') ? $('#mp-pfim').value : null;
-  if (pi !== null && (!pi || !pf)) return toast('Informe o início e o término previstos da atividade.');
-  if (pi !== null && pf < pi) return toast('O término não pode ser antes do início.');
+  if (pi !== null && (!pi !== !pf)) return toast('Para usar datas, informe o início e o término. Ou deixe as duas em branco.');
+  if (pi && pf && pf < pi) return toast('O término não pode ser antes do início.');
   let p = pid ? projeto(u, pid) : null;
   if (!p) { p = novoProjeto(u, desc); u.projetos.push(p); }
   if (pid && p.desc && desc !== p.desc) registrar(p, 'campo-nome', `Nome alterado: "${p.desc}" → "${desc}"`);
   p.item = $('#mp-item').value.trim() || p.item; p.etapa = $('#mp-etapa').value.trim() || 'PROJETOS'; p.desc = desc; p.valor = +$('#mp-valor').value || 0;
-  if (pi !== null && (pi !== p.pIni || pf !== p.pFim)) { if (p.pIni || p.pFim) registrar(p, 'campo-datas', `Datas previstas: ${fmtD(pi)} a ${fmtD(pf)}`); p.pIni = pi; p.pFim = pf; }
+  if (pi !== null && (pi !== p.pIni || pf !== p.pFim)) { if (p.pIni || p.pFim) registrar(p, 'campo-datas', pi ? `Datas previstas: ${fmtD(pi)} a ${fmtD(pf)}` : 'Datas previstas removidas'); p.pIni = pi; p.pFim = pf; }
   u.projetos.sort((a, b) => a.item.localeCompare(b.item, 'pt', { numeric: true }));
   tocar(p); salvar(); fecharModal(); render();
 }
