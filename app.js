@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.18.0';
+const APP_VERSAO = '3.18.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -623,7 +623,7 @@ async function telaProjeto(app, uid, pid) {
   const ck = chkStatus(p);
   const idx = u.projetos.indexOf(p); const ant = u.projetos[idx - 1], prox = u.projetos[idx + 1];
   const link = q => q ? `#/p/${encodeURIComponent(uid)}/${encodeURIComponent(q.id)}` : '';
-  app.innerHTML = topo({ titulo: `${p.item} · ${p.desc}`, sub: `${u.nome} · ${p.etapa || ''}`, voltar: `/u/${encodeURIComponent(uid)}` }) + `
+  app.innerHTML = topo({ titulo: `${p.item} · ${p.desc}`, sub: `${u.nome} · ${p.etapa || ''}`, voltar: `/u/${encodeURIComponent(uid)}`, acoes: `<button class="ico" onclick="modalProjeto('${esc(uid)}','${esc(pid)}')">${ICO.edit} Editar nome</button>` }) + `
   <div class="wrap pj"><div class="pjc">
     <div class="card">
       <div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${k} ${p.status === k ? 'on' : ''}" onclick="mudarStatusP('${k}')">${v.label}</button>`).join('')}</div>
@@ -1315,6 +1315,7 @@ function salvarProjeto(uid, pid) {
   if (pi !== null && pf < pi) return toast('O término não pode ser antes do início.');
   let p = pid ? projeto(u, pid) : null;
   if (!p) { p = novoProjeto(u, desc); u.projetos.push(p); }
+  if (pid && p.desc && desc !== p.desc) registrar(p, 'campo-nome', `Nome alterado: "${p.desc}" → "${desc}"`);
   p.item = $('#mp-item').value.trim() || p.item; p.etapa = $('#mp-etapa').value.trim() || 'PROJETOS'; p.desc = desc; p.valor = +$('#mp-valor').value || 0;
   if (pi !== null && (pi !== p.pIni || pf !== p.pFim)) { if (p.pIni || p.pFim) registrar(p, 'campo-datas', `Datas previstas: ${fmtD(pi)} a ${fmtD(pf)}`); p.pIni = pi; p.pFim = pf; }
   u.projetos.sort((a, b) => a.item.localeCompare(b.item, 'pt', { numeric: true }));
