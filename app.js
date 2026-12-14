@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.23.0';
+const APP_VERSAO = '3.23.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -5438,7 +5438,7 @@ function cpModal(id) {
     <label class="f">Obra (centro de custo) *</label><select class="i" id="cp-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
     <div class="row2"><div><label class="f">Fornecedor *</label><input class="i" id="cp-forn" list="cp-fl" maxlength="120" value="${esc(r ? r.forn : '')}" ${dis}><datalist id="cp-fl">${fl.map(f => `<option value="${esc(f.nome)}">`).join('')}</datalist></div>
       <div><label class="f">Nº da nota</label><input class="i" id="cp-nf" maxlength="30" value="${esc(r ? r.nf || '' : '')}" placeholder="opcional" ${dis}></div></div>
-    <label class="f">O que foi comprado *</label><input class="i" id="cp-desc" maxlength="140" value="${esc(r ? r.desc : '')}" placeholder="Ex.: 40 sacos de argamassa AC-III · locação de andaime" ${dis}>
+    <label class="f">O que foi comprado *</label><input class="i" id="cp-desc" maxlength="140" value="${esc(r ? r.desc : '')}" placeholder="Ex.: material civil para os banheiros · material civil geral" ${dis}>
     <div class="row2"><div><label class="f">Valor *</label><input class="i" id="cp-val" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div>
       <div><label class="f">Data do pedido / nota</label><input class="i" type="date" id="cp-data" value="${r ? r.data : isoDia()}" onchange="cpPrazo()" ${dis}></div></div>
     <label class="f">Forma de pagamento *</label><div class="chips cpf">${Object.entries(CP_FORMAS).map(([k, l]) => `<button type="button" class="chip ${_cpForma === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="cpForma('${k}')">${l}</button>`).join('')}</div>
