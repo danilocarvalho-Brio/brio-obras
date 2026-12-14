@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.17.5';
+const APP_VERSAO = '3.18.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -361,7 +361,7 @@ async function receberFotos(files) {
   if (!_fotoAlvo || !files.length) return;
   if (_fotoAlvo.rdo) return rdoReceberFotos(files);
   const { uid, pid } = _fotoAlvo; let { fase } = _fotoAlvo;
-  const u = unidade(uid), p = projeto(u, pid); if (!p) return;
+  const u = unidade(uid), geral = pid === FOTO_GERAL, p = geral ? { item: '00', desc: 'Geral da obra', status: 'and' } : projeto(u, pid); if (!u || !p) return;
   if (!fase) fase = p.status === 'con' ? 'depois' : p.status === 'and' ? 'durante' : 'antes';
   toast(`Processando ${files.length} foto(s)…`, 8000);
   let n = 0;
@@ -375,9 +375,9 @@ async function receberFotos(files) {
       await DB.fotoPut(f); n++;
     } catch (e) { console.error(e); }
   }
-  if (n) { registrar(p, 'foto-' + fase, `${n} foto(s) adicionada(s)`); tocar(p); }
+  if (n && !geral) { registrar(p, 'foto-' + fase, `${n} foto(s) adicionada(s)`); tocar(p); }
   S.alterado = agora(); await DB.put('state', S);
-  toast(`${n} foto(s) salva(s) em ${p.item}`);
+  toast(geral ? `${n} foto(s) salva(s) em Fotos da obra` : `${n} foto(s) salva(s) em ${p.item}`);
   syncAgendar(3000); render();
 }
 
@@ -798,7 +798,7 @@ async function verFoto(id) {
   const u = unidade(f.unidadeId), p = projeto(u, f.projetoId);
   const src = f.blob ? URL.createObjectURL(f.blob) : '';
   modal(`<div class="modal viewer">${src ? `<img src="${src}">` : ''}<div class="vb">
-    <b>${esc(p ? p.item + ' · ' + p.desc : '')}</b><div class="muted">${fmtDH(f.data)} · ${esc(u ? u.nome : '')}</div>
+    <b>${esc(p ? p.item + ' · ' + p.desc : f.projetoId === FOTO_GERAL ? 'Geral da obra' : '')}</b><div class="muted">${fmtDH(f.data)} · ${esc(u ? u.nome : '')}</div>
     <label class="f">Legenda</label><input class="i" id="fv-leg" value="${esc(f.legenda || '')}" placeholder="Descreva o que a foto mostra">
     <div class="row2"><div><label class="f">Data</label><div style="padding:10px 0">${fmtDH(f.data)}</div></div>
     <div><label class="f">Relatório</label><label style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="fv-rel" ${f.noRel ? 'checked' : ''} style="width:22px;height:22px"> Incluir no relatório</label></div></div>
@@ -818,10 +818,22 @@ async function excluirFoto(id) {
 }
 
 /* ================= TELA: FOTOS DA UNIDADE ================= */
+const FOTO_GERAL = '_geral'; // v3.18: fotos da obra sem atividade (tela Fotos)
+function fotosAdicionar(uid) {
+  const u = unidade(uid); if (!u) return;
+  modal(`<div class="modal"><h3>Adicionar fotos da obra</h3>
+    <label class="f">Onde guardar</label><select class="i" id="fa-pid"><option value="${FOTO_GERAL}">Geral da obra (sem atividade)</option>${u.projetos.filter(p => p.status !== 'can').map(p => `<option value="${esc(p.id)}">${esc(p.item)} · ${esc(String(p.desc).slice(0, 60))}</option>`).join('')}</select>
+    <label class="f">Momento</label><div class="chips" id="fa-fase">${[['antes', 'Antes'], ['durante', 'Durante'], ['depois', 'Depois']].map(([k, l], i) => `<button type="button" class="chip ${i === 1 ? 'on' : ''}" data-k="${k}" onclick="document.querySelectorAll('#fa-fase .chip').forEach(b=>b.classList.toggle('on',b===this))">${l}</button>`).join('')}</div>
+    <p class="muted" style="margin:8px 0 0">Pode escolher várias fotos de uma vez, da galeria ou tirando na hora. Elas não dependem do diário de obra.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="fotosAdicionarOk('${esc(uid)}')">${ICO.cam} Escolher fotos</button></div></div>`);
+}
+function fotosAdicionarOk(uid) { const pid = $('#fa-pid').value, f = document.querySelector('#fa-fase .chip.on'); fecharModal(); pedirFotos(uid, pid, f ? f.dataset.k : 'durante'); }
 async function telaFotosUnidade(app, uid) {
   const u = unidade(uid); if (!u) return ir('/');
   const fotos = (await DB.fotosPor('uni', uid)).filter(f => !f.del).sort((a, b) => a.data.localeCompare(b.data));
   let html = '';
+  const gs = fotos.filter(f => f.projetoId === FOTO_GERAL);
+  if (gs.length) html += `<div class="card"><div class="chkhead"><b style="color:var(--navy)">Geral da obra</b><span class="muted">${gs.length} foto(s)</span></div><div class="fotos">${gs.map(thumbHtml).join('')}</div></div>`;
   u.projetos.forEach(p => {
     const fs = fotos.filter(f => f.projetoId === p.id); if (!fs.length) return;
     html += `<div class="card"><div class="chkhead"><b style="color:var(--navy)">${esc(p.item)} · ${esc(p.desc)}</b><span class="muted">${fs.length} foto(s)</span></div>
@@ -829,7 +841,7 @@ async function telaFotosUnidade(app, uid) {
   });
   app.innerHTML = topo({ titulo: `Fotos · ${u.nome}`, sub: `${fotos.length} foto(s), organizadas por projeto e fase`, voltar: `/u/${encodeURIComponent(uid)}`,
     acoes: `<button class="ico" onclick="exportarZipUnidade('${esc(uid)}')">Baixar ZIP</button>` }) +
-    `<div class="wrap">${html || '<div class="vazio">Nenhuma foto ainda. Use o botão da câmera em cada projeto.</div>'}</div>`;
+    `<div class="wrap"><div class="acts rbnovo" style="margin-top:0"><button class="btn gold" onclick="fotosAdicionar('${esc(uid)}')">${ICO.cam} Adicionar fotos da obra</button></div>${html || '<div class="vazio">Nenhuma foto ainda. Toque em <b>Adicionar fotos da obra</b>, ou use a câmera de cada atividade.</div>'}</div>`;
 }
 
 /* ================= CRONOGRAMA (unidades com obra única — Eleva) =================
