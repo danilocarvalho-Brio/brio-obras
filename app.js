@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.25.0';
+const APP_VERSAO = '3.25.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2219,14 +2219,15 @@ async function telaAgenda(app) {
   const fut = todos.filter(x => x.data >= ini && x.data <= fim && !(x.src === 'plan' && x.feito && x.data >= hoje && false)).sort((a, b) => (a.data + (a.hora || '99')).localeCompare(b.data + (b.hora || '99')));
   const dias = [...new Set(fut.map(x => x.data))];
   const linha = x => `<div class="agli ${x.src === 'plan' && x.feito ? 'feito' : ''} ${agCump(x) === 'sim' ? 'cump' : agCump(x) === 'nao' ? 'ncump' : ''}" onclick="${x.src === 'plan' ? `planModal('${esc(x.uid)}','${esc(x.id)}')` : `agModal('${esc(x.id)}')`}">
-    <div class="agh">${x.hora ? esc(x.hora) + (x.horaFim ? `<small>até ${esc(x.horaFim)}</small>` : '') : '<span class="muted">dia</span>'}</div><i class="agc" style="background:${agCor(x.dono)}"></i>
-    <div class="agt"><b>${x.src === 'plan' ? (PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro)[1] + ' ' : ''}${esc(agTxtItem(x))}</b>
-      <span class="muted">${esc(agPrim(agNome(x.dono)))}${x.src === 'plan' ? ' · ' + esc(nomeUnidade(x.uid)) : ''}${x.local ? ' · ' + esc(x.local) : ''}${x.prev ? ' · horário previsto' : ''}${x.priv ? ' · 🔒 só você' : ''}${x.src === 'plan' && x.feito ? ' · feito' : ''}${agCump(x) === 'nao' ? ' · <b class="agnc">não cumprido</b>' : agCump(x) === 'sim' && x.src !== 'plan' ? ' · <b class="agok">cumprido</b>' : !agCump(x) && x.data < hoje ? ' · sem marcação' : ''}</span></div>${agCkBtn(x)}</div>`;
+    <div class="agh">${x.hora ? esc(x.hora) + (x.horaFim ? `<small>até ${esc(x.horaFim)}</small>` : '') : '<span class="muted">dia</span>'}</div>${agCkBtn(x)}
+    <div class="agt"><b><i class="agc" style="background:${agCor(x.dono)}"></i> ${x.src === 'plan' ? (PLAN_TIPOS[x.tipo] || PLAN_TIPOS.outro)[1] + ' ' : ''}${esc(agTxtItem(x))}</b>
+      <span class="muted">${esc(agPrim(agNome(x.dono)))}${x.src === 'plan' ? ' · ' + esc(nomeUnidade(x.uid)) : ''}${x.local ? ' · ' + esc(x.local) : ''}${x.prev ? ' · horário previsto' : ''}${x.priv ? ' · 🔒 só você' : ''}${x.src === 'plan' && x.feito ? ' · feito' : ''}${agCump(x) === 'nao' ? ' · <b class="agnc">não cumprido</b>' : agCump(x) === 'sim' && x.src !== 'plan' ? ' · <b class="agok">cumprido</b>' : !agCump(x) && x.data < hoje ? ' · sem marcação' : ''}</span></div></div>`;
   const rotDia = d => d === hoje ? 'Hoje' : d === somaDias(hoje, 1) ? 'Amanhã' : `${diaSem(d)}, ${fmtD(d).slice(0, 5)}`;
   app.innerHTML = topo({ titulo: 'Agenda', sub: `${ps.length} pessoa(s) · ${ehAdmin() ? 'você: ' + agNome(me) : agNome(me)}` }) + `
   <div class="wrap">
     <div class="agbar"><div class="lsum propf"><button class="${f === 'todos' ? 'on' : ''}" onclick="UI.agQuem='todos';render()">Todos</button>${ps.map(p => `<button class="${f === p.id ? 'on' : ''}" onclick="UI.agQuem='${esc(p.id)}';render()"><i class="agc" style="background:${agCor(p.id)}"></i>${esc(agPrim(p.nome))}${p.id === me ? ' (você)' : ''}</button>`).join('')}</div>
       <div class="agbt"><button class="btn lt" onclick="agTicket()">${ICO.share} Enviar agenda</button><button class="btn gold" onclick="agModal()">${ICO.plus} Compromisso</button></div></div>
+    <div class="aglg"><b>Como marcar:</b> toque no quadradinho ao lado do horário. <span><i class="agck sim"><i>✓</i></i> 1 toque = cumprido</span><span><i class="agck nao"><i>✗</i></i> 2 toques = não cumprido</span><span><i class="agck"><i></i></i> 3 toques = limpa</span><span class="muted">Para editar, toque no texto do compromisso.</span></div>
     ${agResumoCump(todos, hoje, f)}
     ${atr.length ? `<div class="card"><h3 class="rdoh plat">Atrasados do planejamento <span class="muted">${atr.length}</span></h3>${atr.sort((a, b) => a.data.localeCompare(b.data)).map(x => `<div class="agdatr">${fmtD(x.data).slice(0, 5)}</div>${linha(x)}`).join('')}</div>` : ''}
     <div class="card agcal">${dias.length ? dias.map(d => `<div class="agdia ${d === hoje ? 'hj' : ''} ${d < hoje ? 'pass' : ''}">${rotDia(d)}</div>${fut.filter(x => x.data === d).map(linha).join('')}`).join('') : `<p class="muted">Nada marcado nos próximos ${UI.agDias || 45} dias${f !== 'todos' ? ' para ' + esc(agPrim(agNome(f))) : ''}.</p>`}
@@ -2266,7 +2267,8 @@ function agPodeMarcar(x) { return ehAdmin() || x.dono === agEuId() || (x.src ===
 function agCkBtn(x) {
   const c = agCump(x), pode = agPodeMarcar(x);
   const t = c === 'sim' ? 'Cumprido (tocar: não cumprido)' : c === 'nao' ? 'Não cumprido (tocar: limpar)' : 'Marcar como cumprido';
-  return `<button class="agck ${c}" title="${t}" ${pode ? `onclick="event.stopPropagation();${x.src === 'plan' ? `planFeito('${esc(x.id)}')` : `agMarcar('${esc(x.id)}')`}"` : 'disabled'}>${c === 'sim' ? '✓' : c === 'nao' ? '✗' : ''}</button>`;
+  const rot = c === 'sim' ? (x.src === 'plan' ? 'feito' : 'cumprido') : c === 'nao' ? 'não fez' : 'marcar';
+  return `<button class="agck ${c}" title="${t}" aria-label="${t}" ${pode ? `onclick="event.stopPropagation();${x.src === 'plan' ? `planFeito('${esc(x.id)}')` : `agMarcar('${esc(x.id)}')`}"` : 'disabled'}><i>${c === 'sim' ? '✓' : c === 'nao' ? '✗' : ''}</i><small>${rot}</small></button>`;
 }
 function agMarcar(id, k, doModal) {
   const x = (S.agenda || []).find(a => a.id === id); if (!x) return;
