@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.23.1';
+const APP_VERSAO = '3.23.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -5577,7 +5577,15 @@ async function cpAvisarDecisoes() {
     try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(p.topico), { method: 'POST', body: m.b, headers: { Title: m.t.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: m.tag, Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
       if (x.ok) { r.avisoDec = k; tocar(r); n++; } } catch (e) { break; }
   }
-  if (n) { S.alterado = agora(); await DB.put('state', S); }
+  // decisão tomada pelo financeiro (ou por outro aparelho da administração) avisa o Danilo, como nos reembolsos
+  const dan = agVivos(S.agPessoas).find(x => x.id === 'danilo');
+  for (const r of dan && dan.topico ? (S.cpag || []).filter(x => !x.del) : []) {
+    if (!(r.status === 'apr' || r.status === 'rec' || r.status === 'pago') || !r.decisao || !r.decisao.porId || r.decisao.porId === 'danilo' || r.decisao.porId !== agEuId()) continue;
+    const k = r.status + ':' + (r.status === 'pago' ? r.pagoEm : r.decisao.ts); if (r.avisoAdm === k) continue;
+    const quem = agPrim(r.decisao.por || agNome(r.decisao.porId)), acao = r.status === 'apr' ? 'aprovou' : r.status === 'rec' ? 'recusou' : 'pagou';
+    try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(dan.topico), { method: 'POST', body: `${r.forn} · ${rbCCNome(r)} · enviada por ${r.pessoaNome || ''}.${r.status === 'rec' ? `\nMotivo: ${r.motivo || '-'}` : ''}`, headers: { Title: `${quem} ${acao} a conta ${r.num}`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: r.status === 'rec' ? 'x' : r.status === 'pago' ? 'moneybag' : 'white_check_mark', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
+      if (x.ok) { r.avisoAdm = k; tocar(r); n++; } } catch (e) { break; }
+  }  if (n) { S.alterado = agora(); await DB.put('state', S); }
 }
 
 async function iniciar() {
