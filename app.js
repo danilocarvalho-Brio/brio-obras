@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.21.0';
+const APP_VERSAO = '3.22.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -403,6 +403,7 @@ async function render() {
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
     else if (parts[0] === 'acesso' && parts[1]) await telaAcesso(app, parts[1]);
+    else if (parts[0] === 'cadfunc') await telaCadFunc(app);
     else if (parts[0] === 'rel' && parts[1] === 'acesso' && parts[2]) await relAcesso(app, parts[2]);
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
     else if (parts[0] === 'pq' && parts[1]) await telaPesqRecebida(app, parts[1]);
@@ -1709,7 +1710,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), cadFunc: mesclarLista(local.cadFunc, remoto.cadFunc), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
     assin: remoto.assin && (!local.assin || (remoto.assin.upd || 0) >= (local.assin.upd || 0)) ? remoto.assin : local.assin, equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
@@ -1835,7 +1836,7 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
-  await avisarReembolsos(); await avisarSupr(); await avisarDecisoes(); await assinCarregar();
+  await avisarReembolsos(); await avisarSupr(); await avisarDecisoes(); await assinCarregar(); await cadCarregar();
   if (ehAdmin()) { if (!S.pesq && S.unidades.some(obraConcluida)) await pesqCfg(); try { if ((await pesqColetar()).length) { S.alterado = agora(); await DB.put('state', S); setTimeout(() => syncAgora(false), 2500); } } catch (e) { } }
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
@@ -1879,7 +1880,7 @@ const brl = v => (+v || 0).toLocaleString('pt-BR', { style: 'currency', currency
 const numBR = s => { s = String(s || '').replace(/[R$\s]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
 /* formatação automática enquanto digita (vale para todos os campos):
    valores em reais (.money input / data-rs): digita só números → 19815060 vira 198.150,60
-   CPF/CNPJ (data-mask="doc"): 145.414.997-38 · 54.033.726/0001-50 · telefone (data-mask="tel"): (21) 99999-9999 */
+   CPF/CNPJ (data-mask="doc"): 000.000.000-00 · 54.033.726/0001-50 · telefone (data-mask="tel"): (21) 99999-9999 */
 const agrupar = (d, tam, sep) => { let o = '', i = 0; tam.forEach((t, k) => { if (i >= d.length) return; if (k) o += sep[k - 1]; o += d.slice(i, i + t); i += t; }); return o; };
 const MASCARAS = {
   rs: v => { const d = v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 13); return d ? (Number(d) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; },
@@ -1990,7 +1991,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.cadFunc), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -2401,6 +2402,7 @@ async function telaInicio(app) {
       <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
       <a class="mod" href="#/agenda"><i>${ICO.cal}</i><div><b>Agenda</b><span>${agResumoInicio()}</span></div><em>›</em></a>
       <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
+      <a class="mod" href="#/cadfunc"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · base das listas de acesso das obras</span></div><em>›</em></a>
       <a class="mod" href="#/prop"><i>${ICO.doc}</i><div><b>Propostas ${ICO.cadeado}</b><span>Registro de cada proposta (enviada, em negociação, aprovada, recusada), ajustes de valor e indicadores por cliente.</span></div><em>›</em></a>
       <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
@@ -5119,7 +5121,7 @@ function acAlterou(a) { a.alt = agora(); a.upd = agora(); salvar(); }
 const acDocFmt = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 && !/[a-z]/i.test(v) ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(v || '').trim(); };
 const acNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 function acConhecidos() { // pessoas já cadastradas em qualquer obra — para não digitar de novo
-  const m = new Map(); (S.acesso || []).filter(a => !a.del).forEach(a => a.pessoas.forEach(p => { const k = acNorm(p.nome); if (k && !m.has(k)) m.set(k, p); })); return m;
+  const m = new Map(); (S.acesso || []).filter(a => !a.del).forEach(a => a.pessoas.forEach(p => { const k = acNorm(p.nome); if (k && !m.has(k)) m.set(k, p); })); cfLs().filter(p => p.ativo !== false).forEach(p => { const k = acNorm(p.nome); if (k && !m.has(k)) m.set(k, p); }); return m;
 }
 
 async function telaAcesso(app, uid) {
@@ -5131,7 +5133,7 @@ async function telaAcesso(app, uid) {
     ${ult && mud && a.pessoas.length ? `<div class="aviso">A lista mudou depois da Rev ${acRevTxt(ult.rev)}. Gere a <b>Rev ${acRevTxt(prox)}</b> e envie à unidade para que ela fique atualizada.</div>` : ''}
     <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" ${a.pessoas.length ? '' : 'disabled'} onclick="acEmitir('${esc(uid)}')">${ICO.doc} ${ult && !mud ? `Ver documento (Rev ${acRevTxt(ult.rev)})` : `Gerar documento · Rev ${acRevTxt(prox)}`}</button></div>
     <div class="card">
-      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></div>
+      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><span style="display:flex;gap:8px">${ehAdmin() && cfLs().length ? `<button class="btn lt" onclick="acCadModal('${esc(uid)}')">Do cadastro</button>` : ''}<button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></span></div>
       ${a.pessoas.length ? `<div class="aclist">${a.pessoas.map((p, i) => `<div class="acli" onclick="acPessoaModal('${esc(uid)}','${esc(p.id)}')"><span class="acn">${i + 1}</span><div><b>${esc(p.nome)}</b><small>${esc(p.funcao || '—')}${p.empresa ? ' · ' + esc(p.empresa) : ''}</small></div><div class="acd"><span>${esc(p.doc || 'sem documento')}</span><small>${esc(p.hor || hp || 'horário padrão')}</small></div></div>`).join('')}</div>`
         : `<p class="muted">Nenhuma pessoa na lista. Toque em <b>+ Pessoa</b>${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? ' ou copie a equipe de outra obra' : ''}.</p>`}
       ${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? `<button class="lnk" onclick="acCopiarModal('${esc(uid)}')">Copiar pessoas e veículos de outra obra</button>` : ''}
@@ -5176,7 +5178,7 @@ function acPessoaSalvar(uid, pid) {
   if (!funcao) return toast('Informe o cargo ou função.');
   if (a.pessoas.some(x => x.id !== pid && (acNorm(x.nome) === acNorm(nome) || (doc && x.doc === doc)))) return toast('Esta pessoa já está na lista.');
   let p = pid ? a.pessoas.find(x => x.id === pid) : null; if (!p) { p = { id: novoId() }; a.pessoas.push(p); }
-  Object.assign(p, { nome, doc, funcao, hor, empresa });
+  Object.assign(p, { nome, doc, funcao, hor, empresa }); cfUpsert(p);
   acAlterou(a); fecharModal(); render(); toast(pid ? 'Dados atualizados.' : `${nome.split(' ')[0]} incluído(a) na lista.`);
 }
 function acPessoaExcluir(uid, pid) {
@@ -5215,7 +5217,7 @@ function acCopiar(uid) {
 }
 function acEmitir(uid) {
   const a = acGarantir(uid); if (!a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
-  if (acMudou(a)) { const ult = acUlt(a); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
+  if (acMudou(a)) { const ult = acUlt(a); if (!ult && ehAdmin()) a.pessoas.forEach(p => { cfUpsert(p); const c = cfAchar(p.doc, p.nome); if (c) c.listas = (c.listas || 0) + 1; }); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
   ir(`/rel/acesso/${encodeURIComponent(uid)}`);
 }
 
@@ -5252,6 +5254,82 @@ function acMandar() {
   if (navigator.share) navigator.share({ text: t }).catch(() => {});
   else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
   toast('Lembre de anexar o PDF gerado em "Gerar PDF / Imprimir".', 4000);
+}
+
+/* ================= CADASTRO DE FUNCIONÁRIOS (v3.22) =================
+   Base de pessoas que já entraram em listas de acesso da Brio: S.cadFunc [{id:'cf-<dígitos>', nome, doc, doc2, funcao, empresa, tel, obs, listas, ultima, ativo, upd}].
+   Só da administração (dados pessoais): fica no obras.json privado e NÃO vai para os repositórios da equipe.
+   Carga inicial: dados/cadastro-funcionarios.json (repositório privado), coletado das listas de acesso antigas.
+   Toda pessoa incluída/alterada numa lista de acesso pela administração entra/atualiza aqui sozinha. */
+const cfLs = () => (S.cadFunc || []).filter(p => !p.del);
+const cfDig = d => String(d || '').replace(/\D/g, '');
+const cfId = (doc, nome) => 'cf-' + (cfDig(doc).length >= 7 ? cfDig(doc) : acNorm(nome).replace(/\s+/g, '-'));
+function cfAchar(doc, nome) { const d = cfDig(doc), n = acNorm(nome); return cfLs().find(p => (d.length >= 7 && (cfDig(p.doc) === d || cfDig(p.doc2) === d)) || (n && acNorm(p.nome) === n)); }
+function cfUpsert(x) {
+  if (!ehAdmin() || !x || !x.nome) return; S.cadFunc = S.cadFunc || [];
+  let p = cfAchar(x.doc, x.nome);
+  if (!p) { p = { id: cfId(x.doc, x.nome), nome: x.nome, doc: x.doc || '', funcao: x.funcao || '', empresa: x.empresa || '', listas: 0, ativo: true }; S.cadFunc.push(p); }
+  else { if (x.funcao) p.funcao = x.funcao; if (x.empresa) p.empresa = x.empresa; if (x.doc && cfDig(x.doc) !== cfDig(p.doc) && cfDig(x.doc) !== cfDig(p.doc2)) p.doc2 = p.doc2 ? p.doc2 : x.doc; }
+  p.ultima = isoDia(); p.upd = agora();
+}
+async function cadCarregar() {
+  if (!ehAdmin() || !navigator.onLine || ((S.cadFunc || []).length && agora() - (CFG.cadChk || 0) < 6 * 3600e3)) return;
+  try { const { dados } = await ghLerJson('dados/cadastro-funcionarios.json', GH_REPO); CFG.cadChk = agora(); await DB.put('cfg', CFG);
+    if (!dados || !Array.isArray(dados.pessoas)) return; S.cadFunc = S.cadFunc || []; let n = 0;
+    dados.pessoas.forEach(fp => { const i = S.cadFunc.findIndex(p => p.id === fp.id); if (i < 0) { S.cadFunc.push(fp); n++; } else if ((fp.upd || 0) > (S.cadFunc[i].upd || 0)) { S.cadFunc[i] = fp; n++; } });
+    if (n) { S.alterado = agora(); await DB.put('state', S); }
+  } catch (e) { console.warn(e); }
+}
+
+async function telaCadFunc(app) {
+  if (!ehAdmin()) return ir('/');
+  const q = acNorm(UI.cfQ || ''), F = UI.cfF || 'ativos', ls = cfLs().filter(p => (F === 'todos' || (F === 'ativos' ? p.ativo !== false : F === 'conf' ? !!p.obs || !p.funcao : p.ativo === false)) && (!q || acNorm(p.nome + ' ' + p.funcao + ' ' + p.doc + ' ' + (p.empresa || '')).includes(q) || cfDig(p.doc).includes(cfDig(q) || '#')))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+  const nConf = cfLs().filter(p => p.obs || !p.funcao).length;
+  app.innerHTML = topo({ titulo: 'Cadastro de funcionários', sub: `${cfLs().filter(p => p.ativo !== false).length} pessoa(s) ativas · base para as listas de acesso`, voltar: '/' }) + `
+  <div class="wrap">
+    <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" onclick="cfModal()">${ICO.plus} Nova pessoa</button></div>
+    <div class="card">
+      <input class="i" placeholder="Buscar por nome, função ou documento" value="${esc(UI.cfQ || '')}" oninput="UI.cfQ=this.value;clearTimeout(window._cfT);window._cfT=setTimeout(()=>{render().then(()=>{const e=document.querySelector('#cf-q');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}})},250)" id="cf-q">
+      <div class="chips" style="margin-top:10px">${[['ativos', 'Ativos'], ['conf', `A conferir (${nConf})`], ['inat', 'Inativos'], ['todos', 'Todos']].map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" onclick="UI.cfF='${k}';render()">${l}</button>`).join('')}</div>
+      <div class="aclist" style="margin-top:6px">${ls.map(p => `<div class="acli" onclick="cfModal('${esc(p.id)}')"><div><b>${esc(p.nome)}${p.ativo === false ? ' <span class="muted">(inativo)</span>' : ''}</b><small>${esc(p.funcao || 'função a informar')}${p.empresa ? ' · ' + esc(p.empresa) : ''}${p.obs ? ' · <span class="agnc">conferir</span>' : ''}</small></div><div class="acd"><span>${esc(p.doc || '—')}</span><small>${p.listas ? `${p.listas} lista(s)` : 'novo'}${p.ultima ? ' · ' + fmtD(p.ultima).slice(3) : ''}</small></div></div>`).join('') || '<p class="muted">Ninguém encontrado.</p>'}</div>
+    </div>
+    <p class="muted" style="margin:0 4px 20px">Dados pessoais: este cadastro fica só com a administração (não vai para os aparelhos da equipe de campo). Quem você incluir numa lista de acesso entra aqui sozinho.</p>
+  </div>`;
+}
+function cfModal(id) {
+  const p = id ? cfLs().find(x => x.id === id) : null;
+  modal(`<div class="modal"><h3>${p ? 'Editar pessoa' : 'Nova pessoa'}</h3>
+    <label class="f">Nome completo *</label><input class="i" id="cf-nome" value="${esc(p ? p.nome : '')}">
+    <div class="row2"><div><label class="f">CPF ou RG *</label><input class="i" id="cf-doc" value="${esc(p ? p.doc : '')}"></div><div><label class="f">Outro documento</label><input class="i" id="cf-doc2" value="${esc(p ? p.doc2 || '' : '')}" placeholder="opcional"></div></div>
+    <div class="row2"><div><label class="f">Cargo / função</label><input class="i" id="cf-fun" list="cf-funcs" value="${esc(p ? p.funcao || '' : '')}"><datalist id="cf-funcs">${AC_FUNCOES.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div><div><label class="f">Empresa (se terceirizado)</label><input class="i" id="cf-emp" value="${esc(p ? p.empresa || '' : '')}" placeholder="Brio Engenharia"></div></div>
+    <label class="f">Telefone</label><input class="i" id="cf-tel" data-mask="tel" inputmode="tel" value="${esc(p ? p.tel || '' : '')}" placeholder="opcional">
+    <label class="f">Observações</label><textarea class="i" id="cf-obs" style="min-height:60px">${esc(p ? p.obs || '' : '')}</textarea>
+    ${p ? `<label class="chkl"><input type="checkbox" id="cf-ativo" ${p.ativo !== false ? 'checked' : ''}> Ativo (aparece para escolher nas listas)</label><p class="muted" style="margin:6px 0 0">${p.listas ? `Já esteve em ${p.listas} lista(s) de acesso${p.obras ? ': ' + esc(p.obras) : ''}.` : ''}</p>` : ''}
+    <div class="acts">${p ? `<button class="btn red" onclick="cfExcluir('${esc(p.id)}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="cfSalvar('${p ? esc(p.id) : ''}')">Salvar</button></div></div>`);
+}
+function cfSalvar(id) {
+  const nome = $('#cf-nome').value.trim().replace(/\s+/g, ' '), doc = acDocFmt($('#cf-doc').value);
+  if (nome.split(' ').length < 2) return toast('Informe o nome completo.'); if (cfDig(doc).length < 5) return toast('Informe o CPF ou RG.');
+  const outro = cfAchar(doc, nome); if (outro && outro.id !== id) return toast(`Já cadastrado: ${outro.nome}.`);
+  let p = id ? cfLs().find(x => x.id === id) : null; if (!p) { p = { id: cfId(doc, nome), listas: 0 }; (S.cadFunc = S.cadFunc || []).push(p); }
+  Object.assign(p, { nome, doc, doc2: $('#cf-doc2').value.trim(), funcao: $('#cf-fun').value.trim(), empresa: $('#cf-emp').value.trim(), tel: $('#cf-tel').value.trim(), obs: $('#cf-obs').value.trim(), ativo: $('#cf-ativo') ? $('#cf-ativo').checked : true, upd: agora() });
+  salvar(); fecharModal(); render(); toast('Cadastro salvo.');
+}
+function cfExcluir(id) { const p = cfLs().find(x => x.id === id); if (!p || !confirm(`Excluir ${p.nome} do cadastro? (As listas já emitidas não mudam.)`)) return; p.del = true; p.upd = agora(); salvar(); fecharModal(); render(); }
+
+function acCadModal(uid) { // escolher pessoas do cadastro para a lista da obra
+  const a = acGarantir(uid), ja = new Set(a.pessoas.map(p => cfDig(p.doc) || acNorm(p.nome)));
+  const ls = cfLs().filter(p => p.ativo !== false).sort((x, y) => (y.listas || 0) - (x.listas || 0) || x.nome.localeCompare(y.nome, 'pt'));
+  modal(`<div class="modal"><h3>Incluir do cadastro</h3>
+    <input class="i" id="acc-q" placeholder="Buscar nome ou função" oninput="const q=acNorm(this.value);document.querySelectorAll('.cfpick label').forEach(l=>l.style.display=!q||acNorm(l.dataset.k).includes(q)?'':'none')">
+    <div class="cfpick">${ls.map(p => { const tem = ja.has(cfDig(p.doc)) || ja.has(acNorm(p.nome)); return `<label data-k="${esc(p.nome + ' ' + (p.funcao || ''))}" class="${tem ? 'ja' : ''}"><input type="checkbox" value="${esc(p.id)}" ${tem ? 'checked disabled' : ''} onchange="document.getElementById('acc-n').textContent=document.querySelectorAll('.cfpick input:checked:not(:disabled)').length"><span><b>${esc(p.nome)}</b><small>${esc(p.funcao || 'função a informar')} · ${esc(p.doc)}${tem ? ' · já na lista' : ''}</small></span></label>`; }).join('')}</div>
+    <div class="acts"><a class="lnk" href="#/cadfunc" onclick="fecharModal()">Abrir cadastro</a><span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="acCadIncluir('${esc(uid)}')">Incluir <span id="acc-n">0</span></button></div></div>`);
+}
+function acCadIncluir(uid) {
+  const a = acGarantir(uid), ids = [...document.querySelectorAll('.cfpick input:checked:not(:disabled)')].map(i => i.value); let n = 0;
+  ids.forEach(id => { const p = cfLs().find(x => x.id === id); if (!p) return; a.pessoas.push({ id: novoId(), nome: p.nome, doc: p.doc, funcao: p.funcao || '', empresa: p.empresa || '', hor: '' }); n++; });
+  if (n) acAlterou(a); fecharModal(); render(); toast(`${n} pessoa(s) incluída(s).${ids.some(id => !(cfLs().find(x => x.id === id) || {}).funcao) ? ' Confira as funções em branco.' : ''}`);
 }
 
 async function iniciar() {
