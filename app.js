@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.24.1';
+const APP_VERSAO = '3.25.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -404,6 +404,7 @@ async function render() {
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
     else if (parts[0] === 'acesso' && parts[1]) await telaAcesso(app, parts[1]);
+    else if (parts[0] === 'det' && parts[1]) await (parts[2] ? telaDet(app, parts[1], parts[2]) : telaDetLista(app, parts[1]));
     else if (parts[0] === 'cadfunc') await telaCadFunc(app);
     else if (parts[0] === 'rel' && parts[1] === 'acesso' && parts[2]) await relAcesso(app, parts[2]);
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
@@ -557,6 +558,7 @@ async function telaUnidade(app, uid) {
         <div class="acts">
           <button class="btn" onclick="ir('/plan/${encodeURIComponent(uid)}')">${ICO.cal} Planejamento${planAbertos(uid).length ? ` (${planAbertos(uid).length})` : ''}</button>
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
+          <button class="btn" onclick="ir('/det/${encodeURIComponent(uid)}')">${ICO.doc} Detalhamento da equipe (${detsDa(uid).length})</button>
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn" onclick="ir('/acesso/${encodeURIComponent(uid)}')">${ICO.doc} Lista de acesso${acDe(uid) && acDe(uid).pessoas.length ? ` (${acDe(uid).pessoas.length})` : ''}</button>
@@ -1001,6 +1003,7 @@ async function telaCrono(app, uid) {
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório semanal</button>
           <button class="btn" onclick="ir('/plan/${encodeURIComponent(uid)}')">${ICO.cal} Planejamento${planAbertos(uid).length ? ` (${planAbertos(uid).length})` : ''}</button>
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
+          <button class="btn" onclick="ir('/det/${encodeURIComponent(uid)}')">${ICO.doc} Detalhamento da equipe (${detsDa(uid).length})</button>
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
           <button class="btn" onclick="ir('/vist/${encodeURIComponent(uid)}')">✓ Vistoria final (${vs.resp}/${vs.n})</button>
@@ -1713,7 +1716,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), cpag: mesclarLista(local.cpag, remoto.cpag), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), cadFunc: mesclarLista(local.cadFunc, remoto.cadFunc), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), cpag: mesclarLista(local.cpag, remoto.cpag), rdos: mesclarLista(local.rdos, remoto.rdos), dets: mesclarLista(local.dets, remoto.dets), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), cadFunc: mesclarLista(local.cadFunc, remoto.cadFunc), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
     assin: remoto.assin && (!local.assin || (remoto.assin.upd || 0) >= (local.assin.upd || 0)) ? remoto.assin : local.assin, equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
@@ -1801,10 +1804,10 @@ async function syncCiclo() {
   await verificarAcesso();
   log('Lendo dados da nuvem…');
   const { sha, dados } = await ghLerJson(ARQ_DADOS);
-  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || []);
+  const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.dets || []) + JSON.stringify(S.supr || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); S.acesso = (S.acesso || []).filter(r => ids.has(r.uid)); S.ccs = dados.ccs || []; S.fornPub = dados.fornPub || []; }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.dets = (S.dets || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); S.acesso = (S.acesso || []).filter(r => ids.has(r.uid)); S.ccs = dados.ccs || []; S.fornPub = dados.fornPub || []; }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1829,7 +1832,7 @@ async function syncCiclo() {
   }
   // grava dados mesclados
   const todas = [...mapa.values()];
-  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), rdos: ordId(S.rdos), supr: ordId(S.supr), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
+  const saida = { ...S, unidades: ordId(S.unidades), reembolsos: ordId(S.reembolsos), rdos: ordId(S.rdos), dets: ordId(S.dets || []), supr: ordId(S.supr), fotos: metaFotos(todas).map(({ synced, apagadaNuvem, ...m }) => ({ ...m, remoto: true })), atualizadoEm: new Date().toISOString(), origem: NOME_AP };
   const novo = JSON.stringify(saida, null, 1);
   const mudouNuvem = !dados || canon(dados) !== canon(S) || JSON.stringify((dados.fotos || []).map(f => f.id + f.upd).sort()) !== JSON.stringify(saida.fotos.map(f => f.id + f.upd).sort());
   if (mudouNuvem) { log('Gravando dados na nuvem…'); await ghGravar(ARQ_DADOS, new TextEncoder().encode(novo), `${NOME_AP} ${new Date().toLocaleString('pt-BR')}`, sha); }
@@ -1839,11 +1842,11 @@ async function syncCiclo() {
   if (ehAdmin()) for (const a of (S.equipe || [])) {
     try { if (await syncAcomp(a)) daEquipe = true; } catch (e) { log(`ERRO com ${a.nome}: ${e.message}`); }
   }
-  await avisarReembolsos(); await avisarCpag(); await avisarSupr(); await avisarDecisoes(); await cpAvisarDecisoes(); await assinCarregar(); await cadCarregar();
+  await avisarReembolsos(); await avisarCpag(); await avisarSupr(); await avisarDecisoes(); await cpAvisarDecisoes(); await assinCarregar(); await cadCarregar(); await detCarregar();
   if (ehAdmin()) { if (!S.pesq && S.unidades.some(obraConcluida)) await pesqCfg(); try { if ((await pesqColetar()).length) { S.alterado = agora(); await DB.put('state', S); setTimeout(() => syncAgora(false), 2500); } } catch (e) { } }
   if (daEquipe) { S.alterado = agora(); await DB.put('state', S); log('Recebidos lançamentos da equipe de campo.'); setTimeout(() => syncAgora(false), 2500); }
   log(`OK · ${novas.length} foto(s) enviada(s)${antes !== JSON.stringify(S.unidades) ? ' · recebidas atualizações' : ''}`);
-  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
+  if ((daEquipe || antes !== JSON.stringify(S.unidades) || canonRb !== JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.dets || []) + JSON.stringify(S.supr || [])) && !location.hash.startsWith('#/p/') && !$('#modal-root').innerHTML) render();
 }
 async function baixarFoto(f) {
   if (!ghOk() || !navigator.onLine) return false;
@@ -2000,7 +2003,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.cpag), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.cadFunc), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.cpag), ordId(o.rdos), ordId(o.dets), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.cadFunc), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null, o.assin ? o.assin.upd : 0]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -2042,21 +2045,21 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
-        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], cpag: S.cpag || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
-          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), cpag: (dados.cpag || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, dets: S.dets, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
+        const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], cpag: S.cpag || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), dets: (S.dets || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
+          { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), cpag: (dados.cpag || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), dets: (dados.dets || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
-        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.cpag = m.cpag; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.cpag = m.cpag; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.dets = [...(S.dets || []).filter(r => !ids.has(r.uid)), ...m.dets]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
         S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); S.cadFunc = mesclarLista(S.cadFunc, dados.cadFunc || []); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, dets: S.dets, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
-        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), cpag: ordId((S.cpag || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
+        removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), cpag: ordId((S.cpag || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), dets: ordId((S.dets || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), cadFunc: ordId(S.cadFunc || []), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
@@ -4935,11 +4938,11 @@ async function rdoPdf(rid) {
   rdoPdfPronto(blob, nome, faltam);
 }
 let _rdoArq = null;
-function rdoPdfPronto(blob, nome, faltam) {
+function rdoPdfPronto(blob, nome, faltam, titulo = 'PDF do diário pronto') {
   _rdoArq = new File([blob], nome, { type: 'application/pdf' }); const url = URL.createObjectURL(blob);
   const comp = navigator.canShare && navigator.canShare({ files: [_rdoArq] });
   toast('PDF pronto.');
-  modal(`<div class="modal"><h3>PDF do diário pronto</h3><p><b>${esc(nome)}</b><br><span class="muted">${Math.max(1, Math.round(blob.size / 1024))} KB${faltam ? ` · ${faltam} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
+  modal(`<div class="modal"><h3>${titulo}</h3><p><b>${esc(nome)}</b><br><span class="muted">${Math.max(1, Math.round(blob.size / 1024))} KB${faltam ? ` · ${faltam} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
     <p class="muted">${comp ? 'Em “Enviar ou salvar” você escolhe Google Drive, Arquivos, WhatsApp ou e-mail.' : 'Baixe o arquivo e salve na pasta da obra no Drive, ou anexe no e-mail do cliente.'}</p>
     <div class="acts">${comp ? `<button class="btn gold" onclick="rdoCompartilhar()">${ICO.share} Enviar ou salvar</button>` : ''}<a class="btn" href="${url}" download="${esc(nome)}">Baixar PDF</a><a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 60000));
 }
@@ -5610,6 +5613,163 @@ async function cpAvisarDecisoes() {
     try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(dan.topico), { method: 'POST', body: `${r.forn} · ${rbCCNome(r)} · enviada por ${r.pessoaNome || ''}.${r.status === 'rec' ? `\nMotivo: ${r.motivo || '-'}` : ''}`, headers: { Title: `${quem} ${acao} a conta ${r.num}`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: r.status === 'rec' ? 'x' : r.status === 'pago' ? 'moneybag' : 'white_check_mark', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
       if (x.ok) { r.avisoAdm = k; tocar(r); n++; } } catch (e) { break; }
   }  if (n) { S.alterado = agora(); await DB.put('state', S); }
+}
+
+/* ================= DETALHAMENTO PARA A EQUIPE (v3.25, pedido do usuário em 14/12/2026) =================
+   Documentos internos, sem valores, que orientam a equipe em cada obra (detalhamento dos serviços, escopo da mão de
+   obra civil, resumos de elétrica e ar-condicionado). Ficam em S.dets [{id, uid, tipo, titulo, sub, campos:[[rótulo, valor]],
+   nota, cols:[títulos das colunas], linhas:[{id, g (linha de grupo), c:[valores por coluna], exec}], gerais:[orientações],
+   origem, emitido, criado, upd, modPor, del}], mesclados por id/upd como os diários e enviados à equipe junto com as obras dela.
+   O formato é livre: as colunas vêm de cada planilha, por isso layouts diferentes entram sem perda.
+   A administração edita tudo; a equipe de campo vê, gera o PDF e marca "executado / data" em cada item.
+   A primeira carga veio das planilhas mais recentes da pasta DETALHAMENTO PARA EQUIPE de cada obra (dados/detalhamentos-equipe.json). */
+const DET_TIPO = { serv: 'Detalhamento dos serviços', civil: 'Escopo da mão de obra civil', ele: 'Elétrica', ar: 'Ar-condicionado', outro: 'Outro' };
+const DET_ORD = ['serv', 'civil', 'ele', 'ar', 'outro'];
+const DET_GERAIS = ['Conferir todas as medidas in loco antes de comprar materiais e informar divergências ao engenheiro responsável.', 'Uso obrigatório de EPIs; isolamento e sinalização das frentes; NR-06, NR-10 (elétrica), NR-18 e NR-35 (trabalho em altura, com linha de vida).', 'Proteger pisos, mobiliário e equipamentos da unidade antes de iniciar; manter as frentes limpas e organizadas, com remoção diária de resíduos.', 'Registrar diariamente no diário de obra e enviar fotos de antes, durante e depois de cada item.', 'Qualquer serviço fora desta lista só pode ser executado com autorização do engenheiro responsável.'];
+const detsDa = uid => (S.dets || []).filter(d => !d.del && d.uid === uid).sort((a, b) => DET_ORD.indexOf(a.tipo) - DET_ORD.indexOf(b.tipo) || (a.criado || 0) - (b.criado || 0));
+const detPorId = id => (S.dets || []).find(d => d.id === id);
+const detItens = d => (d.linhas || []).filter(l => !l.g);
+const detMod = d => { d.upd = agora(); d.modPor = ehAdmin() ? agNome(agEuId()) || RESPONSAVEL : eu().nome; S.alterado = agora(); salvar(); };
+
+async function detCarregar() { // carga inicial / novas versões vindas do PC (não sobrescreve o que foi editado no app depois)
+  if (!ehAdmin() || !navigator.onLine || agora() - (CFG.detChk || 0) < 6 * 3600e3) return;
+  try { const { dados } = await ghLerJson('dados/detalhamentos-equipe.json', GH_REPO); CFG.detChk = agora(); await DB.put('cfg', CFG);
+    if (!dados || !Array.isArray(dados.docs)) return; S.dets = S.dets || []; let n = 0;
+    dados.docs.forEach(fd => { const i = S.dets.findIndex(d => d.id === fd.id); if (i < 0) { S.dets.push(fd); n++; } else if ((fd.upd || 0) > (S.dets[i].upd || 0)) { S.dets[i] = fd; n++; } });
+    if (n) { S.alterado = agora(); await DB.put('state', S); if (/^#\/det/.test(location.hash)) render(); }
+  } catch (e) { console.warn(e); }
+}
+
+async function telaDetLista(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const ds = detsDa(uid), adm = ehAdmin();
+  app.innerHTML = topo({ titulo: 'Detalhamento para a equipe', sub: u.nome, voltar: `/u/${encodeURIComponent(uid)}` }) + `<div class="wrap">
+    ${adm ? `<div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="detNovo('${esc(uid)}')">${ICO.plus} Novo detalhamento</button></div>` : ''}
+    ${ds.length ? ds.map(d => { const it = detItens(d), ex = it.filter(l => (l.exec || '').trim()).length; return `<a class="mod" href="#/det/${encodeURIComponent(uid)}/${d.id}"><i>${ICO.doc}</i><div><b>${esc(DET_TIPO[d.tipo] || d.titulo)}</b><span>${esc(d.sub || d.titulo || '')}<br>${it.length} item(ns)${ex ? ` · ${ex} marcado(s) como executado` : ''} · atualizado em ${fmtTs(d.upd || d.criado)}${d.modPor ? ' por ' + esc(d.modPor) : ''}</span></div><em>›</em></a>`; }).join('')
+      : `<div class="card vazio">Nenhum detalhamento nesta obra ainda.${adm ? '<br><br>Toque em <b>Novo detalhamento</b> para montar o documento da equipe.' : ''}</div>`}
+    <p class="muted" style="margin-top:14px">Documento de uso interno da equipe, sem valores. ${adm ? 'Toque em um item para editar. ' : ''}Em cada item, marque <b>executado / data</b> quando terminar. O botão <b>PDF</b> gera o arquivo para enviar no WhatsApp.</p></div>`;
+}
+async function telaDet(app, uid, id) {
+  const d = detPorId(id), u = unidade(uid); if (!d || d.del || !u) return ir(`/det/${encodeURIComponent(uid)}`);
+  const adm = ehAdmin(), cols = d.cols || [], it = detItens(d), ex = it.filter(l => (l.exec || '').trim()).length;
+  app.innerHTML = topo({ titulo: DET_TIPO[d.tipo] || 'Detalhamento', sub: u.nome, voltar: `/det/${encodeURIComponent(uid)}`, acoes: `<button class="ico" onclick="detPdf('${d.id}')">${ICO.doc} PDF</button>` }) + `<div class="wrap">
+    <div class="acts" style="margin:0 0 12px;flex-wrap:wrap"><button class="btn gold" onclick="detPdf('${d.id}')">${ICO.share} Gerar PDF para o WhatsApp</button>${adm ? `<button class="btn lt" onclick="detCab('${d.id}')">${ICO.edit} Cabeçalho e orientações</button><button class="btn lt" onclick="detLinha('${d.id}','',false)">${ICO.plus} Item</button><button class="btn lt" onclick="detLinha('${d.id}','',true)">${ICO.plus} Grupo / etapa</button>` : ''}</div>
+    <div class="card"><b style="color:var(--navy,#111143)">${esc(d.titulo || '')}</b><div class="muted">${esc(d.sub || '')}</div>
+      ${(d.campos || []).length ? `<table class="dettab">${d.campos.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
+      ${d.nota ? `<p class="muted" style="margin:8px 0 0;white-space:pre-wrap">${esc(d.nota)}</p>` : ''}
+      <p class="muted" style="margin:8px 0 0;font-size:12px">${it.length} item(ns) · ${ex} executado(s) · atualizado em ${fmtTs(d.upd || d.criado)}${d.modPor ? ' por ' + esc(d.modPor) : ''}</p></div>
+    <div class="detl">${(d.linhas || []).map((l, i) => l.g
+      ? `<div class="detg" onclick="${adm ? `detLinha('${d.id}','${l.id}')` : ''}"><b>${esc([l.c[0], l.c[1]].filter(Boolean).join(' · '))}</b>${l.c.slice(2).filter(Boolean).length ? `<span>${esc(l.c.slice(2).filter(Boolean).join(' · '))}</span>` : ''}</div>`
+      : `<div class="deti${(l.exec || '').trim() ? ' ok' : ''}" onclick="detLinha('${d.id}','${l.id}')">
+          <div class="detn">${esc(l.c[0] || '')}</div><div class="detc">${cols.slice(1).map((c, k) => (l.c[k + 1] || '').trim() ? `<div><small>${esc(c)}</small><p>${esc(l.c[k + 1])}</p></div>` : '').join('')}
+          <div class="detx">${(l.exec || '').trim() ? `✓ Executado: ${esc(l.exec)}` : '<span class="muted">Executado / data: —</span>'}</div></div></div>`).join('')}</div>
+    ${(d.gerais || []).length ? `<div class="card" style="margin-top:14px"><b>Orientações gerais</b><ul class="detul">${d.gerais.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+    ${adm ? `<div class="acts" style="margin-top:18px"><button class="btn red sm" onclick="detExcluir('${d.id}')">Excluir este detalhamento</button></div>` : ''}
+    ${d.origem ? `<p class="muted" style="font-size:12px;margin-top:10px">Origem: ${esc(d.origem)}</p>` : ''}</div>`;
+}
+function detNovo(uid) {
+  const u = unidade(uid); if (!u) return;
+  modal(`<div class="modal"><h3>Novo detalhamento · ${esc(u.nome)}</h3>
+    <label class="f">Tipo</label><select class="i" id="dn-tipo">${Object.entries(DET_TIPO).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    <p class="muted">Começa com o cabeçalho da obra, as colunas padrão (item, descrição, detalhamento técnico e observações) e as orientações gerais. Depois é só acrescentar os itens.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="detCriar('${esc(uid)}')">Criar</button></div></div>`);
+}
+function detCriar(uid) {
+  const u = unidade(uid), tipo = $('#dn-tipo').value;
+  const d = { id: novoId(), uid, tipo, titulo: 'DETALHAMENTO DOS SERVIÇOS — EQUIPE DE ENGENHARIA E MÃO DE OBRA', sub: `${u.nome}${u.proposta ? ' · Ref. ' + u.proposta : ''}`, campos: [['Unidade', u.nome], ['Endereço', u.endereco || ''], ['Responsável técnico', `${RESPONSAVEL} — Diretor Técnico · Brio Engenharia`], ['Contratante', u.contratante || ''], ['Emitido em', fmtD(isoDia())]],
+    nota: 'Documento de uso interno da equipe, sem valores. Quantidades devem ser conferidas in loco antes da compra.', cols: ['ITEM', 'DESCRIÇÃO DO SERVIÇO', 'DETALHAMENTO TÉCNICO — MATERIAIS, QUANTIDADES E EXECUÇÃO', 'OBSERVAÇÕES PARA A EQUIPE'], linhas: [], gerais: [...DET_GERAIS], criado: agora() };
+  (S.dets = S.dets || []).push(d); detMod(d); fecharModal(); ir(`/det/${encodeURIComponent(uid)}/${d.id}`);
+}
+function detLinha(id, lid, grupo) {
+  const d = detPorId(id); if (!d) return; const adm = ehAdmin(), cols = d.cols || [];
+  const l = lid ? d.linhas.find(x => x.id === lid) : { id: '', g: !!grupo, c: cols.map(() => ''), exec: '' }; if (!l) return;
+  const i = d.linhas.indexOf(l), rot = l.g ? ['Nº do grupo', 'Nome do grupo / etapa', 'Observação', 'Período'] : cols;
+  if (!adm && l.g) return;
+  modal(`<div class="modal"><h3>${lid ? (l.g ? 'Grupo / etapa' : `Item ${esc(l.c[0] || '')}`) : (l.g ? 'Novo grupo / etapa' : 'Novo item')}</h3>
+    ${adm ? (l.g ? [0, 1, 2, 3].filter(k => k < Math.max(cols.length, 2)) : cols.map((_, k) => k)).map(k => `<label class="f">${esc(rot[k] || cols[k] || 'Coluna ' + (k + 1))}</label>${k === 0 ? `<input class="i" id="dl-${k}" value="${esc(l.c[k] || '')}" style="max-width:160px">` : `<textarea class="i" id="dl-${k}" rows="${l.g ? 2 : k === 2 ? 6 : 3}">${esc(l.c[k] || '')}</textarea>`}`).join('')
+      : `<div class="card" style="margin:6px 0 10px">${cols.slice(1).map((c, k) => (l.c[k + 1] || '').trim() ? `<small class="muted">${esc(c)}</small><p style="white-space:pre-wrap;margin:2px 0 8px">${esc(l.c[k + 1])}</p>` : '').join('')}</div>`}
+    ${l.g ? '' : `<label class="f">Executado / data</label><div style="display:flex;gap:8px"><input class="i" id="dl-ex" value="${esc(l.exec || '')}" placeholder="Ex.: ${fmtD(isoDia())} · concluído"><button class="btn lt sm" onclick="$('#dl-ex').value='${fmtD(isoDia())} · concluído'">Hoje</button></div>`}
+    <div class="acts" style="flex-wrap:wrap">${adm && lid ? `<button class="btn red sm" onclick="detLinhaDel('${d.id}','${l.id}')">Excluir</button><button class="btn lt sm" onclick="detMover('${d.id}','${l.id}',-1)" ${i <= 0 ? 'disabled' : ''}>↑</button><button class="btn lt sm" onclick="detMover('${d.id}','${l.id}',1)" ${i >= d.linhas.length - 1 ? 'disabled' : ''}>↓</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="detLinhaOk('${d.id}','${lid}',${!!l.g})">Salvar</button></div></div>`);
+}
+function detLinhaOk(id, lid, g) {
+  const d = detPorId(id); if (!d) return; const adm = ehAdmin();
+  let l = lid ? d.linhas.find(x => x.id === lid) : null;
+  if (!l) { if (!adm) return; l = { id: novoId(), g, c: (d.cols || []).map(() => ''), exec: '' }; d.linhas.push(l); }
+  if (adm) for (let k = 0; k < Math.max((d.cols || []).length, 4); k++) { const e = $('#dl-' + k); if (e) l.c[k] = e.value.trim(); }
+  if (!g) { const e = $('#dl-ex'); if (e) l.exec = e.value.trim(); }
+  if (adm && !l.c.some(Boolean)) return toast('Preencha pelo menos a descrição.');
+  detMod(d); fecharModal(); render();
+}
+function detLinhaDel(id, lid) { const d = detPorId(id); const l = d && d.linhas.find(x => x.id === lid); if (!l || !confirm(`Excluir ${l.g ? 'o grupo' : 'o item'} ${l.c[0] || ''}?`)) return; d.linhas = d.linhas.filter(x => x !== l); detMod(d); fecharModal(); render(); }
+function detMover(id, lid, k) { const d = detPorId(id), i = d.linhas.findIndex(x => x.id === lid), j = i + k; if (i < 0 || j < 0 || j >= d.linhas.length) return; [d.linhas[i], d.linhas[j]] = [d.linhas[j], d.linhas[i]]; detMod(d); fecharModal(); render(); }
+function detExcluir(id) { const d = detPorId(id); if (!d || !confirm(`Excluir o ${(DET_TIPO[d.tipo] || 'detalhamento').toLowerCase()} desta obra?`)) return; d.del = true; detMod(d); ir(`/det/${encodeURIComponent(d.uid)}`); }
+function detCab(id) {
+  const d = detPorId(id); if (!d) return;
+  modal(`<div class="modal"><h3>Cabeçalho e orientações</h3>
+    <label class="f">Tipo</label><select class="i" id="dc-tipo">${Object.entries(DET_TIPO).map(([k, l]) => `<option value="${k}" ${d.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="f">Título</label><input class="i" id="dc-tit" value="${esc(d.titulo || '')}">
+    <label class="f">Subtítulo (obra · referência)</label><input class="i" id="dc-sub" value="${esc(d.sub || '')}">
+    <label class="f">Dados do cabeçalho <span class="muted">(um por linha: Rótulo: valor)</span></label><textarea class="i" id="dc-campos" rows="6">${esc((d.campos || []).map(([k, v]) => `${k}: ${v}`).join('\n'))}</textarea>
+    <label class="f">Nota de abertura</label><textarea class="i" id="dc-nota" rows="3">${esc(d.nota || '')}</textarea>
+    <label class="f">Colunas da tabela <span class="muted">(uma por linha; a 1ª é o nº do item)</span></label><textarea class="i" id="dc-cols" rows="4">${esc((d.cols || []).join('\n'))}</textarea>
+    <label class="f">Orientações gerais <span class="muted">(uma por linha)</span></label><textarea class="i" id="dc-ger" rows="7">${esc((d.gerais || []).join('\n'))}</textarea>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="detCabOk('${d.id}')">Salvar</button></div></div>`);
+}
+function detCabOk(id) {
+  const d = detPorId(id); if (!d) return; const ls = s => $(s).value.split('\n').map(x => x.trim()).filter(Boolean);
+  const cols = ls('#dc-cols'); if (cols.length < 2) return toast('A tabela precisa de pelo menos 2 colunas (item e descrição).');
+  Object.assign(d, { tipo: $('#dc-tipo').value, titulo: $('#dc-tit').value.trim(), sub: $('#dc-sub').value.trim(), nota: $('#dc-nota').value.trim(), cols, gerais: ls('#dc-ger'),
+    campos: ls('#dc-campos').map(x => { const k = x.indexOf(':'); return k > 0 ? [x.slice(0, k).trim(), x.slice(k + 1).trim()] : [x, '']; }) });
+  d.linhas.forEach(l => { while (l.c.length < cols.length) l.c.push(''); });
+  detMod(d); fecharModal(); render();
+}
+
+/* PDF A4 no padrão Brio (faixa azul, logo, tabela com cabeçalho repetido em cada página e coluna executado/data) */
+async function detPdf(id) {
+  const d = detPorId(id), u = d && unidade(d.uid); if (!d || !u) return;
+  toast('Gerando o PDF…', 8000);
+  const NAVY = '#111143', GOLD = '#B1822A', TX = '#1F2333', MUT = '#6B6E80', LN = '#D9D4C9', FD = '#F5F2EC';
+  const pdf = new PdfDoc(), M = 28, W = PDF_W - 2 * M, LIM = PDF_H - 46, FS = 7.4, LH = 9.2;
+  const logo = await rdoLogo(), iLogo = logo ? pdf.addImg(logo.bytes, logo.w, logo.h) : -1;
+  const cols = d.cols || [], EXW = 58, NW = 34;
+  // larguras proporcionais ao volume de texto de cada coluna
+  const pesos = cols.map((_, k) => k === 0 ? 0 : Math.min(3, Math.max(1, Math.sqrt((detItens(d).reduce((a, l) => a + String(l.c[k] || '').length, 0) / Math.max(1, detItens(d).length)) / 40))));
+  const livre = W - NW - EXW, soma = pesos.reduce((a, b) => a + b, 0) || 1, ws = cols.map((_, k) => k === 0 ? NW : livre * pesos[k] / soma);
+  let y = 0;
+  const cabTab = () => { let x = M; const hs = cols.map((c, k) => pdfQuebra(c, 6.6, true, ws[k] - 6)), h = Math.max(...hs.map(a => a.length), 2) * 8 + 6;
+    cols.forEach((c, k) => { pdf.ret(x, y, ws[k], h, NAVY, NAVY); hs[k].forEach((t, j) => pdf.txt(x + 3, y + 9 + j * 8, t, 6.6, true, '#FFFFFF')); x += ws[k]; });
+    pdf.ret(x, y, EXW, h, NAVY, NAVY); ['EXECUTADO', '/ DATA'].forEach((t, j) => pdf.txt(x + EXW / 2, y + 9 + j * 8, t, 6.6, true, '#FFFFFF', 'c')); y += h; };
+  const pag = (tab) => { pdf.nova(); pdf.ret(0, 0, PDF_W, 58, NAVY); pdf.ret(0, 58, PDF_W, 3, GOLD);
+    let x = M; if (iLogo >= 0) { const h = 26, w = logo.w / logo.h * h; pdf.img(iLogo, M, 16, w, h); x = M + w + 14; }
+    pdfQuebra(d.titulo || DET_TIPO[d.tipo], 10.5, true, PDF_W - x - M).slice(0, 2).forEach((t, j) => pdf.txt(x, 27 + j * 12, t, 10.5, true, '#FFFFFF'));
+    pdf.txt(x, 51, pdfQuebra(d.sub || u.nome, 8, false, PDF_W - x - M)[0], 8, false, '#CC9A39'); y = 74; if (tab) cabTab(); };
+  pag(false);
+  // cabeçalho do documento
+  const c1 = 112;
+  (d.campos || []).forEach(([k, v]) => { const ls = pdfQuebra(v || '—', 8, false, W - c1 - 10), h = ls.length * 10 + 6; if (y + h > LIM) pag(false);
+    pdf.ret(M, y, c1, h, FD, LN); pdf.ret(M + c1, y, W - c1, h, null, LN); pdf.txt(M + 5, y + 11, k, 7.6, true, NAVY); ls.forEach((t, j) => pdf.txt(M + c1 + 5, y + 11 + j * 10, t, 8, false, TX)); y += h; });
+  if (d.nota) { y += 8; pdfQuebra(d.nota, 7.6, false, W - 4).forEach(t => { if (y + 10 > LIM) pag(false); pdf.txt(M + 2, y + 8, t, 7.6, false, MUT); y += 9.5; }); }
+  y += 10; if (y + 60 > LIM) pag(false); cabTab();
+  // linhas (quebram entre páginas quando são maiores que o espaço que sobra)
+  for (const l of d.linhas || []) {
+    if (l.g) { const t = [l.c[0], l.c[1]].filter(Boolean).join('  ·  '), r = l.c.slice(2).filter(Boolean).join(' · '), ls = pdfQuebra(t, 7.8, true, W - 150), h = ls.length * 10 + 7;
+      if (y + h + 24 > LIM) pag(true); pdf.ret(M, y, W, h, FD, LN); pdf.ret(M, y, 3, h, GOLD); ls.forEach((s, j) => pdf.txt(M + 8, y + 11 + j * 10, s, 7.8, true, NAVY)); if (r) pdf.txt(PDF_W - M - 5, y + 11, pdfQuebra(r, 7, false, 140)[0], 7, false, MUT, 'r'); y += h; continue; }
+    const txt = cols.map((_, k) => pdfQuebra(l.c[k] || '', FS, k === 0, ws[k] - 7)), ex = pdfQuebra(l.exec || '', 6.8, false, EXW - 6);
+    let ini = 0; const tot = Math.max(...txt.map(a => a.length), ex.length, 1);
+    while (ini < tot) {
+      let cabe = Math.floor((LIM - y - 6) / LH); if (cabe < 3) { pag(true); cabe = Math.floor((LIM - y - 6) / LH); }
+      const n = Math.min(cabe, tot - ini), h = n * LH + 6; let x = M;
+      cols.forEach((_, k) => { pdf.ret(x, y, ws[k], h, k === 0 ? FD : null, LN); txt[k].slice(ini, ini + n).forEach((s, j) => pdf.txt(x + 3.5, y + 9.5 + j * LH, s, FS, k === 0, k === 0 ? NAVY : TX)); x += ws[k]; });
+      pdf.ret(x, y, EXW, h, null, LN); ex.slice(ini, ini + n).forEach((s, j) => pdf.txt(x + 3, y + 9.5 + j * LH, s, 6.8, false, '#2E7D4F'));
+      y += h; ini += n; if (ini < tot) pag(true);
+    }
+  }
+  if ((d.gerais || []).length) { y += 14; if (y + 40 > LIM) pag(false); pdf.ret(M, y, W, 17, FD); pdf.ret(M, y, 3, 17, GOLD); pdf.txt(M + 9, y + 12, 'ORIENTAÇÕES GERAIS', 8.4, true, NAVY); y += 23;
+    d.gerais.forEach(g => { const ls = pdfQuebra(g, 8, false, W - 16); if (y + ls.length * 10.5 > LIM) pag(false); pdf.txt(M + 3, y + 8, '•', 8, true, GOLD); ls.forEach((s, j) => pdf.txt(M + 12, y + 8 + j * 10.5, s, 8, false, TX)); y += ls.length * 10.5 + 3; }); }
+  y += 10; if (y + 14 > LIM) pag(false); pdf.txt(M, y + 6, `Documento de uso interno, sem valores · atualizado em ${fmtTs(d.upd || d.criado)}${d.modPor ? ' por ' + d.modPor : ''}`, 7, false, MUT);
+  pdf.pgs.forEach((pg, i) => { pdf.pg = pg; pdf.linha(M, PDF_H - 32, PDF_W - M, PDF_H - 32, GOLD, 0.8); pdf.txt(M, PDF_H - 20, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, MUT); pdf.txt(PDF_W - M, PDF_H - 20, `${u.nome}  ·  Página ${i + 1} de ${pdf.pgs.length}`, 7, true, NAVY, 'r'); });
+  const nome = `BRIO ENGENHARIA - ${nomeArq(u.nome)} - ${(['ele', 'ar', 'outro'].includes(d.tipo) ? 'DETALHAMENTO ' : '') + nomeArq(DET_TIPO[d.tipo] || 'Detalhamento').toUpperCase()} - ${fmtD(isoDia()).replace(/\//g, '-')}.pdf`;
+  rdoPdfPronto(pdf.gerar(`${DET_TIPO[d.tipo] || 'Detalhamento'} - ${u.nome}`), nome, 0, 'PDF do detalhamento pronto');
 }
 
 async function iniciar() {
