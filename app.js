@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.22.0';
+const APP_VERSAO = '3.22.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -446,6 +446,7 @@ async function telaPainel(app) {
   <div class="wrap">
     ${!S.unidades.length ? `<div class="card vazio"><b>Nenhuma unidade carregada ainda.</b><br><br>Configure a sincronização para receber as unidades, ou importe um arquivo de dados.<br><br><button class="btn" onclick="ir('/config')">${ICO.gear} Abrir configurações</button></div>` : ''}
     ${!ehAdmin() && S.unidades.length ? rbResumoCard() : ''}
+    ${!ehAdmin() && S.unidades.length ? `<a class="mod" href="#/cadfunc" style="margin-bottom:12px"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · antes do início da obra, confira e cadastre quem faltar</span></div><em>›</em></a>` : ''}
     <div class="janela"><b>${esc(jTxt)}</b><div class="bar"><span style="width:${j.pct}%"></span></div><span class="muted">${fmtD(JANELA.ini)} a ${fmtD(JANELA.fim)}</span></div>
     <div class="kpis">
       <div class="kpi dest"><small>Avanço físico</small><b>${pctTxt(r.pct)}</b></div>
@@ -2038,7 +2039,7 @@ async function syncAcomp(a) {
           { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
         S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
-        S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); // planejamento das obras dela e a agenda dela
+        S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); S.cadFunc = mesclarLista(S.cadFunc, dados.cadFunc || []); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
@@ -2048,7 +2049,7 @@ async function syncAcomp(a) {
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
-        ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
+        ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), cadFunc: ordId(S.cadFunc || []), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
@@ -5133,7 +5134,7 @@ async function telaAcesso(app, uid) {
     ${ult && mud && a.pessoas.length ? `<div class="aviso">A lista mudou depois da Rev ${acRevTxt(ult.rev)}. Gere a <b>Rev ${acRevTxt(prox)}</b> e envie à unidade para que ela fique atualizada.</div>` : ''}
     <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" ${a.pessoas.length ? '' : 'disabled'} onclick="acEmitir('${esc(uid)}')">${ICO.doc} ${ult && !mud ? `Ver documento (Rev ${acRevTxt(ult.rev)})` : `Gerar documento · Rev ${acRevTxt(prox)}`}</button></div>
     <div class="card">
-      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><span style="display:flex;gap:8px">${ehAdmin() && cfLs().length ? `<button class="btn lt" onclick="acCadModal('${esc(uid)}')">Do cadastro</button>` : ''}<button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></span></div>
+      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><span style="display:flex;gap:8px">${cfLs().length ? `<button class="btn lt" onclick="acCadModal('${esc(uid)}')">Do cadastro</button>` : ''}<button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></span></div>
       ${a.pessoas.length ? `<div class="aclist">${a.pessoas.map((p, i) => `<div class="acli" onclick="acPessoaModal('${esc(uid)}','${esc(p.id)}')"><span class="acn">${i + 1}</span><div><b>${esc(p.nome)}</b><small>${esc(p.funcao || '—')}${p.empresa ? ' · ' + esc(p.empresa) : ''}</small></div><div class="acd"><span>${esc(p.doc || 'sem documento')}</span><small>${esc(p.hor || hp || 'horário padrão')}</small></div></div>`).join('')}</div>`
         : `<p class="muted">Nenhuma pessoa na lista. Toque em <b>+ Pessoa</b>${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? ' ou copie a equipe de outra obra' : ''}.</p>`}
       ${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? `<button class="lnk" onclick="acCopiarModal('${esc(uid)}')">Copiar pessoas e veículos de outra obra</button>` : ''}
@@ -5217,7 +5218,7 @@ function acCopiar(uid) {
 }
 function acEmitir(uid) {
   const a = acGarantir(uid); if (!a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
-  if (acMudou(a)) { const ult = acUlt(a); if (!ult && ehAdmin()) a.pessoas.forEach(p => { cfUpsert(p); const c = cfAchar(p.doc, p.nome); if (c) c.listas = (c.listas || 0) + 1; }); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
+  if (acMudou(a)) { const ult = acUlt(a); if (!ult) a.pessoas.forEach(p => { cfUpsert(p); const c = cfAchar(p.doc, p.nome); if (c) c.listas = (c.listas || 0) + 1; }); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
   ir(`/rel/acesso/${encodeURIComponent(uid)}`);
 }
 
@@ -5266,7 +5267,7 @@ const cfDig = d => String(d || '').replace(/\D/g, '');
 const cfId = (doc, nome) => 'cf-' + (cfDig(doc).length >= 7 ? cfDig(doc) : acNorm(nome).replace(/\s+/g, '-'));
 function cfAchar(doc, nome) { const d = cfDig(doc), n = acNorm(nome); return cfLs().find(p => (d.length >= 7 && (cfDig(p.doc) === d || cfDig(p.doc2) === d)) || (n && acNorm(p.nome) === n)); }
 function cfUpsert(x) {
-  if (!ehAdmin() || !x || !x.nome) return; S.cadFunc = S.cadFunc || [];
+  if (!x || !x.nome) return; S.cadFunc = S.cadFunc || [];
   let p = cfAchar(x.doc, x.nome);
   if (!p) { p = { id: cfId(x.doc, x.nome), nome: x.nome, doc: x.doc || '', funcao: x.funcao || '', empresa: x.empresa || '', listas: 0, ativo: true }; S.cadFunc.push(p); }
   else { if (x.funcao) p.funcao = x.funcao; if (x.empresa) p.empresa = x.empresa; if (x.doc && cfDig(x.doc) !== cfDig(p.doc) && cfDig(x.doc) !== cfDig(p.doc2)) p.doc2 = p.doc2 ? p.doc2 : x.doc; }
@@ -5282,7 +5283,6 @@ async function cadCarregar() {
 }
 
 async function telaCadFunc(app) {
-  if (!ehAdmin()) return ir('/');
   const q = acNorm(UI.cfQ || ''), F = UI.cfF || 'ativos', ls = cfLs().filter(p => (F === 'todos' || (F === 'ativos' ? p.ativo !== false : F === 'conf' ? !!p.obs || !p.funcao : p.ativo === false)) && (!q || acNorm(p.nome + ' ' + p.funcao + ' ' + p.doc + ' ' + (p.empresa || '')).includes(q) || cfDig(p.doc).includes(cfDig(q) || '#')))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   const nConf = cfLs().filter(p => p.obs || !p.funcao).length;
@@ -5294,7 +5294,7 @@ async function telaCadFunc(app) {
       <div class="chips" style="margin-top:10px">${[['ativos', 'Ativos'], ['conf', `A conferir (${nConf})`], ['inat', 'Inativos'], ['todos', 'Todos']].map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" onclick="UI.cfF='${k}';render()">${l}</button>`).join('')}</div>
       <div class="aclist" style="margin-top:6px">${ls.map(p => `<div class="acli" onclick="cfModal('${esc(p.id)}')"><div><b>${esc(p.nome)}${p.ativo === false ? ' <span class="muted">(inativo)</span>' : ''}</b><small>${esc(p.funcao || 'função a informar')}${p.empresa ? ' · ' + esc(p.empresa) : ''}${p.obs ? ' · <span class="agnc">conferir</span>' : ''}</small></div><div class="acd"><span>${esc(p.doc || '—')}</span><small>${p.listas ? `${p.listas} lista(s)` : 'novo'}${p.ultima ? ' · ' + fmtD(p.ultima).slice(3) : ''}</small></div></div>`).join('') || '<p class="muted">Ninguém encontrado.</p>'}</div>
     </div>
-    <p class="muted" style="margin:0 4px 20px">Dados pessoais: este cadastro fica só com a administração (não vai para os aparelhos da equipe de campo). Quem você incluir numa lista de acesso entra aqui sozinho.</p>
+    <p class="muted" style="margin:0 4px 20px">Dados pessoais (uso interno da Brio). Antes do início de cada obra, confira se todos que vão trabalhar estão aqui; quem não estiver, cadastre. Quem for incluído numa lista de acesso também entra aqui sozinho.</p>
   </div>`;
 }
 function cfModal(id) {
@@ -5306,7 +5306,7 @@ function cfModal(id) {
     <label class="f">Telefone</label><input class="i" id="cf-tel" data-mask="tel" inputmode="tel" value="${esc(p ? p.tel || '' : '')}" placeholder="opcional">
     <label class="f">Observações</label><textarea class="i" id="cf-obs" style="min-height:60px">${esc(p ? p.obs || '' : '')}</textarea>
     ${p ? `<label class="chkl"><input type="checkbox" id="cf-ativo" ${p.ativo !== false ? 'checked' : ''}> Ativo (aparece para escolher nas listas)</label><p class="muted" style="margin:6px 0 0">${p.listas ? `Já esteve em ${p.listas} lista(s) de acesso${p.obras ? ': ' + esc(p.obras) : ''}.` : ''}</p>` : ''}
-    <div class="acts">${p ? `<button class="btn red" onclick="cfExcluir('${esc(p.id)}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="cfSalvar('${p ? esc(p.id) : ''}')">Salvar</button></div></div>`);
+    <div class="acts">${p && ehAdmin() ? `<button class="btn red" onclick="cfExcluir('${esc(p.id)}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="cfSalvar('${p ? esc(p.id) : ''}')">Salvar</button></div></div>`);
 }
 function cfSalvar(id) {
   const nome = $('#cf-nome').value.trim().replace(/\s+/g, ' '), doc = acDocFmt($('#cf-doc').value);
