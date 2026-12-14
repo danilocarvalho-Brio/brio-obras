@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.23.2';
+const APP_VERSAO = '3.23.3';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2459,6 +2459,7 @@ async function telaReembolsos(app) {
 }
 let _rbCat = '', _rbFoto = null;
 function modalReembolso(id) {
+  if (ehAdmin() && !id && !CFG.agEu) return quemAparelhoModal(() => modalReembolso()); // o pedido sai no nome de quem usa o aparelho (pedido do usuário, 14/12/2026)
   const r = id ? rbs().find(x => x.id === id) : null; const pode = !r || r.status === 'pend' || (r.status === 'rec' && (!ehAdmin() || r.adm)); const dis = pode ? '' : 'disabled';
   const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _rbFoto = null;
   if (!us.length) return toast('Sincronize primeiro para receber as suas obras.');
@@ -2468,7 +2469,7 @@ function modalReembolso(id) {
   if (r && r.fornId && !fl.some(f => f.id === r.fornId)) fl.push({ id: r.fornId, nome: r.fornNome || 'Fornecedor' });
   const mostra = c => c ? '' : 'style="display:none"';
   modal(`<div class="modal"><h3>${r ? `Reembolso ${esc(r.num)}${r.adm ? ' · ' + esc(r.pessoaNome) : ''}` : 'Novo pedido de reembolso'}</h3>
-    ${escr ? `<label class="f">Pedido por</label><select class="i" id="rb-quem">${escr.map(p => `<option value="${esc(p.id)}" ${p.id === meId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>` : ''}
+    ${escr ? `<input type="hidden" id="rb-quem" value="${esc(meId)}"><p class="muted" style="margin:2px 0 8px">Pedido por <b>${esc((escr.find(p => p.id === meId) || {}).nome || agNome(meId))}</b> <span style="font-size:12px">(quem usa este aparelho · trocar na Agenda)</span></p>` : ''}
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Reembolsos</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
     <div class="row2"><div><label class="f">Data do gasto</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" max="${isoDia()}" ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
@@ -2622,7 +2623,7 @@ async function telaFinanceiro(app) {
       <div class="kpi"><small>Pago em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(todos.filter(r => r.status === 'pago' && mesDe(r.pagoEm) === mes)))}</b></div>
       <div class="kpi"><small>Custos de campo em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(custos.filter(r => mesDe(r.data) === mes)))}</b></div>
     </div>
-    <div class="acts rbnovo"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso (você ou financeiro)</button></div>
+    <div class="acts rbnovo"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso</button></div>
     <h2 class="sec">Pedidos aguardando aprovação (${pend.length})</h2>
     ${pend.length ? `<div class="rbl">${pend.map(r => rbLinha(r, true)).join('')}</div>${pend.length > 1 ? `<div class="acts"><button class="btn" onclick="rbLote(${esc(JSON.stringify(pend.map(r => r.id)))},'apr','Aprovar os ${pend.length} pedidos (${brl(soma(pend))})?')">Aprovar todos (${brl(soma(pend))})</button></div>` : ''}` : '<div class="card muted">Nenhum pedido aguardando aprovação.</div>'}
     <h2 class="sec">Aprovados · a pagar (${brl(soma(apr))})</h2>
