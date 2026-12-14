@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.19.0';
+const APP_VERSAO = '3.20.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -402,6 +402,8 @@ async function render() {
     else if (parts[0] === 'u' && parts[1]) await (ehCrono(unidade(parts[1])) ? telaCrono : telaUnidade)(app, parts[1]);
     else if (parts[0] === 'p' && parts[2]) await telaProjeto(app, parts[1], parts[2]);
     else if (parts[0] === 'fotos' && parts[1]) await telaFotosUnidade(app, parts[1]);
+    else if (parts[0] === 'acesso' && parts[1]) await telaAcesso(app, parts[1]);
+    else if (parts[0] === 'rel' && parts[1] === 'acesso' && parts[2]) await relAcesso(app, parts[2]);
     else if (parts[0] === 'vist' && parts[1]) await telaVistoria(app, parts[1]);
     else if (parts[0] === 'pq' && parts[1]) await telaPesqRecebida(app, parts[1]);
     else if (parts[0] === 'pesq') await (parts[1] ? telaPesq(app, parts[1]) : telaPesqGeral(app));
@@ -553,6 +555,7 @@ async function telaUnidade(app, uid) {
           <button class="btn" onclick="ir('/rdo/${encodeURIComponent(uid)}')">${ICO.doc} Diário de obra (${rdosDa(uid).length})</button>
           <button class="btn" onclick="ir('/sup/o/${encodeURIComponent(uid)}')">${ICO.caixa} Suprimentos (${supLs().filter(s => s.uid === uid && !['entr', 'can'].includes(s.status)).length})</button>
           <button class="btn" onclick="ir('/fotos/${encodeURIComponent(uid)}')">${ICO.img} Fotos (${fotos.length})</button>
+          <button class="btn" onclick="ir('/acesso/${encodeURIComponent(uid)}')">${ICO.doc} Lista de acesso${acDe(uid) && acDe(uid).pessoas.length ? ` (${acDe(uid).pessoas.length})` : ''}</button>
           <button class="btn gold" onclick="ir('/rel/u/${encodeURIComponent(uid)}')">${ICO.doc} Relatório da unidade</button>
           <button class="btn lt" onclick="modalUnidade('${esc(uid)}')">${ICO.edit} Editar dados</button>
           <button class="btn lt" onclick="modalProjeto('${esc(uid)}')">${ICO.plus} Projeto</button>
@@ -1706,7 +1709,7 @@ function mesclar(local, remoto) {
     .map(u => ({ ...u, projetos: u.projetos.filter(p => { const t = removidoEm(p.id); return !t || t < (p.upd || 0); }) }));
   const vistos = new Set(); const removidos = rem.filter(r => { const k = r.id + r.ts; if (vistos.has(k)) return false; vistos.add(k); return true; });
   const eqR = (remoto.equipeUpd || 0) > (local.equipeUpd || 0);
-  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
+  return { schema: 1, unidades, removidos, alterado: Math.max(local.alterado || 0, remoto.alterado || 0), reembolsos: mesclarLista(local.reembolsos, remoto.reembolsos), rdos: mesclarLista(local.rdos, remoto.rdos), supr: mesclarLista(local.supr, remoto.supr), plan: mesclarLista(local.plan, remoto.plan), agenda: mesclarLista(local.agenda, remoto.agenda), acesso: mesclarLista(local.acesso, remoto.acesso), agPessoas: mesclarLista(local.agPessoas, remoto.agPessoas),
     ccs: mesclarLista(local.ccs, remoto.ccs), fornPub: mesclarLista(local.fornPub, remoto.fornPub), // v3.17: centros de custo e fornecedores (só nomes) para o reembolso
     equipe: eqR ? remoto.equipe : local.equipe, equipeUpd: Math.max(local.equipeUpd || 0, remoto.equipeUpd || 0), eu: remoto.eu || local.eu, aviso: remoto.aviso || local.aviso, pesq: pesqMesclar(local.pesq, remoto.pesq) };
 }
@@ -1789,7 +1792,7 @@ async function syncCiclo() {
   const antes = JSON.stringify(S.unidades), canonRb = JSON.stringify(S.reembolsos || []) + JSON.stringify(S.rdos || []) + JSON.stringify(S.supr || []);
   if (dados) S = mesclar(S, dados);
   // equipe de campo: o conjunto de obras é definido pela administração (obra retirada some do aparelho)
-  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); S.ccs = dados.ccs || []; S.fornPub = dados.fornPub || []; }
+  if (dados && !ehAdmin() && dados.eu) { const ids = new Set((dados.unidades || []).map(u => u.id)); S.unidades = S.unidades.filter(u => ids.has(u.id)); S.rdos = (S.rdos || []).filter(r => ids.has(r.uid)); S.supr = (S.supr || []).filter(r => ids.has(r.uid)); S.plan = (S.plan || []).filter(r => ids.has(r.uid)); S.acesso = (S.acesso || []).filter(r => ids.has(r.uid)); S.ccs = dados.ccs || []; S.fornPub = dados.fornPub || []; }
   // fotos: aplica metadados remotos
   const locais = await DB.fotosTodas(); const mapa = new Map(locais.map(f => [f.id, f]));
   for (const m of (dados && dados.fotos) || []) {
@@ -1979,7 +1982,7 @@ const eu = () => S.eu || { id: CFG.pessoaId || '', nome: 'Equipe de campo' };
 const mesDe = d => String(d || '').slice(0, 7);
 const nomeMes = m => { if (!m) return 'Todos os meses'; const [a, b] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+b - 1]} de ${a}`; };
 const ordId = ls => [...(ls || [])].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
+const canon = o => JSON.stringify([ordId(o.unidades), [...(o.removidos || [])].map(r => r.id + ':' + r.ts).sort(), ordId(o.reembolsos), ordId(o.rdos), ordId(o.supr), ordId(o.plan), ordId(o.agenda), ordId(o.acesso), ordId(o.agPessoas), ordId(o.ccs), ordId(o.fornPub), o.equipe || null, o.equipeUpd || 0, o.eu || null, o.pesq ? (o.pesq.chaves || []).map(c => c.pub).join() : null]);
 const rbTag = r => `<span class="rbst rb-${r.status}">${RB_ST[r.status] || r.status}</span>`;
 const nomePessoa = id => ((S.equipe || []).find(a => a.id === id) || {}).nome || ((S.reembolsos || []).find(r => r.pessoaId === id) || {}).pessoaNome || id;
 function navLado(rota) {
@@ -2021,22 +2024,22 @@ async function syncAcomp(a) {
       const { sha, dados } = await ghLerJson(ARQ_DADOS, repo);
       let mudouAqui = false;
       if (dados) {
-        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda });
+        const antes = canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
         const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
           { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
         S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
-        S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); // planejamento das obras dela e a agenda dela
+        S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
           if (!l) { if (!f.del) await DB.fotoPut({ ...f, blob: null, thumb: null, synced: true, remoto: true, repo }); }
           else if ((f.upd || 0) > (l.upd || 0)) await DB.fotoPut({ ...l, legenda: f.legenda, fase: f.fase, noRel: f.noRel, upd: f.upd, del: f.del || l.del, repo });
         }
-        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda });
+        mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, rdos: S.rdos, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
       }
       const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
-        plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
+        plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
         fotos: (dados && dados.fotos) || [], atualizadoEm: new Date().toISOString(), origem: 'Brio · administração', alterado: agora() };
       if (!dados || canon(dados) !== canon(saida)) { log(`Enviando obras e decisões para ${a.nome}…`); await ghGravar(ARQ_DADOS, new TextEncoder().encode(JSON.stringify(saida, null, 1)), `Brio ${new Date().toLocaleString('pt-BR')}`, sha, repo); }
@@ -5085,6 +5088,160 @@ function rdoNovoEscolher() {
   modal(`<div class="modal"><h3>Novo RDO de hoje</h3><label class="f">Obra</label><select class="i" id="rdo-obra">${us.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select>
     <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="const v=$('#rdo-obra').value;fecharModal();rdoNovo(v)">Criar RDO</button></div></div>`);
 }
+/* ================= LISTA DE ACESSO DE FUNCIONÁRIOS (v3.20) =================
+   Um registro por obra em S.acesso { id:'ac-<uid>', uid, horario, obs, pessoas[], veiculos[], emis[{rev,ts,por}], alt, upd }.
+   Mesclado por id/upd como as demais listas; vai só para o repositório de quem acompanha a obra (dados pessoais).
+   A cada alteração depois de uma emissão, o próximo documento sai com nova revisão (Rev 00, 01, …). */
+const AC_OBS = 'Solicitamos que a unidade tenha acesso a esta lista de funcionários para não termos impedimento ao local da obra. É imprescindível que a entrada ocorra no horário demarcado. Qualquer inclusão ou substituição de pessoas será comunicada por nova revisão desta lista.';
+const AC_FUNCOES = ['Responsável Técnico', 'Engenheiro Civil', 'Encarregado', 'Encarregado de Logística', 'Pedreiro', 'Servente', 'Pintor', 'Ajudante de Pintor', 'Eletricista', 'Ajudante de Eletricista', 'Bombeiro Hidráulico', 'Profissional de Drywall', 'Ajudante de Drywall', 'Gesseiro', 'Marceneiro', 'Serralheiro', 'Vidraceiro', 'Técnico de Segurança', 'Profissional de TI', 'Motorista'];
+const acDe = uid => (S.acesso || []).find(a => a.uid === uid && !a.del);
+function acGarantir(uid) {
+  let a = acDe(uid); if (a) return a;
+  a = { id: 'ac-' + uid, uid, horario: '', obs: AC_OBS, pessoas: [], veiculos: [], emis: [], alt: 0, upd: agora() };
+  (S.acesso = S.acesso || []).push(a); return a;
+}
+const acRevTxt = n => String(n).padStart(2, '0');
+const acUlt = a => (a.emis || []).at(-1) || null;
+const acMudou = a => { const e = acUlt(a); return !e || (a.alt || 0) > e.ts; };
+function acAlterou(a) { a.alt = agora(); a.upd = agora(); salvar(); }
+const acDocFmt = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 && !/[a-z]/i.test(v) ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(v || '').trim(); };
+const acNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function acConhecidos() { // pessoas já cadastradas em qualquer obra — para não digitar de novo
+  const m = new Map(); (S.acesso || []).filter(a => !a.del).forEach(a => a.pessoas.forEach(p => { const k = acNorm(p.nome); if (k && !m.has(k)) m.set(k, p); })); return m;
+}
+
+async function telaAcesso(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const a = acDe(uid) || { pessoas: [], veiculos: [], emis: [], horario: '', obs: AC_OBS }, ult = acUlt(a), mud = acMudou(a);
+  const prox = ult ? (mud ? ult.rev + 1 : ult.rev) : 0, hp = a.horario || '';
+  app.innerHTML = topo({ titulo: `Lista de acesso · ${u.nome}`, sub: `${a.pessoas.length} pessoa(s) · ${a.veiculos.length} veículo(s)${ult ? ` · Rev ${acRevTxt(ult.rev)} emitida em ${fmtTs(ult.ts)}` : ' · ainda não emitida'}`, voltar: `/u/${encodeURIComponent(uid)}` }) + `
+  <div class="wrap">
+    ${ult && mud && a.pessoas.length ? `<div class="aviso">A lista mudou depois da Rev ${acRevTxt(ult.rev)}. Gere a <b>Rev ${acRevTxt(prox)}</b> e envie à unidade para que ela fique atualizada.</div>` : ''}
+    <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" ${a.pessoas.length ? '' : 'disabled'} onclick="acEmitir('${esc(uid)}')">${ICO.doc} ${ult && !mud ? `Ver documento (Rev ${acRevTxt(ult.rev)})` : `Gerar documento · Rev ${acRevTxt(prox)}`}</button></div>
+    <div class="card">
+      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></div>
+      ${a.pessoas.length ? `<div class="aclist">${a.pessoas.map((p, i) => `<div class="acli" onclick="acPessoaModal('${esc(uid)}','${esc(p.id)}')"><span class="acn">${i + 1}</span><div><b>${esc(p.nome)}</b><small>${esc(p.funcao || '—')}${p.empresa ? ' · ' + esc(p.empresa) : ''}</small></div><div class="acd"><span>${esc(p.doc || 'sem documento')}</span><small>${esc(p.hor || hp || 'horário padrão')}</small></div></div>`).join('')}</div>`
+        : `<p class="muted">Nenhuma pessoa na lista. Toque em <b>+ Pessoa</b>${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? ' ou copie a equipe de outra obra' : ''}.</p>`}
+      ${(S.acesso || []).some(x => x.uid !== uid && !x.del && x.pessoas.length) ? `<button class="lnk" onclick="acCopiarModal('${esc(uid)}')">Copiar pessoas e veículos de outra obra</button>` : ''}
+    </div>
+    <div class="card">
+      <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Veículos <span class="muted">${a.veiculos.length}</span></h2><button class="btn lt" onclick="acVeiculoModal('${esc(uid)}')">${ICO.plus} Veículo</button></div>
+      ${a.veiculos.length ? `<div class="aclist">${a.veiculos.map(v => `<div class="acli" onclick="acVeiculoModal('${esc(uid)}','${esc(v.id)}')"><div><b>${esc(v.placa || '—')}</b><small>${esc([v.tipo, v.modelo, v.cor].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div>` : '<p class="muted">Nenhum veículo informado (opcional).</p>'}
+    </div>
+    <div class="card">
+      <h2 class="sec" style="margin-top:0">Dados do documento</h2>
+      <label class="f">Horário de acesso padrão</label><input class="i" id="ac-hor" value="${esc(hp)}" placeholder="ex.: 19h às 05h" onchange="acCampo('${esc(uid)}','horario',this.value)">
+      <label class="f">Observações para a unidade</label><textarea class="i" style="min-height:90px" onchange="acCampo('${esc(uid)}','obs',this.value)">${esc(a.obs || '')}</textarea>
+      <p class="muted" style="margin:8px 0 0">Endereço, contratante e período saem dos dados da obra${!u.endereco ? ` — <b>falta o endereço</b>: <button class="lnk" onclick="modalUnidade('${esc(uid)}')">preencher</button>` : ''}.</p>
+    </div>
+    ${(a.emis || []).length ? `<div class="card"><h2 class="sec" style="margin-top:0">Revisões emitidas</h2><div class="hist">${[...a.emis].reverse().map(e => `<div><b>Rev ${acRevTxt(e.rev)}</b><span>${fmtTs(e.ts)} · ${e.n || 0} pessoa(s)${e.por ? ' · ' + esc(e.por) : ''}</span></div>`).join('')}</div></div>` : ''}
+  </div>`;
+}
+function acCampo(uid, k, v) { const a = acGarantir(uid); v = String(v || '').trim(); if ((a[k] || '') === v) return; a[k] = v; acAlterou(a); render(); }
+
+function acPessoaModal(uid, pid) {
+  const a = acGarantir(uid), p = pid ? a.pessoas.find(x => x.id === pid) : null, conh = [...acConhecidos().values()].filter(x => !a.pessoas.some(y => acNorm(y.nome) === acNorm(x.nome)));
+  const funcs = [...new Set([...AC_FUNCOES, ...(S.acesso || []).flatMap(x => x.pessoas.map(y => y.funcao)).filter(Boolean)])];
+  modal(`<div class="modal"><h3>${p ? 'Editar pessoa' : 'Adicionar pessoa'}</h3>
+    <label class="f">Nome completo *</label><input class="i" id="ap-nome" list="ap-conh" value="${esc(p ? p.nome : '')}" placeholder="Nome e sobrenome, como no documento" onchange="acAutoPreencher(this.value)">
+    <datalist id="ap-conh">${conh.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist>
+    <div class="row2"><div><label class="f">CPF ou RG *</label><input class="i" id="ap-doc" value="${esc(p ? p.doc : '')}" placeholder="000.000.000-00"></div>
+    <div><label class="f">Cargo / função *</label><input class="i" id="ap-fun" list="ap-funcs" value="${esc(p ? p.funcao : '')}"><datalist id="ap-funcs">${funcs.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div></div>
+    <div class="row2"><div><label class="f">Horário (se diferente do padrão)</label><input class="i" id="ap-hor" value="${esc(p ? p.hor || '' : '')}" placeholder="${esc(a.horario || 'ex.: 19h às 05h')}"></div>
+    <div><label class="f">Empresa (se terceirizado)</label><input class="i" id="ap-emp" value="${esc(p ? p.empresa || '' : '')}" placeholder="Brio Engenharia"></div></div>
+    ${!p && conh.length ? '<p class="muted" style="margin:8px 0 0">Comece a digitar o nome: quem já está em outra lista vem com documento e função preenchidos.</p>' : ''}
+    <div class="acts">${p ? `<button class="btn red" onclick="acPessoaExcluir('${esc(uid)}','${esc(pid)}')">Remover</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="acPessoaSalvar('${esc(uid)}','${p ? esc(pid) : ''}')">Salvar</button></div></div>`);
+  setTimeout(() => { const n = $('#ap-nome'); if (n && !p) n.focus(); }, 50);
+}
+function acAutoPreencher(nome) {
+  const x = acConhecidos().get(acNorm(nome)); if (!x) return;
+  if (!$('#ap-doc').value) $('#ap-doc').value = x.doc || ''; if (!$('#ap-fun').value) $('#ap-fun').value = x.funcao || ''; if (!$('#ap-emp').value) $('#ap-emp').value = x.empresa || '';
+}
+function acPessoaSalvar(uid, pid) {
+  const a = acGarantir(uid), nome = $('#ap-nome').value.trim().replace(/\s+/g, ' '), doc = acDocFmt($('#ap-doc').value), funcao = $('#ap-fun').value.trim(), hor = $('#ap-hor').value.trim(), empresa = $('#ap-emp').value.trim();
+  if (nome.split(' ').length < 2) return toast('Informe o nome completo.');
+  if (String(doc).replace(/\D/g, '').length < 5) return toast('Informe o CPF ou RG.');
+  if (!funcao) return toast('Informe o cargo ou função.');
+  if (a.pessoas.some(x => x.id !== pid && (acNorm(x.nome) === acNorm(nome) || (doc && x.doc === doc)))) return toast('Esta pessoa já está na lista.');
+  let p = pid ? a.pessoas.find(x => x.id === pid) : null; if (!p) { p = { id: novoId() }; a.pessoas.push(p); }
+  Object.assign(p, { nome, doc, funcao, hor, empresa });
+  acAlterou(a); fecharModal(); render(); toast(pid ? 'Dados atualizados.' : `${nome.split(' ')[0]} incluído(a) na lista.`);
+}
+function acPessoaExcluir(uid, pid) {
+  const a = acGarantir(uid), p = a.pessoas.find(x => x.id === pid); if (!p || !confirm(`Remover ${p.nome} da lista de acesso?`)) return;
+  a.pessoas = a.pessoas.filter(x => x.id !== pid); acAlterou(a); fecharModal(); render();
+}
+function acVeiculoModal(uid, vid) {
+  const a = acGarantir(uid), v = vid ? a.veiculos.find(x => x.id === vid) : null;
+  modal(`<div class="modal"><h3>${v ? 'Editar veículo' : 'Adicionar veículo'}</h3>
+    <div class="row2"><div><label class="f">Tipo</label><input class="i" id="av-tipo" list="av-tipos" value="${esc(v ? v.tipo : 'Carro')}"><datalist id="av-tipos">${['Carro', 'Caminhonete', 'Van', 'Caminhão', 'Moto'].map(t => `<option value="${t}">`).join('')}</datalist></div>
+    <div><label class="f">Placa *</label><input class="i" id="av-placa" value="${esc(v ? v.placa : '')}" placeholder="ABC1D23" style="text-transform:uppercase"></div></div>
+    <div class="row2"><div><label class="f">Modelo</label><input class="i" id="av-mod" value="${esc(v ? v.modelo : '')}" placeholder="ex.: Strada"></div>
+    <div><label class="f">Cor</label><input class="i" id="av-cor" value="${esc(v ? v.cor : '')}" placeholder="ex.: Cinza"></div></div>
+    <div class="acts">${v ? `<button class="btn red" onclick="acVeiculoExcluir('${esc(uid)}','${esc(vid)}')">Remover</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="acVeiculoSalvar('${esc(uid)}','${v ? esc(vid) : ''}')">Salvar</button></div></div>`);
+}
+function acVeiculoSalvar(uid, vid) {
+  const a = acGarantir(uid), placa = $('#av-placa').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (placa.length < 7) return toast('Informe a placa (7 caracteres).');
+  let v = vid ? a.veiculos.find(x => x.id === vid) : null; if (!v) { v = { id: novoId() }; a.veiculos.push(v); }
+  Object.assign(v, { tipo: $('#av-tipo').value.trim(), placa, modelo: $('#av-mod').value.trim(), cor: $('#av-cor').value.trim() });
+  acAlterou(a); fecharModal(); render();
+}
+function acVeiculoExcluir(uid, vid) { const a = acGarantir(uid); if (!confirm('Remover este veículo da lista?')) return; a.veiculos = a.veiculos.filter(x => x.id !== vid); acAlterou(a); fecharModal(); render(); }
+function acCopiarModal(uid) {
+  const outras = (S.acesso || []).filter(x => x.uid !== uid && !x.del && x.pessoas.length && unidade(x.uid));
+  modal(`<div class="modal"><h3>Copiar de outra obra</h3><label class="f">Obra</label><select class="i" id="acc-de">${outras.map(x => `<option value="${esc(x.uid)}">${esc(nomeUnidade(x.uid))} · ${x.pessoas.length} pessoa(s)</option>`).join('')}</select>
+    <p class="muted" style="margin:8px 0 0">Quem já está nesta lista não é duplicado. Depois é só remover quem não vai.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn" onclick="acCopiar('${esc(uid)}')">Copiar</button></div></div>`);
+}
+function acCopiar(uid) {
+  const de = acDe($('#acc-de').value), a = acGarantir(uid); if (!de) return; let n = 0;
+  de.pessoas.forEach(p => { if (!a.pessoas.some(x => acNorm(x.nome) === acNorm(p.nome))) { a.pessoas.push({ ...p, id: novoId() }); n++; } });
+  de.veiculos.forEach(v => { if (!a.veiculos.some(x => x.placa === v.placa)) a.veiculos.push({ ...v, id: novoId() }); });
+  if (!a.horario && de.horario) a.horario = de.horario;
+  acAlterou(a); fecharModal(); render(); toast(`${n} pessoa(s) copiada(s).`);
+}
+function acEmitir(uid) {
+  const a = acGarantir(uid); if (!a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
+  if (acMudou(a)) { const ult = acUlt(a); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
+  ir(`/rel/acesso/${encodeURIComponent(uid)}`);
+}
+
+async function relAcesso(app, uid) {
+  const u = unidade(uid), a = acDe(uid); if (!u || !a) return ir('/');
+  const e = acUlt(a) || { rev: 0, ts: agora() }, rev = acRevTxt(e.rev), hp = a.horario || 'a combinar', end = endCompleto(u);
+  document.title = `BRIO ENGENHARIA - LISTA DE ACESSO ${u.nome.toUpperCase()} rev ${rev}`;
+  const msg = `Prezados, boa tarde!\n\nSegue a *lista de acesso de funcionários da Brio Engenharia* para a obra na unidade *${u.nome}* (Rev ${rev}), com ${a.pessoas.length} pessoa(s)${a.veiculos.length ? ` e ${a.veiculos.length} veículo(s)` : ''}.\nHorário de acesso: ${hp}.\n\nO documento em PDF segue em anexo. Pedimos, por gentileza, que seja repassado à portaria/segurança da unidade.\n\nAtenciosamente,\n${RESPONSAVEL}\nBrio Engenharia`;
+  UI.acMsg = msg;
+  app.innerHTML = relBarra(`/acesso/${encodeURIComponent(uid)}`, `<button class="ico" onclick="acMandar()">${ICO.share} Mensagem para a unidade</button>`) + `
+  <div class="rel"><div class="pg">${relTopo('CONTROLE DE ACESSO DE FUNCIONÁRIOS', `Lista de acesso · Rev ${rev}`)}<div class="pg-in">
+    <div class="acrevb"><div><small>Documento</small><b>Lista de acesso de funcionários</b></div><div><small>Revisão</small><b>Rev ${rev}</b></div><div><small>Emissão</small><b>${fmtD(isoDia(new Date(e.ts)))}</b></div></div>
+    <div class="acid">
+      <div><small>Contratada</small><b>Brio Engenharia</b><span>CNPJ 54.033.726/0001-50</span></div>
+      <div><small>Unidade</small><b>${esc(u.nome)}</b><span>${esc(end || 'endereço a informar')}</span></div>
+      ${u.contratante ? `<div><small>Contratante</small><b>${esc(u.contratante)}</b></div>` : ''}
+      <div><small>Período da obra</small><b>${u.inicio ? `${fmtD(u.inicio)} a ${fmtD(u.termino)}` : 'a definir'}</b></div>
+      <div><small>Horário de acesso</small><b>${esc(hp)}</b></div>
+      ${u.encarregado || u.acomp ? `<div><small>Responsáveis no local</small><b>${esc([u.encarregado && 'Encarregado: ' + u.encarregado, u.acomp && 'Acompanhamento: ' + u.acomp].filter(Boolean).join(' · '))}</b></div>` : ''}
+    </div>
+    <p class="actx">A <b>Brio Engenharia</b>, inscrita no CNPJ 54.033.726/0001-50, apresenta formalmente a relação de funcionários e veículos autorizados a acessar a unidade <b>${esc(u.nome)}</b>${end ? `, localizada em ${esc(end)}` : ''}, para a execução ${u.objeto ? `de: ${esc(u.objeto)}` : 'dos serviços contratados'}.</p>
+    <div class="rsec">Funcionários autorizados (${a.pessoas.length})</div>
+    <table class="rt actb"><thead><tr><th class="c" style="width:9mm">Nº</th><th>Nome completo</th><th style="width:34mm">CPF / RG</th><th style="width:44mm">Cargo / função</th><th class="c" style="width:26mm">Horário</th></tr></thead><tbody>
+      ${a.pessoas.map((p, i) => `<tr><td class="c">${i + 1}</td><td><b>${esc(p.nome)}</b>${p.empresa && acNorm(p.empresa) !== 'brio engenharia' ? `<br><span class="acemp">${esc(p.empresa)}</span>` : ''}</td><td>${esc(p.doc)}</td><td>${esc(p.funcao)}</td><td class="c">${esc(p.hor || hp)}</td></tr>`).join('')}
+    </tbody></table>
+    ${a.veiculos.length ? `<div class="rsec">Veículos autorizados (${a.veiculos.length})</div><table class="rt actb"><thead><tr><th>Tipo</th><th>Modelo</th><th>Placa</th><th>Cor</th></tr></thead><tbody>${a.veiculos.map(v => `<tr><td>${esc(v.tipo || '—')}</td><td>${esc(v.modelo || '—')}</td><td><b>${esc(v.placa.replace(/^([A-Z]{3})/, '$1-'))}</b></td><td>${esc(v.cor || '—')}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${a.obs ? `<div class="rsec">Observações</div><p class="actx" style="margin-top:0">${esc(a.obs)}</p>` : ''}
+    <div class="acass"><div><span class="acl"></span><b>${RESPONSAVEL}</b><small>Diretor Técnico · Brio Engenharia</small></div>
+      <div><span class="acl"></span><b>Recebido pela unidade</b><small>Nome, assinatura e data</small></div></div>
+  </div>${relRodape(`Lista de acesso · ${esc(u.nome)} · Rev ${rev}`)}</div></div>`;
+}
+function acMandar() {
+  const t = UI.acMsg || '';
+  if (navigator.share) navigator.share({ text: t }).catch(() => {});
+  else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+  toast('Lembre de anexar o PDF gerado em "Gerar PDF / Imprimir".', 4000);
+}
+
 async function iniciar() {
   await DB.abrir();
   const st = await DB.get('state'); if (st) S = st;
