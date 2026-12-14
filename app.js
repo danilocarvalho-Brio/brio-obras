@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.24.0';
+const APP_VERSAO = '3.24.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2007,12 +2007,12 @@ function navLado(rota) {
   const on = c => c ? 'class="on"' : '', npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0, npg = ehAdmin() ? (S.cpag || []).filter(r => !r.del && r.status === 'pend').length : 0;
   const pend = `<a href="#${HOME_OBRAS()}" onclick="setTimeout(()=>{const e=document.getElementById('sec-pend');e&&e.scrollIntoView({behavior:'smooth'})},250)">${ICO.alerta} Pendências</a>`;
   return ehAdmin() ? `<a href="#/" ${on(!rota)}>${ICO.home} Início</a><a href="#/fda" ${on(rota === 'fda')}>${ICO.obra} Obras fim de ano</a><a href="#/fin" ${on(/^(fin|reemb)/.test(rota))}>${ICO.fin} Financeiro${npr ? `<em class="nb">${npr}</em>` : ''}</a><a href="#/pagar" ${on(rota === 'pagar')}>${ICO.doc} Contas a pagar${npg ? `<em class="nb">${npg}</em>` : ''}</a><a href="#/prop" ${on(/^prop/.test(rota))}>${ICO.doc} Propostas</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/equipe" ${on(rota === 'equipe')}>${ICO.equipe} Equipe de campo</a><a href="#/rel/geral">${ICO.doc} Relatório geral</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`
-    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Reembolsos</a><a href="#/pagar" ${on(rota === 'pagar')}>${ICO.doc} Contas a pagar</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
+    : `<a href="#/" ${on(!rota)}>${ICO.obra} Minhas obras</a><a href="#/reemb" ${on(rota === 'reemb')}>${ICO.recibo} Solicitações</a><a href="#/pagar" ${on(rota === 'pagar')}>${ICO.doc} Contas a pagar</a><a href="#/agenda" ${on(rota === 'agenda')}>${ICO.cal} Agenda</a><a href="#/config" ${on(rota === 'config')}>${ICO.gear} Configurações</a>`;
 }
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(/^prop/.test(rota), "ir('/prop')", ICO.doc, 'Propostas') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
-    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Reembolsos') + b(rota === 'pagar', "ir('/pagar')", ICO.doc, 'A pagar') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
+    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Solicitações') + b(rota === 'pagar', "ir('/pagar')", ICO.doc, 'A pagar') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
 }
 function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -2402,7 +2402,7 @@ async function telaInicio(app) {
       <div class="kpi dest" onclick="ir('/fda')"><small>Avanço · fim de ano</small><b>${pctTxt(r.pct)}</b></div>
       <div class="kpi" onclick="ir('/fda')"><small>Obras ativas</small><b>${us.length}</b></div>
       <div class="kpi" onclick="ir('/equipe')"><small>Equipe de campo</small><b>${eq.length}</b></div>
-      <div class="kpi" onclick="ir('/fin')"><small>Reembolsos a aprovar</small><b style="${aAprovar.length ? 'color:var(--and)' : ''}">${aAprovar.length}</b><span class="kv">${brl(soma(aAprovar))}</span></div>
+      <div class="kpi" onclick="ir('/fin')"><small>Solicitações a aprovar</small><b style="${aAprovar.length ? 'color:var(--and)' : ''}">${aAprovar.length}</b><span class="kv">${brl(soma(aAprovar))}</span></div>
     </div>
     <h2 class="sec">Áreas</h2>
     <div class="mods">
@@ -2414,7 +2414,7 @@ async function telaInicio(app) {
       <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
       <a class="mod" href="#/cadfunc"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · base das listas de acesso das obras</span></div><em>›</em></a>
       <a class="mod" href="#/prop"><i>${ICO.doc}</i><div><b>Propostas ${ICO.cadeado}</b><span>Registro de cada proposta (enviada, em negociação, aprovada, recusada), ajustes de valor e indicadores por cliente.</span></div><em>›</em></a>
-      <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Reembolsos a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
+      <a class="mod" href="#/fin"><i>${ICO.fin}</i><div><b>Financeiro ${ICO.cadeado}</b><span>Painel de resultados, lançamentos, centros de custo e metas.</span><span>Solicitações a aprovar: <b>${aAprovar.length}</b> · ${brl(soma(aAprovar))}</span>
         <span>Aprovados a pagar: <b>${brl(soma(aPagar))}</b> · pagos em ${nomeMes(mes).split(' ')[0]}: <b>${brl(soma(pagosMes))}</b></span><span>Custos de campo no mês: <b>${brl(soma(custoMes))}</b></span></div><em>›</em></a>
       <a class="mod" href="#/equipe"><i>${ICO.equipe}</i><div><b>Equipe de campo</b>${eq.length ? eq.map(a => `<span>${esc(a.nome)} · ${(a.unidades || []).length} obra(s)${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length ? ` · <b style="color:var(--and)">${rs.filter(x => x.pessoaId === a.id && x.status === 'pend').length} reembolso(s) a aprovar</b>` : ''}</span>`).join('') : '<span>Ninguém cadastrado ainda.</span>'}</div><em>›</em></a>
       <a class="mod" href="#/rel/geral"><i>${ICO.doc}</i><div><b>Relatório geral</b><span>Andamento de todas as unidades e projetos (PDF).</span></div><em>›</em></a>
@@ -2442,14 +2442,14 @@ function rbLinha(r, admin) {
 }
 function rbResumoCard() {
   const rs = rbs(), g = st => soma(rs.filter(r => r.status === st));
-  return `<div class="card rbcard"><div class="rbh"><i>${ICO.recibo}</i><div><b>Meus reembolsos</b><span class="muted">Aguardando: <b>${brl(g('pend'))}</b> · Aprovado a receber: <b>${brl(g('apr'))}</b> · Recebido: <b>${brl(g('pago'))}</b></span></div></div>
+  return `<div class="card rbcard"><div class="rbh"><i>${ICO.recibo}</i><div><b>Minhas solicitações</b><span class="muted">Aguardando: <b>${brl(g('pend'))}</b> · Aprovado a receber: <b>${brl(g('apr'))}</b> · Recebido: <b>${brl(g('pago'))}</b></span></div></div>
     <div class="acts"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/reemb')">Ver meus pedidos</button></div></div>`;
 }
 async function telaReembolsos(app) {
   const st = UI.rbSt || ''; const todos = rbs().sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado);
   const ls = todos.filter(r => !st || r.status === st), g = s => todos.filter(r => r.status === s);
   const mes = mesDe(isoDia());
-  app.innerHTML = topo({ titulo: 'Meus reembolsos', sub: `${eu().nome} · pedidos e situação`, voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} PDF</button>` }) + `
+  app.innerHTML = topo({ titulo: 'Minhas solicitações', sub: `${eu().nome} · pedidos e situação`, voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} PDF</button>` }) + `
   <div class="wrap">
     <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
     <div class="kpis">
@@ -2480,7 +2480,7 @@ function modalReembolso(id) {
     <label class="f">O que você está pedindo?</label><div class="chips rbtipos">${[['reemb', 'Reembolso de gasto'], ['adpass', 'Adiantamento de passagem'], ['adsal', 'Adiantamento de salário']].map(([k, l]) => `<button type="button" class="chip ${tp === k ? 'on' : ''}" data-t="${k}" ${dis} onclick="rbTipo('${k}')">${l}</button>`).join('')}</div>
     <div id="rb-adsal-aviso" class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a${tp === 'adsal' ? '' : ';display:none'}">${AVISO_ADSAL()}</div>
     ${escr ? `<input type="hidden" id="rb-quem" value="${esc(meId)}"><p class="muted" style="margin:2px 0 8px">Pedido por <b>${esc((escr.find(p => p.id === meId) || {}).nome || agNome(meId))}</b> <span style="font-size:12px">(quem usa este aparelho · trocar na Agenda)</span></p>` : ''}
-    ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Reembolsos</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
+    ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Solicitações</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
     <div class="row2"><div><label class="f" id="rb-data-l">${tp === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor'}</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" ${tp === 'reemb' ? `max="${isoDia()}"` : ''} ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
     <div id="rb-cc-box" ${mostra(tp !== 'adsal')}><label class="f" id="rb-cc-l">${tp === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
@@ -2638,7 +2638,7 @@ async function telaFinanceiro(app) {
   const hist = todos.filter(r => (!F.st || r.status === F.st) && (!F.mes || mesDe(r.data) === F.mes) && (!F.pessoa || r.pessoaId === F.pessoa));
   const custosF = custos.filter(r => !F.mes || mesDe(r.data) === F.mes);
   const porPessoaApr = pessoas.map(id => ({ id, ls: apr.filter(r => r.pessoaId === id) })).filter(x => x.ls.length);
-  app.innerHTML = topo({ titulo: 'Reembolsos', sub: 'Pedidos da equipe e da administração · aprovação e pagamento', voltar: '/fin', acoes: `<button class="ico" onclick="modalReembolso()">${ICO.plus} Pedir reembolso</button><button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
+  app.innerHTML = topo({ titulo: 'Solicitações', sub: 'Pedidos da equipe e da administração · aprovação e pagamento', voltar: '/fin', acoes: `<button class="ico" onclick="modalReembolso()">${ICO.plus} Pedir reembolso</button><button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
   <div class="wrap fin">${finAbas('reemb')}
     <div class="kpis">
       <div class="kpi dest"><small>A aprovar</small><b>${brl(soma(pend))}</b><span class="kv">${pend.length} pedido(s)</span></div>
@@ -3043,7 +3043,7 @@ const barraConsumo = (n) => `<div class="cons" title="Consumo do orçamento ${pc
 /* ---------- moldura das telas do financeiro ---------- */
 function finAbas(at) {
   const a = (k, h, t) => `<a href="#${h}" class="${at === k ? 'on' : ''}">${t}</a>`;
-  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('dre', '/fin/dre', 'Resultados (DRE)')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Reembolsos')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
+  return `<div class="fintabs">${a('painel', '/fin', 'Painel')}${a('dre', '/fin/dre', 'Resultados (DRE)')}${a('lanc', '/fin/lanc', 'Lançamentos')}${a('contas', '/fin/contas', 'Contas e notas')}${a('obras', '/fin/obras', 'Centros de custo')}${a('cad', '/fin/cad', 'Empreiteiros e fornecedores')}${a('reemb', '/reemb', 'Solicitações')}${a('rel', '/rel/fin', 'Relatórios')}</div>`;
 }
 const finTopo = (titulo, sub, at, extra = '') => topo({ titulo, sub, voltar: at === 'painel' ? '/' : '/fin', acoes: `<span id="fin-selo" class="finselo"></span>${extra}<button class="ico" onclick="finBloquear()" title="Bloquear o financeiro">${ICO.cadeado}</button>` }) + `<div class="wrap fin">${finAvisoSync()}${finAbas(at)}`;
 // aviso bem visível quando este aparelho não está vendo o mesmo financeiro do escritório
@@ -4466,7 +4466,7 @@ async function telaFinContas(app) {
       : apTodos.length ? '<p class="muted">Nada neste filtro.</p>' : `<div class="vazio2"><b>Nenhum boleto a pagar.</b><span>Toque em “Boleto” e cole a linha digitável: o app lê o valor e o vencimento e te avisa antes de vencer. Boleto é só controle de pagamento, não entra como custo.</span><button class="btn gold" onclick="modalBoleto()">${ICO.plus} Lançar boleto</button></div>`}
     </section>
     ${recebidos.length ? `<section class="fcard"><header><h3>Últimos recebimentos</h3></header><div class="tbw"><table class="ft"><tbody>${recebidos.map(r => { const o = finObra(r.oid); return `<tr onclick="modalReceb('${r.id}')"><td class="nw">${fmtD(r.dRec)}</td><td>${esc(r.cliente || '')}</td><td>${o ? esc(o.cod) : ''}</td><td>${esc(r.desc || '')}</td><td class="r nw">${brl(r.valor)}</td></tr>`; }).join('')}</tbody></table></div></section>` : ''}
-    <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Todo dia às 8h chega no app <b>ntfy</b> do celular (mesmo canal dos reembolsos) um resumo do que vence amanhã, hoje e do que está vencido, mais os recebimentos previstos, sem mostrar valores nem nomes. Funciona sozinho, mesmo sem abrir o app: basta lançar o boleto ou a previsão de recebimento. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Reembolsos › Avisos para receber lembretes de vencimento.'}</p></section>
+    <section class="fcard"><header><h3>Avisos de vencimento</h3></header><p class="muted" style="margin:0">${S.aviso && S.aviso.topico ? `Todo dia às 8h chega no app <b>ntfy</b> do celular (mesmo canal dos reembolsos) um resumo do que vence amanhã, hoje e do que está vencido, mais os recebimentos previstos, sem mostrar valores nem nomes. Funciona sozinho, mesmo sem abrir o app: basta lançar o boleto ou a previsão de recebimento. ${_finAvisoInfo}` : 'Configure o aviso no celular (ntfy) em Solicitações › Avisos para receber lembretes de vencimento.'}</p></section>
   </div>`;
 }
 function copiarLinha(b) { (navigator.clipboard ? navigator.clipboard.writeText(b) : Promise.reject()).then(() => toast('Código do boleto copiado. Cole no app do banco.'), () => prompt('Copie o código do boleto:', b)); }
