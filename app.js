@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.18.2';
+const APP_VERSAO = '3.19.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -524,7 +524,7 @@ async function telaUnidade(app, uid) {
       <div class="it" onclick="ir('/p/${encodeURIComponent(uid)}/${encodeURIComponent(p.id)}')">${esc(p.item)}</div>
       <div onclick="ir('/p/${encodeURIComponent(uid)}/${encodeURIComponent(p.id)}')">
         <div class="ds">${esc(p.desc)}</div>
-        <div class="sub"><div class="bar"><span style="width:${avancoProj(p)}%"></span></div><span>${pctTxt(avancoProj(p))}${p.pIni && temCrono ? ` · prev. ${pctTxt(previstoAtiv(p, hoje))}` : ''}</span>${p.pIni ? `<span>${fmtD(p.pIni).slice(0, 5)} a ${fmtD(p.pFim).slice(0, 5)}</span>` : ''}${emAtraso(p, hoje) ? '<span class="nc-badge">atrasado</span>' : ''}${(p.posts || []).length ? `<span>${p.posts.length} observação(ões)</span>` : ''}
+        <div class="sub"><div class="bar"><span style="width:${avancoProj(p)}%"></span></div><span>${pctTxt(avancoProj(p))}${p.pIni && temCrono ? ` · prev. ${pctTxt(previstoAtiv(p, hoje))}` : ''}</span>${(p.posts || []).length ? `<span>${p.posts.length} observação(ões)</span>` : ''}
           <span>${ck.n ? (ck.ok ? '<span class="ok-badge">✓ verificado</span>' : ck.nc ? `<span class="nc-badge">${ck.nc} não conforme</span>` : `checklist ${ck.resp}/${ck.n}`) : 'checklist —'}</span>
           <span>${nf[p.id] || 0} foto(s)</span>${pendAbertas(p).length ? `<span class="nc-badge">${pendAbertas(p).length} pendência(s): ${[...new Set(pendAbertas(p).map(x => PEND_TIPOS[x.tipo]))].map(esc).join(', ')}</span>` : ''}<span>${p.upd > 1e6 ? `atualizado ${fmtTs(p.upd)}` : 'sem atualização'}</span></div>
       </div>
@@ -850,7 +850,7 @@ async function telaFotosUnidade(app, uid) {
    Avanço da obra = soma(peso × %) — o mesmo cálculo de um cronograma físico em planilha.
    O realizado de cada dia fica guardado em p.ph { 'AAAA-MM-DD': % } para desenhar a curva S e o avanço da semana. */
 const FERIADOS = ['2026-12-25', '2027-01-01'];
-const ehCrono = u => !!u && u.modo === 'crono';
+const ehCrono = u => false; // v3.19: pedido do usuário — nenhuma obra em modo cronograma físico; todas listam atividades sem datas (antes: u.modo === 'crono')
 const addDia = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return isoDia(d); };
 const difDias = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
 const _du = {};
@@ -882,7 +882,7 @@ function situacao(d, p) {
 const ppTxt = d => `${d > 0.05 ? '+' : ''}${(Math.abs(d) < 0.05 ? 0 : d).toFixed(1).replace('.', ',')} p.p.`;
 const situacaoTxt = (d, p) => { const s = situacao(d, p); return `<span class="sit sit-${s.k}">${s.t}${p && (p.status === 'con' || p.status === 'can') ? '' : ` (${ppTxt(d)})`}</span>`; };
 const pesoTxt = v => `${(+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
-const emAtraso = (p, dia) => p.status !== 'con' && p.status !== 'can' && avancoProj(p) - previstoAtiv(p, dia) < -10;
+const emAtraso = (p, dia) => false && p.status !== 'con' && p.status !== 'can' && avancoProj(p) - previstoAtiv(p, dia) < -10;
 function gruposCrono(u) {
   const gs = [];
   u.projetos.forEach(p => { let g = gs.find(x => x.nome === (p.etapa || 'Sem etapa')); if (!g) gs.push(g = { nome: p.etapa || 'Sem etapa', ps: [] }); g.ps.push(p); });
@@ -5100,7 +5100,6 @@ async function iniciar() {
   const semente = {}; (window.DADOS_INICIAIS ? window.DADOS_INICIAIS.unidades : []).forEach(su => su.projetos.forEach(sp => { semente[sp.id] = sp; }));
   // "Situação atual" antiga vira a 1ª publicação do projeto
   S.unidades.forEach(u => u.projetos.forEach(p => {
-    const sp = semente[p.id]; if (sp && sp.pIni && !p.pIni) { p.pIni = sp.pIni; p.pFim = sp.pFim; }
     if (p.obs && p.obs.trim() && !(p.posts || []).length) { p.posts = [{ id: novoId(), ts: p.upd > 1e6 ? p.upd : agora(), txt: p.obs.trim() }]; p.obs = ''; tocar(p); S.alterado = agora(); }
   }));
   S.unidades.forEach(u => { u.projetos.forEach(p => { if (!p.status) p.status = 'nao'; if (!Array.isArray(p.hist)) p.hist = []; if (!Array.isArray(p.checklist)) p.checklist = modeloChecklist(p); }); garantirVistoria(u); });
