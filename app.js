@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.29.0';
+const APP_VERSAO = '3.29.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3636,53 +3636,33 @@ async function telaFinDre(app) {
     <p class="muted fnota">Como ler: regime de competência. A receita entra pela data de emissão da nota (aba Contas e notas); os custos e despesas, pela data do lançamento. Reembolsos aprovados da equipe entram como custo da obra. Boletos não entram, porque o gasto já foi lançado no centro de custo.</p>
   </div>`;
 }
-/* ---------- RESULTADO DAS OBRAS EM ANDAMENTO (v3.29.0) · demonstrativo simples por obra ----------
-   Orçado: valor contratado − impostos previstos (alíquota da obra) − custo direto orçado (teto da meta ou soma das linhas).
-   Realizado até hoje: receita apropriada pelo avanço físico (sem avanço ligado: notas emitidas) − impostos sobre ela
-   (ou os lançados, se maiores) − custos lançados (sem a linha Impostos). Previsão final: valor contratado − maior entre
-   impostos previstos e lançados − maior entre custo orçado e realizado. */
+/* ---------- RESULTADO DAS OBRAS EM ANDAMENTO (v3.29.1) · tabela simples, pedido do usuário ----------
+   Orçado = valor da obra. Realizado = custos lançados (sem a linha Impostos). Impostos = 15,5% do orçado.
+   Resultado parcial = orçado − realizado − impostos. Sem previsão de gastos. */
+const RES_IMP = 15.5;
 function resObraNum(o, todos) {
-  const n = obraNum(o, todos), V = n.V, aliq = n.imp, impPrev = n.impPrev;
-  const custoOrc = n.porMeta ? n.tetoDir : Object.keys(LINHAS_CUSTO).reduce((a, k) => a + (+n.orc[k] || 0), 0);
-  const impLanc = n.real.imp || 0, realDir = n.R - impLanc, av = n.av;
-  const fat = soma(recebDaObra(o.id).filter(r => r.emis));
-  const recAv = av != null ? V * av / 100 : 0, porAv = av != null && recAv >= fat, recApr = Math.max(recAv, fat); // receita = maior entre avanço físico e notas emitidas
-  const impReal = Math.max(impLanc, recApr * aliq / 100), resParc = recApr - impReal - realDir;
-  const impFin = Math.max(impPrev, impLanc), custoFin = Math.max(realDir, custoOrc), resFin = V - impFin - custoFin, resOrc = V - impPrev - custoOrc;
-  return { o, n, V, aliq, impPrev, custoOrc, impLanc, realDir, av, fat, porAv, recApr, impReal, resParc, impFin, custoFin, resFin, resOrc, consumo: custoOrc ? realDir / custoOrc * 100 : null };
-}
-function resDemo(x, tit, sub) { // tabela orçado × realizado × previsão
-  const mg = (r, b) => b ? pctBR(r / b * 100) : '—', ng = v => v < -0.004 ? ' neg' : '';
-  const ln = (t, a, b, c, k = 's', nota = '') => `<tr class="nl dre-${k}"><td>${t}${nota ? `<small>${nota}</small>` : ''}</td><td class="r${k === 'R' ? ng(a) : ''}">${dreV(a)}</td><td class="r${k === 'R' ? ng(b) : ''}">${dreV(b)}</td><td class="r${k === 'R' ? ng(c) : ''}">${dreV(c)}</td></tr>`;
-  return `<div class="tbw"><table class="ft dre resob"><thead><tr><th>${tit}</th><th class="r">Orçado</th><th class="r">Realizado até hoje</th><th class="r">Previsão final</th></tr></thead><tbody>
-    ${ln('Receita', x.V, x.recApr, x.V, 'g', sub)}
-    ${ln(`(−) Impostos${x.aliq != null ? ` (${pctBR(x.aliq)})` : ''}`, -x.impPrev, -x.impReal, -x.impFin, 's', x.impLanc ? `lançados ${brl(x.impLanc)}` : 'estimados pela alíquota')}
-    ${ln('(−) Custos diretos', -x.custoOrc, -x.realDir, -x.custoFin, 's', x.consumo != null ? `${pctBR(x.consumo, 0)} do orçado já gasto` : '')}
-    ${ln('= Resultado', x.resOrc, x.resParc, x.resFin, 'R')}
-    <tr class="nl dre-s"><td>Margem</td><td class="r mut">${mg(x.resOrc, x.V)}</td><td class="r mut">${x.recApr >= x.V * 0.1 ? mg(x.resParc, x.recApr) : '—'}</td><td class="r mut">${mg(x.resFin, x.V)}</td></tr>
-  </tbody></table></div>`;
+  const lo = todos.filter(l => l.oid === o.id), V = +o.valor || 0, real = soma(lo.filter(l => l.linha !== 'imp')), imp = V * RES_IMP / 100;
+  return { o, V, real, imp, res: V - real - imp };
 }
 async function telaFinRes(app) {
   const todos = finTodos(), xs = obrasProj().filter(o => o.status === 'and').map(o => resObraNum(o, todos)).sort((a, b) => b.V - a.V);
-  const T = k => xs.reduce((a, x) => a + (x[k] || 0), 0);
-  const tot = { V: T('V'), recApr: T('recApr'), impPrev: T('impPrev'), impReal: T('impReal'), impFin: T('impFin'), impLanc: T('impLanc'), custoOrc: T('custoOrc'), realDir: T('realDir'), custoFin: T('custoFin'), resOrc: T('resOrc'), resParc: T('resParc'), resFin: T('resFin'), aliq: null };
-  tot.consumo = tot.custoOrc ? tot.realDir / tot.custoOrc * 100 : null;
-  const sinal = v => v >= 0 ? '✓' : '!', r0 = v => (v < -0.5 ? '− ' : '') + 'R$ ' + Math.abs(Math.round(v)).toLocaleString('pt-BR');
+  const T = k => xs.reduce((a, x) => a + x[k], 0), tot = { V: T('V'), real: T('real'), imp: T('imp'), res: T('res') };
+  const ng = v => v < -0.004 ? ' neg' : '', pc = (v, b) => b ? pctBR(v / b * 100) : '—', r0 = v => (v < -0.5 ? '− ' : '') + 'R$ ' + Math.abs(Math.round(v)).toLocaleString('pt-BR');
   app.innerHTML = finTopo('Resultado das obras', `Obras em andamento · ${fmtD(isoDia())}`, 'res') + (xs.length ? `
     <div class="fk">
-      <div class="fkc fh"><small>Resultado parcial</small><b>${r0(tot.resParc)}</b><span>previsão ao final ${r0(tot.resFin)} (${tot.V ? pctBR(tot.resFin / tot.V * 100) : '—'})</span>
-        <em class="${tot.resParc >= 0 ? 'ok' : 'nok'}">${sinal(tot.resParc)} ${tot.resParc >= 0 ? 'Positivo até hoje' : 'Negativo até hoje'}</em></div>
-      <div class="fkc"><small>Valor contratado</small><b>${r0(tot.V)}</b><span>${xs.length} obra(s) em andamento</span></div>
-      <div class="fkc"><small>Custo orçado</small><b>${r0(tot.custoOrc)}</b><span>custos diretos, sem impostos</span></div>
-      <div class="fkc"><small>Custo realizado</small><b>${r0(tot.realDir)}</b><span>${tot.consumo != null ? `${pctBR(tot.consumo, 0)} do orçado` : '—'}</span></div>
-      <div class="fkc"><small>Impostos previstos</small><b>${r0(tot.impPrev)}</b><span>${tot.impLanc ? `${r0(tot.impLanc)} já lançados` : 'nenhum lançado ainda'}</span></div>
+      <div class="fkc fh"><small>Resultado parcial</small><b>${r0(tot.res)}</b><span>${pc(tot.res, tot.V)} do orçado</span></div>
+      <div class="fkc"><small>Orçado</small><b>${r0(tot.V)}</b><span>${xs.length} obra(s) em andamento</span></div>
+      <div class="fkc"><small>Realizado</small><b>${r0(tot.real)}</b><span>${pc(tot.real, tot.V)} do orçado</span></div>
+      <div class="fkc"><small>Impostos (${pctBR(RES_IMP)})</small><b>${r0(tot.imp)}</b><span>previsão sobre o orçado</span></div>
     </div>
-    <section class="fcard"><header><h3>Todas as obras em andamento</h3><span class="muted">soma das obras abaixo</span></header>${resDemo(tot, 'Consolidado', 'avanço físico ou notas emitidas')}</section>
-    <div class="resgrid">${xs.map(x => `<section class="fcard"><header><h3><a href="#/fin/obra/${x.o.id}">${esc(x.o.cod || '')} · ${esc(x.o.nome)}</a></h3>${situTag(situObra(x.n))}</header>
-      <p class="muted resinf">${esc(x.o.cliente || '')}${x.av != null ? ` · avanço físico <b>${pctBR(x.av, 0)}</b>` : ' · sem avanço ligado ao acompanhamento'} · faturado ${brl0(x.fat)}${x.V ? ` de ${brl0(x.V)}` : ''}</p>
-      ${resDemo(x, 'Demonstrativo', x.porAv ? `apropriada pelo avanço de ${pctBR(x.av, 0)}` : 'notas emitidas')}</section>`).join('')}</div>
-    <p class="muted fnota">Como ler: <b>Orçado</b> é o valor contratado menos os impostos previstos (alíquota da obra) e o custo direto orçado. <b>Realizado até hoje</b> considera a receita já ganha: o maior entre o proporcional ao avanço físico da obra e as notas emitidas. No começo da obra o parcial costuma ficar negativo, porque material e mobilização vêm antes do avanço. Entram também os impostos sobre essa receita e os custos já pagos e lançados (reembolsos, adiantamentos e contas pagas incluídos). <b>Previsão final</b> mantém o valor contratado e usa o maior entre orçado e realizado em impostos e custos. Despesas fixas da estrutura não entram aqui.</p>`
-    : `<div class="vazio2"><b>Nenhuma obra em andamento.</b><span>As obras com situação "Em andamento" em Centros de custo aparecem aqui com o demonstrativo de resultado.</span></div>`) + `</div>`;
+    <section class="fcard"><header><h3>Resumo por obra</h3></header>
+      <div class="tbw"><table class="ft resob"><thead><tr><th>Obra</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Impostos (${pctBR(RES_IMP)})</th><th class="r">Resultado parcial</th></tr></thead><tbody>
+      ${xs.map(x => `<tr onclick="ir('/fin/obra/${x.o.id}')"><td><b>${esc(x.o.cod || '')} · ${esc(x.o.nome)}</b><small>${esc(x.o.cliente || '')}</small></td><td class="r">${brl(x.V)}</td><td class="r">${brl(x.real)}</td><td class="r">${brl(x.imp)}</td><td class="r${ng(x.res)}"><b>${dreV(x.res)}</b><small>${pc(x.res, x.V)}</small></td></tr>`).join('')}
+      <tr class="tot"><td>Total das obras em andamento</td><td class="r">${brl(tot.V)}</td><td class="r">${brl(tot.real)}</td><td class="r">${brl(tot.imp)}</td><td class="r${ng(tot.res)}">${dreV(tot.res)}<small>${pc(tot.res, tot.V)}</small></td></tr>
+      </tbody></table></div>
+      <p class="muted fnota">Orçado: valor da obra. Realizado: gastos já pagos e lançados (reembolsos, adiantamentos e contas pagas incluídos). Impostos: ${pctBR(RES_IMP)} do orçado. Resultado parcial: orçado − realizado − impostos. Toque na obra para ver os lançamentos.</p>
+    </section>`
+    : `<div class="vazio2"><b>Nenhuma obra em andamento.</b><span>As obras com situação "Em andamento" em Centros de custo aparecem aqui.</span></div>`) + `</div>`;
 }
 async function drePdf() {
   const tipo = UI.dreTipo || 'm', ref = UI.dreRef || mesDe(isoDia()), per = drePer(tipo, ref), ant = dreAnt(tipo, ref), c = dreCalc(per.ini, per.fim), a = dreCalc(ant.ini, ant.fim);
