@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.26.1';
+const APP_VERSAO = '3.26.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2084,7 +2084,7 @@ async function syncAcomp(a) {
         }
         mudouAqui = antes !== canon({ unidades: S.unidades, reembolsos: S.reembolsos, cpag: S.cpag, rdos: S.rdos, dets: S.dets, supr: S.supr, plan: S.plan, agenda: S.agenda, acesso: S.acesso });
       }
-      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
+      const saida = { schema: 1, eu: { id: a.id, nome: a.nome, email: a.email || '', ...(S.aviso && S.aviso.topico ? { aviso: S.aviso.topico } : {}), ...((agVivos(S.agPessoas).find(x => x.id === 'danilo') || {}).topico ? { avisoDan: agVivos(S.agPessoas).find(x => x.id === 'danilo').topico } : {}), ...(S.pesq && S.pesq.pub ? { pesq: { pub: S.pesq.pub, topico: S.pesq.topico } } : {}) }, unidades: ordId(S.unidades.filter(u => ids.has(u.id))),
         removidos: (S.removidos || []).filter(x => [...ids].some(i => String(x.id).startsWith(i))), reembolsos: ordId((S.reembolsos || []).filter(r => r.pessoaId === a.id)), cpag: ordId((S.cpag || []).filter(r => r.pessoaId === a.id)), rdos: ordId((S.rdos || []).filter(r => ids.has(r.uid))), dets: ordId((S.dets || []).filter(r => ids.has(r.uid))), supr: ordId((S.supr || []).filter(r => ids.has(r.uid))),
         ...(S.assin ? { assin: S.assin } : {}), plan: ordId((S.plan || []).filter(x => ids.has(x.uid))), acesso: ordId((S.acesso || []).filter(x => ids.has(x.uid))), cadFunc: ordId(S.cadFunc || []), agenda: ordId((S.agenda || []).filter(x => !x.priv || x.dono === a.id)), agPessoas: ordId(agPessoasPara(a.id)),
         ccs: ordId((S.ccs || []).filter(c => ids.has(c.uid))), fornPub: ordId(S.fornPub || []), // só os centros de custo das obras dela
@@ -2101,11 +2101,14 @@ async function syncAcomp(a) {
 
 /* ---------- aviso no celular (app ntfy) quando a equipe envia reembolso: só depois que o pedido já está na nuvem ----------
    O canal (tópico) fica nos dados privados, não no código público. A mensagem não leva valores. */
+/* v3.26.2: aviso da equipe vai ao canal da administração E ao canal pessoal do Danilo (o celular dele assina o pessoal) */
+const topEquipe = () => [...new Set([S.eu && S.eu.aviso, S.eu && S.eu.avisoDan].filter(Boolean))];
+async function ntfyEquipe(opts) { let ok = false; for (const t of topEquipe()) { try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(t), { method: 'POST', ...opts }); if (x.ok) ok = true; } catch (e) { } } return { ok }; }
 async function avisarReembolsos() {
-  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top) return;
+  const top = topEquipe()[0]; if (ehAdmin() || !top) return;
   const novos = rbs().filter(r => r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
   try {
-    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de ${novos.every(rbAdi) ? 'adiantamento (' + [...new Set(novos.map(x => CATS[x.cat].replace('Adiantamento de ', '')))].join(' e ') + ')' : novos.some(rbAdi) ? 'reembolso/adiantamento' : 'reembolso'} para aprovação.`,
+    const r = await ntfyEquipe({ body: `${eu().nome} enviou ${novos.length === 1 ? '1 pedido' : novos.length + ' pedidos'} de ${novos.every(rbAdi) ? 'adiantamento (' + [...new Set(novos.map(x => CATS[x.cat].replace('Adiantamento de ', '')))].join(' e ') + ')' : novos.some(rbAdi) ? 'reembolso/adiantamento' : 'reembolso'} para aprovação.`,
       headers: { Title: novos.every(rbAdi) ? 'Brio - pedido de adiantamento' : 'Brio - novo pedido de reembolso', Tags: 'receipt', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/reemb' } });
     if (r.ok) { novos.forEach(x => { x.avisado = true; }); await DB.put('state', S); log('Financeiro avisado do novo pedido.'); }
   } catch (e) { log('Aviso ao financeiro não enviado agora (vai na próxima sincronização).'); }
@@ -2433,14 +2436,14 @@ async function telaInicio(app) {
       <div class="kpi dest" onclick="ir('/fda')"><small>Avanço · fim de ano</small><b>${pctTxt(r.pct)}</b></div>
       <div class="kpi" onclick="ir('/fda')"><small>Obras ativas</small><b>${us.length}</b></div>
       <div class="kpi" onclick="ir('/equipe')"><small>Equipe de campo</small><b>${eq.length}</b></div>
-      <div class="kpi" onclick="ir('/fin')"><small>Solicitações a aprovar</small><b style="${aAprovar.length ? 'color:var(--and)' : ''}">${aAprovar.length}</b><span class="kv">${brl(soma(aAprovar))}</span></div>
+      ${(() => { const cpP = (S.cpag || []).filter(x => !x.del && x.status === 'pend'), n = aAprovar.length + cpP.length; return `<div class="kpi" onclick="ir('${cpP.length && !aAprovar.length ? '/pagar' : '/fin'}')"><small>A aprovar · reembolsos e contas</small><b style="${n ? 'color:var(--and)' : ''}">${n}</b><span class="kv">${brl(soma(aAprovar) + soma(cpP))}${cpP.length ? ` · ${cpP.length} conta(s)` : ''}</span></div>`; })()}
     </div>
     <h2 class="sec">Áreas</h2>
     <div class="mods">
       <a class="mod" href="#/fda"><i>${ICO.obra}</i><div><b>Obras de Fim de Ano 26/27</b><span>${us.length} unidades · ${r.c.con}/${r.ativos} projetos concluídos</span>
         <div class="bar"><span style="width:${r.pct}%"></span></div><span>${esc(jTxt)}</span></div><em>›</em></a>
       <a class="mod" href="#/sup"><i>${ICO.caixa}</i><div><b>Suprimentos · todas as obras</b><span>${supLs().filter(s => !['entr', 'can'].includes(s.status)).length} lista(s) de material em aberto${supLs().filter(s => s.status === 'sol').length ? ` · <b style="color:var(--and)">${supLs().filter(s => s.status === 'sol').length} enviada(s) pela equipe</b>` : ''}</span></div><em>›</em></a>
-      <a class="mod" href="#/pagar"><i>${ICO.doc}</i><div><b>Contas a pagar</b><span>${(() => { const p = (S.cpag || []).filter(r => !r.del), a = p.filter(r => r.status === 'pend').length, b = p.filter(r => r.status === 'apr').length, v = p.filter(r => (r.status === 'pend' || r.status === 'apr') && r.venc && diasAte(r.venc) <= 2).length; return `<b>${a}</b> aguardando aprovação · ${b} aprovada(s) a pagar${v ? ` · <b style="color:var(--and)">${v} vence(m) até depois de amanhã</b>` : ''}`; })()}</span></div><em>›</em></a>
+      <a class="mod" href="#/pagar"><i>${ICO.doc}</i><div><b>Contas a pagar</b><span>${(() => { const p = (S.cpag || []).filter(r => !r.del), a = p.filter(r => r.status === 'pend').length, b = p.filter(r => r.status === 'apr').length, v = p.filter(r => (r.status === 'pend' || r.status === 'apr') && r.venc && diasAte(r.venc) <= 2).length; return `${a ? `<b style="color:var(--and)">${a} aguardando aprovação</b>` : '0 aguardando aprovação'} · ${b} aprovada(s) a pagar${v ? ` · <b style="color:var(--and)">${v} vence(m) até depois de amanhã</b>` : ''}`; })()}</span></div><em>›</em></a>
       <a class="mod" href="#/agenda"><i>${ICO.cal}</i><div><b>Agenda</b><span>${agResumoInicio()}</span></div><em>›</em></a>
       <a class="mod" href="#/pesq"><i>★</i><div><b>Pesquisas de satisfação</b><span>${pesqResumo()}</span></div><em>›</em></a>
       <a class="mod" href="#/cadfunc"><i>☰</i><div><b>Cadastro de funcionários</b><span>${cfLs().filter(p => p.ativo !== false).length} pessoa(s) · base das listas de acesso das obras</span></div><em>›</em></a>
@@ -5173,10 +5176,10 @@ async function supPdf(id) {
 
 /* aviso no celular do escritório quando a equipe envia uma lista (mesmo canal ntfy dos reembolsos, sem detalhes) */
 async function avisarSupr() {
-  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top) return;
+  const top = topEquipe()[0]; if (ehAdmin() || !top) return;
   const novas = supLs().filter(s => s.status === 'sol' && !s.avisado); if (!novas.length) return;
   try {
-    const r = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${eu().nome} enviou ${novas.length === 1 ? '1 lista' : novas.length + ' listas'} de material para cotação.`,
+    const r = await ntfyEquipe({ body: `${eu().nome} enviou ${novas.length === 1 ? '1 lista' : novas.length + ' listas'} de material para cotação.`,
       headers: { Title: 'Brio - lista de material', Tags: 'package', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/sup' } });
     if (r.ok) { novas.forEach(s => { s.avisado = true; }); await DB.put('state', S); }
   } catch (e) { }
@@ -5611,10 +5614,10 @@ function cpDecidir(id, st) {
 /* avisos (sem valores): equipe → Danilo e financeiro; administração → o outro da administração; decisão → quem enviou */
 const cpAvisoTxt = r => `${r.pessoaNome || 'Equipe'} enviou ${CP_FORMAS[r.forma] === 'PIX' ? 'um PIX' : CP_FORMAS[r.forma] === 'Cartão' ? 'uma conta no cartão' : CP_FORMAS[r.forma] === 'Faturado' ? `um pedido faturado (${r.prazo} dias)` : 'um boleto'} para pagar: ${r.forn || ''} · ${rbCCNome(r)} · ${r.venc ? 'vence ' + fmtD(r.venc) : 'sem vencimento'}${r.nf ? ' · NF ' + r.nf : ''}.`;
 async function avisarCpag() {
-  const top = S.eu && S.eu.aviso; if (ehAdmin() || !top || !navigator.onLine) return;
+  const top = topEquipe()[0]; if (ehAdmin() || !top || !navigator.onLine) return;
   const novos = (S.cpag || []).filter(r => !r.del && r.pessoaId === eu().id && r.status === 'pend' && !r.avisado); if (!novos.length) return;
   for (const r of novos) {
-    try { const x = await fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: cpAvisoTxt(r), headers: { Title: `Brio - ${CP_FORMAS[r.forma]} para pagar`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: 'money_with_wings', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
+    try { const x = await ntfyEquipe({ body: cpAvisoTxt(r), headers: { Title: `Brio - ${CP_FORMAS[r.forma]} para pagar`.normalize('NFD').replace(/[̀-ͯ]/g, ''), Tags: 'money_with_wings', Priority: 'high', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/pagar' } });
       if (x.ok) { r.avisado = true; tocar(r); } } catch (e) { break; }
   }
   await DB.put('state', S);
