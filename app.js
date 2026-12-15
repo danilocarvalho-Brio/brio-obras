@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.0';
+const APP_VERSAO = '3.27.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2983,10 +2983,22 @@ const finContratos = () => (FIN.contratos || []).filter(c => !c.del);
 const pagosContrato = c => finLancs().filter(l => l.pid === c.pid && l.oid === c.oid).sort((a, b) => a.data.localeCompare(b.data));
 const finObra = id => (FIN.obras || []).find(o => o.id === id);
 const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
-function finRbAuto() { // reembolsos aprovados/pagos da equipe entram sozinhos na linha "Reembolso" da obra vinculada
+function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações (reembolsos, adiantamentos) e em Contas a pagar entra sozinho nos lançamentos
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
-  const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid]; // v3.17: o centro de custo escolhido no pedido vale primeiro
-  return rbs().filter(r => (r.status === 'apr' || r.status === 'pago') && !rbAdi(r) && oidDe(r)).map(r => ({ id: 'rb-' + r.id, auto: true, data: r.data, oid: oidDe(r), linha: 'rb', desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${r.pessoaNome || nomePessoa(r.pessoaId)}`, forn: r.fornNome || r.pessoaNome || nomePessoa(r.pessoaId), valor: +r.valor || 0, pago: r.status === 'pago' }));
+  const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid] || ''; // v3.17: o centro de custo escolhido no pedido vale primeiro
+  const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'apr' || r.status === 'pago';
+  const rb = rbs().filter(ok).map(r => {
+    let oid = oidDe(r), linha = 'rb';
+    if (r.cat === 'adsal' && est) { oid = est; linha = 'pes'; } // adiantamento de salário: Pessoal (custo fixo), a folha sai com o desconto
+    else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
+    return { id: 'rb-' + r.id, auto: 'rb', data: r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
+  });
+  const cp = (S.cpag || []).filter(r => !r.del && ok(r)).map(r => {
+    let oid = oidDe(r), linha = 'mat';
+    if (!oid && est) { oid = est; linha = 'out'; }
+    return { id: 'cp-' + r.id, auto: 'cp', data: r.data || r.venc || isoDia(), oid, linha, desc: `${r.num} · ${(typeof CP_FORMAS !== 'undefined' && CP_FORMAS[r.forma]) || r.forma || ''}${r.desc ? ' · ' + r.desc : ''} · ${quem(r)}`, forn: r.forn || quem(r), doc: r.nf || '', valor: +r.valor || 0, pago: r.status === 'pago' };
+  });
+  return [...rb, ...cp];
 }
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
@@ -3865,7 +3877,7 @@ function blocoTeto(o, n) {
 function tabelaLanc(ls, comObra = true) {
   if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
   return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? 'class="auto" title="Reembolso aprovado da equipe — vem automático do módulo de reembolsos"' : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta a pagar aprovada' : 'Solicitação aprovada'} — vem automático (Solicitações / Contas a pagar). Para mudar, altere o pedido." onclick="ir('/${l.auto === 'cp' ? 'pagar' : 'reemb'}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
     <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
 }
 async function telaFinLanc(app) {
@@ -4590,7 +4602,7 @@ async function relFin(app) {
     <table class="rt"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado (acumulado)</th><th class="r">Desvio</th><th class="r">Consumo</th><th class="r">No período</th></tr></thead><tbody>
       ${Object.entries(LINHAS).map(([k, l]) => { const ob = porObra.reduce((a, x) => a + (+x.n.orc[k] || 0), 0), r = porObra.reduce((a, x) => a + x.n.real[k], 0); return `<tr><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r" style="${ob && r > ob ? 'color:#b23b3b;font-weight:bold' : ''}">${ob ? `${r - ob > 0 ? '+' : ''}${brl(r - ob)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td><td class="r">${brl(tl(k))}</td></tr>`; }).join('')}</tbody></table>
     ${F.det && ls.length ? `<div class="rsec">Lançamentos do período</div><table class="rt"><thead><tr><th>Data</th>${o1 ? '' : '<th>Centro de custo</th>'}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
-      ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${nomeLinha(l.linha)}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? 'Reembolso' : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
+      ${ls.map(l => { const o = finObra(l.oid); return `<tr><td style="white-space:nowrap">${fmtD(l.data)}</td>${o1 ? '' : `<td style="white-space:nowrap">${esc(o ? o.cod : '')}</td>`}<td>${nomeLinha(l.linha)}</td><td>${esc(l.desc || '')}${l.doc ? ` <span style="color:#6b6e80">· ${esc(l.doc)}</span>` : ''}</td><td>${esc(l.forn || '')}</td><td class="c">${l.auto ? (l.auto === 'cp' ? 'Conta a pagar' : 'Solicitação') + (l.pago ? ' · paga' : ' · a pagar') : l.pago ? 'Pago' : 'A pagar'}</td><td class="r" style="white-space:nowrap">${brl(l.valor)}</td></tr>`; }).join('')}
       <tr class="tot"><td colspan="${o1 ? 5 : 6}"><b>Total</b></td><td class="r"><b>${brl(soma(ls))}</b></td></tr></tbody></table>` : ''}
     <div class="rass rass2"><div>${esc(CFG.nome || RESPONSAVEL)}<br><span style="color:#6b6e80;font-size:8pt">Emitido por</span></div><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Relatório de gastos · confidencial')}</div></div>`;
