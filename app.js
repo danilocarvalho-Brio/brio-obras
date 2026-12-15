@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.5';
+const APP_VERSAO = '3.28.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3808,7 +3808,7 @@ function modalObra(id) {
     <label class="f">Código da obra nas notas fiscais</label><input class="i" id="mo-cn" value="${esc(o.codNota || '')}" placeholder="CO000">
     <p class="muted fnota" style="margin-top:4px">Gerado automaticamente. O financeiro coloca na descrição da nota (ex.: “Cod. Obra ${esc(o.codNota || 'CO009')}”) e o app reconhece a obra sozinho ao ler a nota.</p>
     <label class="f">Observações</label><textarea class="i" id="mo-obs" style="min-height:60px">${esc(o.obs || '')}</textarea>
-    <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
+    <div class="acts">${id ? `<button class="btn red" onclick="excluirObra('${id}')">Excluir</button>` : ''}${id && !ehFixo(o) && obrasProj().some(x => x.id !== id) ? `<button class="btn lt" onclick="modalUnirObra('${id}')">Unir com outra obra</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarObra('${id || ''}')">Salvar obra</button></div></div>`);
   moCalc(); propsCarregar().then(() => { if ($('#mo-prop')) moNome(); });
 }
 function moCalc() {
@@ -3823,6 +3823,30 @@ function salvarObra(id) {
   let o = id ? finObra(id) : null; if (!o) { o = { id: novoId(), cod: proxCodigo(), criado: agora() }; FIN.obras.push(o); }
   Object.assign(o, { nome, cliente: $('#mo-cli').value.trim(), proposta: $('#mo-prop').value.trim().toUpperCase(), status: $('#mo-st').value, uid: o.uid || uidPorNome(nome, o.id), ini: $('#mo-ini').value, fim: $('#mo-fim').value, valor: numBR($('#mo-val').value), orc: {}, meta: mt === '' ? '' : numBR(mt), imp: ip === '' ? '' : numBR(ip), codNota: $('#mo-cn').value.trim().toUpperCase(), obs: $('#mo-obs').value.trim(), upd: agora() });
   finSalvar(); fecharModal(); toast(`Obra ${o.cod} salva.`); ir(`/fin/obra/${o.id}`); render();
+}
+/* v3.28 (pedido do usuário, 15/12/2026): obra cadastrada duas vezes (ex.: "pH Jockey" repetido no filtro dos lançamentos,
+   vindo da união de cofres de dois aparelhos). Une as duas: lançamentos, contratos, recebimentos, boletos e os pedidos de
+   reembolso/contas da equipe passam para a obra que fica; a repetida é retirada. Nada é apagado. */
+function modalUnirObra(id) {
+  const o = finObra(id), outras = obrasProj().filter(x => x.id !== id), n = semAc(o.nome || '');
+  outras.sort((a, b) => (semAc(b.nome || '') === n) - (semAc(a.nome || '') === n));
+  const qt = oid => finLancs().filter(l => l.oid === oid).length;
+  modal(`<div class="modal"><h3>Unir obra <span class="cod">${esc(o.cod)}</span></h3>
+    <p class="muted">Tudo o que está em <b>${esc(o.cod)} · ${esc(o.nome)}</b> (${qt(id)} lançamento(s), contratos, recebimentos e boletos) passa para a obra escolhida abaixo, e esta sai da lista. Nenhum lançamento é apagado.</p>
+    <label class="f">Juntar com</label><select class="i" id="uo-dest">${outras.map(x => `<option value="${x.id}">${esc(x.cod)} · ${esc(x.nome)} — ${qt(x.id)} lançamento(s)</option>`).join('')}</select>
+    <div class="acts"><span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="unirObra('${id}', $('#uo-dest').value)">Unir</button></div></div>`);
+}
+function unirObra(id, dest) {
+  const o = finObra(id), d = finObra(dest); if (!o || !d || id === dest) return;
+  if (!confirm(`Passar tudo de ${o.cod} para ${d.cod} · ${d.nome} e retirar ${o.cod} da lista?`)) return;
+  const t = agora(); let n = 0;
+  for (const k of ['lanc', 'contratos', 'receb', 'boletos']) (FIN[k] || []).forEach(x => { if (x.oid === id) { x.oid = dest; x.upd = t; n++; } });
+  for (const f of ['uid', 'proposta', 'cliente', 'codNota', 'ini', 'fim', 'valor', 'meta', 'imp']) if ((d[f] === '' || d[f] == null || d[f] === 0) && o[f] !== '' && o[f] != null) d[f] = o[f]; // completa o que faltar na que fica
+  if (o.obs && !String(d.obs || '').includes(o.obs)) d.obs = [d.obs, o.obs].filter(Boolean).join('\n');
+  d.upd = t; o.del = true; o.unidaEm = dest; o.upd = t;
+  let m = 0; for (const k of ['reembolsos', 'cpag']) (S[k] || []).forEach(r => { if (r.ccId === id) { r.ccId = dest; r.upd = t; m++; } });
+  if (m) salvar();
+  finSalvar(); fecharModal(); toast(`${o.cod} unida a ${d.cod}: ${n} registro(s) do financeiro${m ? ` e ${m} pedido(s) da equipe` : ''} passaram para ela.`, 4500); ir(`/fin/obra/${dest}`); render();
 }
 function excluirObra(id) {
   const o = finObra(id), n = finLancs().filter(l => l.oid === id).length;
