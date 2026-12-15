@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.1';
+const APP_VERSAO = '3.27.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2521,7 +2521,7 @@ function modalReembolso(id, tipo) {
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Solicitações</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
     <div class="row2"><div><label class="f" id="rb-data-l">${tp === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor'}</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" ${tp === 'reemb' ? `max="${isoDia()}"` : ''} ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
-    <div id="rb-cc-box" ${mostra(tp !== 'adsal')}><label class="f" id="rb-cc-l">${tp === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div id="rb-cc-box"><label class="f" id="rb-cc-l">${tp !== 'reemb' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
     <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div></div>
     <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
       ${r ? '' : `<div class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a"><b>Material: você já pagou do seu bolso?</b> Então é reembolso, siga aqui.<br>Se a Brio ainda vai pagar o fornecedor (boleto, PIX, nota faturada), é <b>Conta a pagar</b>. <button type="button" class="btn sm" style="margin-top:6px" onclick="cpNova()">${ICO.doc} Lançar como conta a pagar</button></div>`}
@@ -2550,8 +2550,8 @@ function rbTipo(t) {
   document.querySelectorAll('.rbtipos .chip').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   _rbCat = t === 'reemb' ? '' : t; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.remove('on'));
   const sh = (s, v) => { const e = $(s); if (e) e.style.display = v ? '' : 'none'; };
-  sh('#rb-cats-box', t === 'reemb'); sh('#rb-forn-box', false); sh('#rb-cc-box', t !== 'adsal'); sh('#rb-adsal-aviso', t === 'adsal');
-  $('#rb-cc-l').textContent = t === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
+  sh('#rb-cats-box', t === 'reemb'); sh('#rb-forn-box', false); sh('#rb-cc-box', true); sh('#rb-adsal-aviso', t === 'adsal');
+  $('#rb-cc-l').textContent = t !== 'reemb' ? 'Obra (opcional)' : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
   const dt = $('#rb-data'); if (t === 'reemb') { dt.max = isoDia(); dt.min = ''; if (dt.value > isoDia()) dt.value = isoDia(); } else { dt.max = ''; if (t === 'adsal') { dt.min = sextaAdi(); dt.value = sextaAdi(); } else dt.min = isoDia(); }
   $('#rb-desc').placeholder = t === 'reemb' ? 'Ex.: almoço da equipe · Uber até a obra · frete de areia' : 'Ex.: passagem da semana · adiantamento quinzenal';
 }
@@ -2572,7 +2572,7 @@ async function rbSalvar(id) {
   if (_rbCat === 'adsal' && !(r00 && r00.data === data) && (dowIso(data) !== 5 || data < sextaAdi())) return toast(`Adiantamento de salário é pago só na sexta-feira, pedido com 2 dias de antecedência. A próxima data possível é ${fmtD(sextaAdi())}.`, 5000);
   if (_rbCat === 'adpass' && data < isoDia() && !(r00 && r00.data === data)) return toast('A data do adiantamento não pode ser no passado.');
   const ccId = sel.startsWith('cc:') ? sel.slice(3) : '', r0 = id ? (S.reembolsos || []).find(x => x.id === id) : null;
-  const uid = _rbCat === 'adsal' || !sel ? '' : ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || (r0 && r0.uid) || '') : sel.slice(2);
+  const uid = !sel ? '' : ccId ? (((S.ccs || []).find(x => x.id === ccId) || {}).uid || (r0 && r0.uid) || '') : sel.slice(2);
   let forn = { fornId: '', fornNome: '', fornNovo: null }; // fornecedor: só no reembolso de material
   if (_rbCat === 'mat') {
     const fv = $('#rb-forn').value; if (!fv) return toast('Escolha o fornecedor do material (ou cadastre, se não estiver na lista).', 4000);
@@ -2599,7 +2599,7 @@ async function rbSalvar(id) {
     S.reembolsos.push(r);
   } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustado e reenviado para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
   else r.hist.push({ ts: agora(), txt: 'Pedido corrigido' });
-  Object.assign(r, { data, uid, ccId: _rbCat === 'adsal' ? '' : ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
+  Object.assign(r, { data, uid, ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
   if (forn.fornNovo) r.fornNovo = forn.fornNovo; else delete r.fornNovo;
   if (_rbFoto) {
     if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
@@ -2986,19 +2986,21 @@ const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
 function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações (reembolsos, adiantamentos) e em Contas a pagar entra sozinho nos lançamentos
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
   const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid] || ''; // v3.17: o centro de custo escolhido no pedido vale primeiro
-  const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'apr' || r.status === 'pago';
+  const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'pago'; // v3.27.2: só o que já foi PAGO (pedido do usuário)
   const rb = rbs().filter(ok).map(r => {
     let oid = oidDe(r), linha = 'rb';
-    if (r.cat === 'adsal' && est) { oid = est; linha = 'pes'; } // adiantamento de salário: Pessoal (custo fixo), a folha sai com o desconto
+    if (r.cat === 'adsal' && !oid && est) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
     else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
-    return { id: 'rb-' + r.id, auto: 'rb', data: r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
+    return { id: 'rb-' + r.id, auto: 'rb', data: r.pagoEm || r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
   });
   const cp = (S.cpag || []).filter(r => !r.del && ok(r)).map(r => {
     let oid = oidDe(r), linha = 'mat';
     if (!oid && est) { oid = est; linha = 'out'; }
-    return { id: 'cp-' + r.id, auto: 'cp', data: r.data || r.venc || isoDia(), oid, linha, desc: `${r.num} · ${(typeof CP_FORMAS !== 'undefined' && CP_FORMAS[r.forma]) || r.forma || ''}${r.desc ? ' · ' + r.desc : ''} · ${quem(r)}`, forn: r.forn || quem(r), doc: r.nf || '', valor: +r.valor || 0, pago: r.status === 'pago' };
+    return { id: 'cp-' + r.id, auto: 'cp', data: r.pagoEm || r.data || r.venc || isoDia(), oid, linha, desc: `${r.num} · ${(typeof CP_FORMAS !== 'undefined' && CP_FORMAS[r.forma]) || r.forma || ''}${r.desc ? ' · ' + r.desc : ''} · ${quem(r)}`, forn: r.forn || quem(r), doc: r.nf || '', valor: +r.valor || 0, pago: r.status === 'pago' };
   });
-  return [...rb, ...cp];
+  // v3.27.2: se o financeiro já lançou o mesmo pagamento à mão (mesmo centro de custo e valor, até 15 dias de diferença), vale o lançamento manual e o automático some, para não somar duas vezes
+  const usados = new Set(), dias = (a, b) => Math.abs(new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5;
+  return [...rb, ...cp].filter(a => { const m = finLancs().find(l => !usados.has(l.id) && l.oid === a.oid && Math.abs((+l.valor || 0) - a.valor) < 0.01 && l.data && dias(l.data, a.data) <= 15); if (m) { usados.add(m.id); return false; } return true; });
 }
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
@@ -3877,7 +3879,7 @@ function blocoTeto(o, n) {
 function tabelaLanc(ls, comObra = true) {
   if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
   return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta a pagar aprovada' : 'Solicitação aprovada'} — vem automático (Solicitações / Contas a pagar). Para mudar, altere o pedido." onclick="ir('/${l.auto === 'cp' ? 'pagar' : 'reemb'}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? '<span class="pg0">auto</span>' : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta paga' : 'Solicitação paga'} — vem automático (Solicitações / Contas a pagar). Para mudar, altere o pedido." onclick="ir('/${l.auto === 'cp' ? 'pagar' : 'reemb'}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? `<span class="pg1">pago</span><small style="display:block;color:#6b6e80">via ${l.auto === 'cp' ? 'contas a pagar' : 'solicitações'}</small>` : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
     <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
 }
 async function telaFinLanc(app) {
@@ -5626,7 +5628,7 @@ function cpDecidir(id, st) {
   r.status = st; (r.hist = r.hist || []).push({ ts: agora(), txt: `${ST_ACAO[st]} por ${quem}${st === 'rec' && r.motivo ? ' · motivo: ' + r.motivo : ''}` });
   tocar(r); salvar(); fecharModal(); render(); setTimeout(finAgendarAvisos, 800);
   toast(`${r.num}: ${ST_ACAO[st].toLowerCase()}.`, 2500); cpAvisarDecisoes().then(() => syncAgora(false)).catch(() => {});
-  if (st === 'pago' && finAberto() && confirm('Lançar este pagamento no centro de custo da obra, no financeiro?')) modalLanc(null, r.ccId && finObra(r.ccId) ? r.ccId : '', { nota: { prest: r.forn, valor: r.valor, emis: r.pagoEm, desc: r.desc, num: r.nf }, pago: true });
+  if (false) /* v3.27.2: o pagamento já entra sozinho nos Lançamentos; lançar à mão duplicava */ modalLanc(null, r.ccId && finObra(r.ccId) ? r.ccId : '', { nota: { prest: r.forn, valor: r.valor, emis: r.pagoEm, desc: r.desc, num: r.nf }, pago: true });
 }
 /* avisos (sem valores): equipe → Danilo e financeiro; administração → o outro da administração; decisão → quem enviou */
 const cpAvisoTxt = r => `${r.pessoaNome || 'Equipe'} enviou ${CP_FORMAS[r.forma] === 'PIX' ? 'um PIX' : CP_FORMAS[r.forma] === 'Cartão' ? 'uma conta no cartão' : CP_FORMAS[r.forma] === 'Faturado' ? `um pedido faturado (${r.prazo} dias)` : 'um boleto'} para pagar: ${r.forn || ''} · ${rbCCNome(r)} · ${r.venc ? 'vence ' + fmtD(r.venc) : 'sem vencimento'}${r.nf ? ' · NF ' + r.nf : ''}.`;
