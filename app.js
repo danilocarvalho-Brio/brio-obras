@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.3';
+const APP_VERSAO = '3.27.4';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1905,8 +1905,8 @@ Object.assign(ICO, {
 const ehAdmin = () => CFG.perfil !== 'acomp';
 const HOME_OBRAS = () => ehAdmin() ? '/fda' : '/';
 const repoAcomp = id => 'brio-acomp-' + id;
-const CATS = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiantamento de passagem', adsal: 'Adiantamento de salário' };
-const CATS_CURTO = { ali: 'Alimentação', desl: 'Deslocamento', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiant. passagem', adsal: 'Adiant. salário' };
+const CATS = { ali: 'Alimentação', desl: 'Deslocamento / combustível', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiantamento de passagem', adsal: 'Adiantamento de salário' };
+const CATS_CURTO = { ali: 'Alimentação', desl: 'Desloc./combust.', frete: 'Frete', mat: 'Material', mo: 'Mão de obra', adpass: 'Adiant. passagem', adsal: 'Adiant. salário' };
 /* adiantamentos (pedido do usuário, 14/12/2026): passagem ou salário, pedidos pela mesma tela do reembolso. O de salário é pago na sexta-feira da semana,
    com pedido feito no mínimo 2 dias antes; não entram como custo da obra (são descontados do salário/folha). */
 const CATS_ADI = ['adpass', 'adsal'], rbAdi = r => CATS_ADI.includes(r && r.cat);
@@ -2989,6 +2989,7 @@ function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações 
   const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'pago'; // v3.27.2: só o que já foi PAGO (pedido do usuário)
   const rb = rbs().filter(ok).map(r => {
     let oid = oidDe(r), linha = 'rb';
+    if (['adsal', 'adpass', 'desl'].includes(r.cat)) linha = 'adm'; // v3.27.4 (decisão do usuário): adiantamento de salário/passagem e deslocamento/combustível = ADMINISTRATIVO da obra
     if (r.cat === 'adsal' && !oid && est) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
     else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
     return { id: 'rb-' + r.id, auto: 'rb', data: r.pagoEm || r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
