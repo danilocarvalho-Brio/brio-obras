@@ -902,3 +902,12 @@ html[data-ap=cel] .pqtop{grid-template-columns:1fr 1fr;gap:8px}html[data-ap=cel]
 /* v3.27.3: botão Lançar gasto em dourado Brio (pedido do usuário) */
 .top .ico.gold,html[data-tema=exec] .top .ico.gold{background:var(--gold);border:1px solid var(--gold);color:#fff;font-weight:700}
 .top .ico.gold:hover,html[data-tema=exec] .top .ico.gold:hover{background:var(--gold2)}
+
+/* v3.29.0 resultado das obras */
+.resgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:16px;margin-top:16px}
+.resgrid .fcard{margin:0}
+.resgrid h3 a{color:var(--navy);text-decoration:none}
+.resgrid h3 a:hover{text-decoration:underline}
+.resinf{margin:-4px 0 10px;font-size:13px}
+.ft.resob td small{display:block;font-size:11.5px;color:var(--mut);font-weight:400}
+@media(max-width:640px){.resgrid{grid-template-columns:1fr}}
