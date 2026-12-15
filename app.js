@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.4';
+const APP_VERSAO = '3.27.5';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2521,7 +2521,7 @@ function modalReembolso(id, tipo) {
     ${r ? `<p style="margin:4px 0 10px">${rbTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}${r.pagoEm ? ` <span class="muted">· pago em ${fmtD(r.pagoEm)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p><p class="muted" style="margin:6px 0">Ajuste o que for preciso (valor, obra, descrição ou foto do comprovante) e toque em <b>Reenviar</b>. O pedido volta para aprovação.</p>` : ''}` : `<p class="muted" style="margin:6px 0">${ehAdmin() ? 'Custo que você pagou do próprio bolso para uma obra. O pedido fica registrado e entra em <b>Solicitações</b> para aprovação, como os da equipe.' : 'O pedido vai para aprovação no financeiro da Brio.'}</p>`}
     <div class="row2"><div><label class="f" id="rb-data-l">${tp === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor'}</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" ${tp === 'reemb' ? `max="${isoDia()}"` : ''} ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
-    <div id="rb-cc-box"><label class="f" id="rb-cc-l">${tp !== 'reemb' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div id="rb-cc-box"><label class="f" id="rb-cc-l">${tp !== 'reemb' ? (ehAdmin() ? 'Obra (opcional)' : 'Obra')  : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
     <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div></div>
     <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
       ${r ? '' : `<div class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a"><b>Material: você já pagou do seu bolso?</b> Então é reembolso, siga aqui.<br>Se a Brio ainda vai pagar o fornecedor (boleto, PIX, nota faturada), é <b>Conta a pagar</b>. <button type="button" class="btn sm" style="margin-top:6px" onclick="cpNova()">${ICO.doc} Lançar como conta a pagar</button></div>`}
@@ -2551,7 +2551,7 @@ function rbTipo(t) {
   _rbCat = t === 'reemb' ? '' : t; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.remove('on'));
   const sh = (s, v) => { const e = $(s); if (e) e.style.display = v ? '' : 'none'; };
   sh('#rb-cats-box', t === 'reemb'); sh('#rb-forn-box', false); sh('#rb-cc-box', true); sh('#rb-adsal-aviso', t === 'adsal');
-  $('#rb-cc-l').textContent = t !== 'reemb' ? 'Obra (opcional)' : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
+  $('#rb-cc-l').textContent = t !== 'reemb' ? (ehAdmin() ? 'Obra (opcional)' : 'Obra') : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
   const dt = $('#rb-data'); if (t === 'reemb') { dt.max = isoDia(); dt.min = ''; if (dt.value > isoDia()) dt.value = isoDia(); } else { dt.max = ''; if (t === 'adsal') { dt.min = sextaAdi(); dt.value = sextaAdi(); } else dt.min = isoDia(); }
   $('#rb-desc').placeholder = t === 'reemb' ? 'Ex.: almoço da equipe · Uber até a obra · frete de areia' : 'Ex.: passagem da semana · adiantamento quinzenal';
 }
@@ -2566,7 +2566,7 @@ async function rbSalvar(id) {
   const adi = CATS_ADI.includes(_rbCat), r00 = id ? (S.reembolsos || []).find(x => x.id === id) : null;
   if (!data) return toast(adi ? 'Informe a data em que precisa do valor.' : 'Informe a data do gasto.');
   if (!(valor > 0)) return toast('Informe o valor (ex.: 30,00).');
-  if (!sel && !adi) return toast('Escolha o centro de custo.');
+  if (!sel && (!adi || !ehAdmin())) return toast(adi ? 'Escolha a obra: o adiantamento entra como custo dela.' : 'Escolha o centro de custo.'); // v3.27.5: adiantamento da equipe é custo de obra
   if (!_rbCat) return toast('Escolha o tipo de custo.');
   if (!adi && data > isoDia()) return toast('A data do gasto não pode ser no futuro.');
   if (_rbCat === 'adsal' && !(r00 && r00.data === data) && (dowIso(data) !== 5 || data < sextaAdi())) return toast(`Adiantamento de salário é pago só na sexta-feira, pedido com 2 dias de antecedência. A próxima data possível é ${fmtD(sextaAdi())}.`, 5000);
@@ -2989,6 +2989,7 @@ function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações 
   const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'pago'; // v3.27.2: só o que já foi PAGO (pedido do usuário)
   const rb = rbs().filter(ok).map(r => {
     let oid = oidDe(r), linha = 'rb';
+    if (!oid) { const pe = (S.equipe || []).find(e => e.id === r.pessoaId), us = (pe && pe.unidades) || []; if (us.length === 1) oid = map[us[0]] || ''; } // v3.27.5: pedido sem obra de quem acompanha UMA obra = custo dessa obra
     if (['adsal', 'adpass', 'desl'].includes(r.cat)) linha = 'adm'; // v3.27.4 (decisão do usuário): adiantamento de salário/passagem e deslocamento/combustível = ADMINISTRATIVO da obra
     if (r.cat === 'adsal' && !oid && est) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
     else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
