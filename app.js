@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.26.2';
+const APP_VERSAO = '3.27.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2499,7 +2499,10 @@ async function telaReembolsos(app) {
   </div>`;
 }
 let _rbCat = '', _rbFoto = null;
-const rbBotoes = () => `<button class="btn gold" onclick="modalReembolso('','reemb')">${ICO.plus} Reembolso de gasto</button><button class="btn gold" onclick="modalReembolso('','adpass')">${ICO.plus} Adiantamento de passagem</button><button class="btn gold" onclick="modalReembolso('','adsal')">${ICO.plus} Adiantamento de salário</button>`;
+/* v3.27.0 (pedido do usuário, 15/12/2026): pagar fornecedor com boleto, PIX ou nota fiscal NÃO é solicitação: é CONTA A PAGAR,
+   para todos (equipe, Danilo e financeiro). Solicitações ficam só para reembolso do que a pessoa pagou do bolso e adiantamentos. */
+function cpNova() { fecharModal(); if (location.hash !== '#/pagar') ir('/pagar'); setTimeout(() => cpModal(), 350); }
+const rbBotoes = () => `<button class="btn" onclick="cpNova()">${ICO.doc} Conta a pagar (boleto, PIX ou nota)</button><button class="btn gold" onclick="modalReembolso('','reemb')">${ICO.plus} Reembolso de gasto</button><button class="btn gold" onclick="modalReembolso('','adpass')">${ICO.plus} Adiantamento de passagem</button><button class="btn gold" onclick="modalReembolso('','adsal')">${ICO.plus} Adiantamento de salário</button>`;
 function modalReembolso(id, tipo) {
   if (ehAdmin() && !id && !CFG.agEu) return quemAparelhoModal(() => modalReembolso('', tipo)); // o pedido sai no nome de quem usa o aparelho (pedido do usuário, 14/12/2026)
   const r = id ? rbs().find(x => x.id === id) : null; const pode = !r || r.status === 'pend' || (r.status === 'rec' && (!ehAdmin() || r.adm)); const dis = pode ? '' : 'disabled';
@@ -2521,6 +2524,7 @@ function modalReembolso(id, tipo) {
     <div id="rb-cc-box" ${mostra(tp !== 'adsal')}><label class="f" id="rb-cc-l">${tp === 'adpass' ? 'Obra (opcional)' : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
     <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div></div>
     <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
+      ${r ? '' : `<div class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a"><b>Material: você já pagou do seu bolso?</b> Então é reembolso, siga aqui.<br>Se a Brio ainda vai pagar o fornecedor (boleto, PIX, nota faturada), é <b>Conta a pagar</b>. <button type="button" class="btn sm" style="margin-top:6px" onclick="cpNova()">${ICO.doc} Lançar como conta a pagar</button></div>`}
       <label class="f">Fornecedor do material *</label><select class="i" id="rb-forn" ${dis} onchange="$('#rb-fnovo').style.display=this.value==='novo'?'':'none'">
         <option value="">Escolha o fornecedor…</option>${fl.map(f => `<option value="${esc(f.id)}" ${r && r.fornId === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}
         <option value="novo" ${r && r.fornNovo ? 'selected' : ''}>+ Não está na lista: cadastrar fornecedor</option></select>
@@ -4494,6 +4498,7 @@ async function telaFinContas(app) {
         <tr class="tot"><td colspan="5">Total a receber</td><td class="r nw">${brl(soma(ar))}</td><td></td></tr></tbody></table></div>`
       : `<div class="vazio2"><b>Nada a receber lançado.</b><span>Importe o PDF ou o XML da nota que a Brio emitiu: o app lê o cliente, o valor e a descrição. Você só informa a previsão de pagamento.</span><button class="btn gold" onclick="$('#nf-file').click()">${ICO.doc} Importar nota emitida</button></div>`}
     </section>
+    ${(() => { const ls = (S.cpag || []).filter(r => !r.del && (r.status === 'pend' || r.status === 'apr')).sort((a, b) => (a.status === 'apr') - (b.status === 'apr') || String(a.venc || '9').localeCompare(String(b.venc || '9'))); return `<section class="fcard"><header><h3>A pagar · enviadas pela equipe, Danilo e financeiro${ls.length ? ` <span class="muted">(${ls.length} · ${brl(soma(ls))})</span>` : ''}</h3><span><button class="lnk" onclick="cpNova()">+ Conta a pagar</button> · <button class="lnk" onclick="ir('/pagar')">Ver todas</button></span></header>${ls.length ? `<div class="rbl">${ls.map(r => cpLinha(r)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma conta enviada aguardando aprovação ou pagamento.</p>'}</section>`; })()}
     <section class="fcard"><header><h3>A pagar · boletos (todas as obras)</h3><span><button class="lnk" onclick="modalBoleto()">+ Boleto</button> · <button class="lnk" onclick="$('#nf-file').click()">Importar nota</button></span></header>
       ${apTodos.length ? `<div class="pagres"><div><small>Total a pagar</small><b>${brl(soma(apTodos))}</b><span>${apTodos.length} conta(s)</span></div><div><small>Vencidos</small><b class="${P.venc.length ? 'neg' : ''}">${brl(soma(P.venc))}</b><span>${P.venc.length} conta(s)</span></div><div><small>Próximos 7 dias</small><b>${brl(soma(apTodos.filter(l => l.venc && diasAte(l.venc) >= 0 && diasAte(l.venc) <= 7)))}</b></div><div><small>Até o fim do mês</small><b>${brl(soma(apTodos.filter(l => l.venc && l.venc <= isoDia().slice(0, 8) + '31')))}</b></div><div><small>Pagos este mês</small><b>${brl(soma(finBoletos().filter(x => x.pago && String(x.dPag).slice(0, 7) === isoDia().slice(0, 7))))}</b></div></div><div class="chips" style="margin:4px 0 10px">${[['', 'Todos'], ['venc', 'Vencidos'], ['7d', 'Próximos 7 dias']].map(([k, l]) => `<button class="chip ${fb === k ? 'on' : ''}" onclick="UI.fpag='${k}';render()">${l}</button>`).join('')}</div>` : ''}
       ${ap.length ? `<div class="tbw"><table class="ft"><thead><tr><th>Vencimento</th><th>Prazo</th><th>Fornecedor</th><th>Obra (ref.)</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody>
