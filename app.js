@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.25.1';
+const APP_VERSAO = '3.26.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1394,8 +1394,28 @@ async function fotosRel(uid) {
   if (_fotosFaltando) setTimeout(() => toast(`${_fotosFaltando} foto(s) ainda não baixada(s) neste aparelho (sem internet). Elas entram no relatório quando houver conexão.`, 5000), 400);
   return fs.filter(f => f.blob).sort((a, b) => a.data.localeCompare(b.data));
 }
-function blocoProjRel(p, todasFotos, sem) {
-  const fotoNoPeriodo = f => UI.relFotosTodas || naSemana(sem, f.data);
+/* v3.26 (pedido do usuário, 14/12/2026): o relatório semanal leva TODAS as fotos da semana numa seção só, em ordem de data:
+   as do campo Fotos da obra (geral e por projeto) e as dos diários de obra (RDO) da semana. Os projetos não iniciados já
+   aparecem na tabela da primeira página, então não se repetem; e as fotos não ficam mais espalhadas por projeto. */
+async function fotosSemanaRel(u, sem) {
+  const noPer = d => UI.relFotosTodas || naSemana(sem, d);
+  const obra = (await fotosRel(u.id)).filter(f => noPer(f.data)).map(f => { const p = f.projetoId === FOTO_GERAL ? null : projeto(u, f.projetoId); return { f, dia: diaDe(f.data), org: p ? `${p.item} · ${p.desc}` : 'Fotos da obra · geral' }; });
+  let rd = (await DB.fotosPor('uni', 'rdo:' + u.id)).filter(f => !f.del && f.noRel !== false).map(f => ({ f, r: rdoPorId(f.projetoId) })).filter(x => x.r && !x.r.del && noPer(x.r.data));
+  const falta = rd.filter(x => !x.f.blob && x.f.path);
+  if (falta.length && navigator.onLine && ghOk()) { toast(`Baixando ${falta.length} foto(s) dos diários de obra…`, 6000); for (const x of falta) await baixarFoto(x.f); }
+  _fotosFaltando += rd.filter(x => !x.f.blob).length;
+  rd = rd.filter(x => x.f.blob).map(x => ({ f: x.f, dia: x.r.data, org: `Diário de obra nº ${rdoN3(x.r.n)}` }));
+  return [...obra, ...rd].sort((a, b) => (a.dia + a.f.data).localeCompare(b.dia + b.f.data));
+}
+function fotosSemanaHtml(ls, sem) {
+  if (!UI.relFotos) return '';
+  if (!ls.length) return `<div class="rsec">Registro fotográfico ${sem && !UI.relFotosTodas ? 'da semana' : 'da obra'}</div><div class="rsemfoto">Sem fotos registradas ${sem && !UI.relFotosTodas ? 'nesta semana' : 'até o momento'} (campo Fotos e diários de obra).</div>`;
+  const dias = [...new Set(ls.map(x => x.dia))];
+  return `<div class="rsec">Registro fotográfico ${sem && !UI.relFotosTodas ? 'da semana' : 'da obra'} (${ls.length} foto${ls.length > 1 ? 's' : ''})</div>
+    <div class="ck" style="color:#6b6e80;margin-bottom:2mm">Fotos lançadas no campo Fotos da obra e nos diários de obra (RDO) do período, em ordem de data.</div>
+    ${dias.map(d => { const xs = ls.filter(x => x.dia === d); return `<div class="rfase"><div class="rfl">${diaSemana(d)}, ${fmtD(d)} · ${xs.length} foto(s)</div><div class="rfotos">${xs.map(x => `<figure><img src="${urlDe(x.f.blob)}"><figcaption><b>${esc(x.org.length > 60 ? x.org.slice(0, 58) + '…' : x.org)}</b><br>${fmtDH(x.f.data)}${x.f.legenda ? '<br>' + esc(x.f.legenda) : ''}</figcaption></figure>`).join('')}</div></div>`; }).join('')}`;
+}
+function blocoProjRel(p, todasFotos, sem) {  const fotoNoPeriodo = f => UI.relFotosTodas || naSemana(sem, f.data);
   const ck = chkStatus(p); const pa = UI.relPend ? pendAbertas(p) : [];
   const fsP = todasFotos.filter(f => f.projetoId === p.id && fotoNoPeriodo(f));
   // fotos do projeto em ordem de data (as mais recentes, se houver limite), sem classificação por fase
@@ -1410,7 +1430,6 @@ function blocoProjRel(p, todasFotos, sem) {
     ${postsRelHtml(p, sem)}
     ${pa.length ? `<div class="ck"><b style="color:#b23b3b">Pendências:</b> ${pa.map(x => `<span class="ptag ptag-${x.tipo}">${esc(PEND_TIPOS[x.tipo])}</span> ${esc(x.txt)}${x.resp ? ` (${esc(x.resp)})` : ''}${x.prazo ? ` — prazo ${fmtD(x.prazo)}` : ''}`).join('<br>')}</div>` : ''}
     ${UI.relChk && ck.n && p.status === 'con' ? `<div class="rsub2">Checklist de verificação final</div>${chkLista}` : ''}
-    ${UI.relFotos ? `<div class="rsub2">Registro fotográfico</div>${fasesHtml || `<div class="rsemfoto">Sem registro fotográfico ${sem && !UI.relFotosTodas ? 'nesta semana' : 'até o momento'}.</div>`}` : ''}
   </div>`;
 }
 async function relUnidade(app, uid) {
@@ -1419,7 +1438,7 @@ async function relUnidade(app, uid) {
   const r = resumo(u.projetos); const sem = semanaSel(u);
   const hoje = isoDia(), ref = sem ? (sem.fim < hoje ? sem.fim : hoje) : hoje;
   const temCrono = false /* cronograma só nas obras em modo cronograma (Eleva) */ && u.inicio && u.termino, kc = cronoK(u.projetos, ref), sitU = situacao(kc.desvio);
-  const todasFotos = await fotosRel(uid);
+  _fotosFaltando = 0; const todasFotos = [], fotosSem = await fotosSemanaRel(u, sem);
   // fotos do período escolhido (ou todas, se UI.relFotosTodas), em ordem de data
   const fotoNoPeriodo = f => UI.relFotosTodas || naSemana(sem, f.data);
   document.title = `BRIO - Relatório ${sem ? 'semanal' : 'de andamento'} - ${u.nome}${sem ? ' - Semana ' + sem.n : ''}`;
@@ -1433,7 +1452,7 @@ async function relUnidade(app, uid) {
   // ---- registro por projeto: situação, pendências, checklist e fotos organizadas por fase ----
   let det = ''; const semRegistro = [];
   u.projetos.forEach(p => {
-    const temAlgo = postsDe(p, sem).length || pendAbertas(p).length || chkStatus(p).resp || todasFotos.some(f => f.projetoId === p.id);
+    const temAlgo = postsDe(p, sem).length || pendAbertas(p).length || chkStatus(p).resp;
     if (p.status === 'nao' && !temAlgo) { semRegistro.push(p); return; }
     if (p.status === 'can') { det += `<div class="rproj"><h4><span>${esc(p.item)} · ${esc(p.desc)}</span>${stTag(p)}</h4>${postsRelHtml(p, sem)}</div>`; return; }
     det += blocoProjRel(p, todasFotos, sem);
@@ -1444,7 +1463,6 @@ async function relUnidade(app, uid) {
   app.innerHTML = relBarra(`/u/${encodeURIComponent(uid)}`, `${seletoresRel(u)}
     <label><input type="checkbox" ${UI.relFotos ? 'checked' : ''} onchange="UI.relFotos=this.checked;render()"> Fotos</label>
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
-    <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
 `) + `
   <div class="rel"><div class="pg">${relTopo(sem ? 'RELATÓRIO SEMANAL DE ANDAMENTO' : 'RELATÓRIO DE ANDAMENTO')}<div class="pg-in">
@@ -1465,8 +1483,8 @@ async function relUnidade(app, uid) {
       <div class="ck">${concluidosSem.length ? `<b>${concluidosSem.length} projeto(s) concluído(s):</b> ${concluidosSem.map(p => esc(p.item + ' ' + p.desc)).join('; ')}.` : 'Nenhum projeto concluído nesta semana.'}</div>
       ${evs.length ? `<table class="rt"><thead><tr><th style="width:26mm">Data</th><th style="width:12mm">Item</th><th>Atualização</th></tr></thead><tbody>${evs.map(e => `<tr><td>${fmtTs(e.ts)}</td><td>${esc(e.p.item)}</td><td>${esc(e.txt)}<br><span style="color:#6b6e80;font-size:8pt">${esc(e.p.desc)}</span></td></tr>`).join('')}</tbody></table>` : '<div class="ck" style="color:#6b6e80">Sem atualizações registradas no período.</div>'}` : ''}
     ${UI.relPend ? tabelaPend([u], false) : ''}
-    <div class="rsec">Registro por projeto${UI.relFotos ? ' — com fotos' : ''}</div>${det}
-    ${semRegistro.length ? `<div class="rproj"><h4><span>Projetos ainda não iniciados (${semRegistro.length})</span></h4><div class="ck">${semRegistro.map(p => `<b>${esc(p.item)}</b> ${esc(p.desc)}`).join(' · ')}</div></div>` : ''}
+    ${det ? `<div class="rsec">Registro por projeto</div>${det}` : ''}
+    ${fotosSemanaHtml(fotosSem, sem)}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
@@ -1481,7 +1499,7 @@ async function relCrono(app, uid) {
   const antes = sem ? addDia(sem.ini, -1) : null;
   const k = cronoK(u.projetos, ref), k0 = antes ? cronoK(u.projetos, antes) : null, sit = situacao(k.desvio);
   const gs = gruposCrono(u);
-  const todasFotos = await fotosRel(uid);
+  _fotosFaltando = 0; const todasFotos = [], fotosSem = await fotosSemanaRel(u, sem);
   document.title = `BRIO - Relatório semanal de obra - ${u.nome}${sem ? ' - Semana ' + sem.n : ''}`;
   const sitTd = s => `<span class="sit sit-${s.k}">${s.t}</span>`;
   // resumo por frente de serviço
@@ -1514,7 +1532,6 @@ async function relCrono(app, uid) {
   app.innerHTML = relBarra(`/u/${encodeURIComponent(uid)}`, `${seletoresRel(u)}
     <label><input type="checkbox" ${UI.relFotos ? 'checked' : ''} onchange="UI.relFotos=this.checked;render()"> Fotos</label>
     <label><select onchange="UI.relFotosTodas=this.value==='1';render()"><option value="0" ${!UI.relFotosTodas ? 'selected' : ''}>Fotos do período</option><option value="1" ${UI.relFotosTodas ? 'selected' : ''}>Todas as fotos</option></select></label>
-    <label>Fotos por projeto <select onchange="UI.relMax=+this.value;render()">${[[3, '3'], [6, '6'], [9, '9'], [0, 'todas']].map(([n, l]) => `<option value="${n}" ${UI.relMax === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label><input type="checkbox" ${UI.relChk ? 'checked' : ''} onchange="UI.relChk=this.checked;render()"> Checklists</label>
 `) + `
   <div class="rel"><div class="pg">${relTopo('RELATÓRIO SEMANAL DE OBRA')}<div class="pg-in">
@@ -1538,7 +1555,8 @@ async function relCrono(app, uid) {
     <div class="rsec">Cronograma físico — previsto x realizado</div>
     <table class="rt rgantt"><thead><tr><th style="width:11mm">Item</th><th>Atividade</th><th class="c" style="width:10mm">Início</th><th class="c" style="width:10mm">Fim</th><th class="r" style="width:12mm">Peso</th><th class="r" style="width:11mm">Prev.</th><th class="r" style="width:11mm">Real.</th><th style="width:58mm">${escalaG(u, 'rgscale')}</th></tr></thead><tbody>${gantt}</tbody></table>
     <div class="ck" style="color:#6b6e80;font-size:7.5pt">Barra cinza: período previsto · dourado: executado · vermelho: mais de 10 p.p. abaixo do previsto · linha azul: data de referência (${fmtD(ref)}). Previsto calculado pelos dias de trabalho de cada atividade (todos os dias, exceto 25/12 e 01/01); avanço da obra ponderado pelo peso de cada atividade no valor contratado.</div>
-    ${det ? `<div class="rsec">Registro fotográfico e verificações por atividade</div>${det}` : ''}
+    ${det ? `<div class="rsec">Observações e verificações por atividade</div>${det}` : ''}
+    ${fotosSemanaHtml(fotosSem, sem)}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape(esc(u.nome))}</div></div>`;
