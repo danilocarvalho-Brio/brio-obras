@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.26.0';
+const APP_VERSAO = '3.26.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1432,6 +1432,17 @@ function blocoProjRel(p, todasFotos, sem) {  const fotoNoPeriodo = f => UI.relFo
     ${UI.relChk && ck.n && p.status === 'con' ? `<div class="rsub2">Checklist de verificação final</div>${chkLista}` : ''}
   </div>`;
 }
+/* v3.26.1: no relatório semanal, o "nesta semana" virou o avanço em percentual (pedido do usuário, 14/12/2026) */
+function avancoSemanaHtml(u, sem, ref) {
+  if (!sem) return '';
+  const antes = addDia(sem.ini, -1), ps = u.projetos.filter(p => p.status !== 'can');
+  const s1 = sem.n === 1, a0 = s1 ? 0 : cronoK(ps, antes).real, a1 = cronoK(ps, ref).real, d = Math.max(0, a1 - a0); // semana 1: conta desde o início (inclui a preparação)
+  const mov = ps.map(p => ({ p, d: realAtiv(p, ref) - (s1 ? 0 : realAtiv(p, antes)) })).filter(x => x.d > 0.05).sort((a, b) => b.d - a.d);
+  const conc = ps.filter(p => p.status === 'con' && naSemana(sem, p.dtConclusao)).length;
+  return `<div class="rsec">Avanço nesta semana</div>
+    <div class="rk"><div class="d"><b>+${pctTxt(d)}</b><small>Avançamos na semana</small></div><div><b>${pctTxt(a0)}</b><small>${s1 ? 'Início da obra' : `Início da semana (${fmtD(sem.ini).slice(0, 5)})`}</small></div><div><b>${pctTxt(a1)}</b><small>Situação em ${fmtD(ref).slice(0, 5)}</small></div><div><b>${mov.length}</b><small>Projetos que avançaram</small></div><div><b>${conc}</b><small>Concluídos na semana</small></div></div>
+    ${mov.length ? `<div class="ck" style="font-size:8pt;color:#4a4d60"><b>Avançaram:</b> ${mov.map(x => `${esc(x.p.item)} ${esc(x.p.desc.length > 38 ? x.p.desc.slice(0, 36) + '…' : x.p.desc)} <b>+${pctTxt(x.d)}</b>`).join(' · ')}</div>` : '<div class="ck" style="color:#6b6e80">Nenhum avanço lançado nesta semana.</div>'}`;
+}
 async function relUnidade(app, uid) {
   const u = unidade(uid); if (!u) return ir('/');
   garantirVistoria(u);
@@ -1479,11 +1490,9 @@ async function relUnidade(app, uid) {
     ${rbar(r.pct)}`}
     <div class="rsec">Situação dos projetos${temCrono ? ` — previsto x realizado em ${fmtD(ref)}` : ''}</div>
     <table class="rt"><thead><tr><th style="width:12mm">Item</th><th>Projeto</th>${temCrono ? '<th class="c" style="width:14mm">Previsto</th><th class="r" style="width:14mm">Prev. %</th>' : ''}<th class="c" style="width:26mm">Status</th><th class="r">Avanço</th><th class="c" style="width:18mm">Verif. final</th><th class="c" style="width:20mm">Atualizado</th></tr></thead><tbody>${tab}</tbody></table>
-    ${sem ? `<div class="rsec">Nesta semana</div>
-      <div class="ck">${concluidosSem.length ? `<b>${concluidosSem.length} projeto(s) concluído(s):</b> ${concluidosSem.map(p => esc(p.item + ' ' + p.desc)).join('; ')}.` : 'Nenhum projeto concluído nesta semana.'}</div>
-      ${evs.length ? `<table class="rt"><thead><tr><th style="width:26mm">Data</th><th style="width:12mm">Item</th><th>Atualização</th></tr></thead><tbody>${evs.map(e => `<tr><td>${fmtTs(e.ts)}</td><td>${esc(e.p.item)}</td><td>${esc(e.txt)}<br><span style="color:#6b6e80;font-size:8pt">${esc(e.p.desc)}</span></td></tr>`).join('')}</tbody></table>` : '<div class="ck" style="color:#6b6e80">Sem atualizações registradas no período.</div>'}` : ''}
+    ${avancoSemanaHtml(u, sem, ref)}
     ${UI.relPend ? tabelaPend([u], false) : ''}
-    ${det ? `<div class="rsec">Registro por projeto</div>${det}` : ''}
+
     ${fotosSemanaHtml(fotosSem, sem)}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
@@ -1547,15 +1556,14 @@ async function relCrono(app, uid) {
     <div class="rcurva">${curvaS(u, ref, 760, 230)}</div>
     <div class="rsec">Avanço por frente de serviço</div>
     <table class="rt"><thead><tr><th>Frente de serviço</th><th class="c" style="width:24mm">Período</th><th class="r" style="width:14mm">Peso</th><th class="r" style="width:16mm">Previsto</th><th class="r">Realizado</th><th class="c" style="width:22mm">Situação</th></tr></thead><tbody>${tabFrentes}</tbody></table>
-    ${sem ? `<div class="rsec">Executado na semana</div>
-      ${mov.length ? `<table class="rt"><thead><tr><th style="width:13mm">Item</th><th>Atividade</th><th class="c" style="width:22mm">Início da semana</th><th class="c" style="width:20mm">Fim da semana</th><th class="r" style="width:16mm">Avanço</th></tr></thead><tbody>${mov.map(x => `<tr><td>${esc(x.p.item)}</td><td>${esc(x.p.desc)}<br><span style="color:#6b6e80;font-size:8pt">${esc(x.p.etapa)}</span></td><td class="c">${pctTxt(x.a0)}</td><td class="c"><b>${pctTxt(x.a1)}</b></td><td class="r">${x.a1 > x.a0 ? '+' : ''}${pctTxt(x.a1 - x.a0)}</td></tr>`).join('')}</tbody></table>` : '<div class="ck" style="color:#6b6e80">Nenhum avanço lançado nesta semana.</div>'}` : ''}
+    ${avancoSemanaHtml(u, sem, ref)}
     <div class="rsec">Previsto para ${fmtD(nx.ini).slice(0, 5)} a ${fmtD(nx.fim).slice(0, 5)}</div>
     ${proximas.length ? `<table class="rt"><thead><tr><th style="width:13mm">Item</th><th>Atividade</th><th class="c" style="width:26mm">Período previsto</th><th class="r" style="width:18mm">Executado</th></tr></thead><tbody>${proximas.map(p => `<tr><td>${esc(p.item)}</td><td>${esc(p.desc)}<br><span style="color:#6b6e80;font-size:8pt">${esc(p.etapa)}</span></td><td class="c">${fmtD(p.pIni).slice(0, 5)} a ${fmtD(p.pFim).slice(0, 5)}</td><td class="r">${pctTxt(avancoProj(p))}</td></tr>`).join('')}</tbody></table>` : '<div class="ck" style="color:#6b6e80">Nenhuma atividade prevista para o período.</div>'}
     ${UI.relPend ? tabelaPend([u], false) : ''}
     <div class="rsec">Cronograma físico — previsto x realizado</div>
     <table class="rt rgantt"><thead><tr><th style="width:11mm">Item</th><th>Atividade</th><th class="c" style="width:10mm">Início</th><th class="c" style="width:10mm">Fim</th><th class="r" style="width:12mm">Peso</th><th class="r" style="width:11mm">Prev.</th><th class="r" style="width:11mm">Real.</th><th style="width:58mm">${escalaG(u, 'rgscale')}</th></tr></thead><tbody>${gantt}</tbody></table>
     <div class="ck" style="color:#6b6e80;font-size:7.5pt">Barra cinza: período previsto · dourado: executado · vermelho: mais de 10 p.p. abaixo do previsto · linha azul: data de referência (${fmtD(ref)}). Previsto calculado pelos dias de trabalho de cada atividade (todos os dias, exceto 25/12 e 01/01); avanço da obra ponderado pelo peso de cada atividade no valor contratado.</div>
-    ${det ? `<div class="rsec">Observações e verificações por atividade</div>${det}` : ''}
+    
     ${fotosSemanaHtml(fotosSem, sem)}
     ${UI.relChk && todosConcluidos(u) ? tabelaVistoria(u) : ''}
     <div class="rass"><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
@@ -2033,7 +2041,7 @@ function navLado(rota) {
 function navBarra(rota) {
   const b = (on, acao, ico, txt) => `<button class="${on ? 'on' : ''}" onclick="${acao}">${ico}<span>${txt}</span></button>`, npr = ehAdmin() ? rbs().filter(r => r.status === 'pend').length : 0;
   return ehAdmin() ? b(!rota, "ir('/')", ICO.home, 'Início') + b(rota === 'fda', "ir('/fda')", ICO.obra, 'Obras') + b(/^(fin|reemb)/.test(rota), "ir('/fin')", ICO.fin, 'Financeiro' + (npr ? ` (${npr})` : '')) + b(/^prop/.test(rota), "ir('/prop')", ICO.doc, 'Propostas') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes')
-    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Solicitações') + b(rota === 'pagar', "ir('/pagar')", ICO.doc, 'A pagar') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, 'modalReembolso()', ICO.plus, 'Novo gasto') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
+    : b(!rota, "ir('/')", ICO.obra, 'Obras') + b(rota === 'reemb', "ir('/reemb')", ICO.recibo, 'Solicitações') + b(rota === 'pagar', "ir('/pagar')", ICO.doc, 'A pagar') + b(rota === 'agenda', "ir('/agenda')", ICO.cal, 'Agenda') + b(false, "ir('/reemb')", ICO.plus, 'Solicitar') + b(false, 'syncAgora(true)', ICO.sync, 'Sincronizar') + b(rota === 'config', "ir('/config')", ICO.gear, 'Ajustes');
 }
 function mesclarLista(a = [], b = []) { const m = new Map(); [...a, ...b].forEach(x => { const y = m.get(x.id); if (!y || (x.upd || 0) > (y.upd || 0)) m.set(x.id, x); }); return [...m.values()]; }
 
@@ -2466,7 +2474,7 @@ function rbLinha(r, admin) {
 function rbResumoCard() {
   const rs = rbs(), g = st => soma(rs.filter(r => r.status === st));
   return `<div class="card rbcard"><div class="rbh"><i>${ICO.recibo}</i><div><b>Minhas solicitações</b><span class="muted">Aguardando: <b>${brl(g('pend'))}</b> · Aprovado a receber: <b>${brl(g('apr'))}</b> · Recebido: <b>${brl(g('pago'))}</b></span></div></div>
-    <div class="acts"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/reemb')">Ver meus pedidos</button></div></div>`;
+    <div class="acts" style="flex-wrap:wrap">${rbBotoes()}<button class="btn lt" onclick="ir('/reemb')">Ver minhas solicitações</button></div></div>`;
 }
 async function telaReembolsos(app) {
   const st = UI.rbSt || ''; const todos = rbs().sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado);
@@ -2474,7 +2482,7 @@ async function telaReembolsos(app) {
   const mes = mesDe(isoDia());
   app.innerHTML = topo({ titulo: 'Minhas solicitações', sub: `${eu().nome} · pedidos e situação`, voltar: HOME_OBRAS(), acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} PDF</button>` }) + `
   <div class="wrap">
-    <div class="acts" style="margin:0 0 14px"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso ou adiantamento</button><button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
+    <div class="acts" style="margin:0 0 14px;flex-wrap:wrap">${rbBotoes()}<button class="btn lt" onclick="ir('/rel/reemb')">${ICO.doc} Gerar PDF resumo</button></div>
     <div class="kpis">
       <div class="kpi dest"><small>Aguardando aprovação</small><b>${brl(soma(g('pend')))}</b><span class="kv">${g('pend').length} pedido(s)</span></div>
       <div class="kpi"><small>Aprovado · a receber</small><b>${brl(soma(g('apr')))}</b></div>
@@ -2483,13 +2491,14 @@ async function telaReembolsos(app) {
     </div>
     <div class="chips" style="margin-top:14px">${[['', 'Todos'], ['pend', 'Aguardando'], ['apr', 'Aprovados'], ['pago', 'Pagos'], ['rec', 'Recusados']].map(([k, l]) => `<button class="chip ${st === k ? 'on' : ''}" onclick="UI.rbSt='${k}';render()">${l} (${k ? g(k).length : todos.length})</button>`).join('')}</div>
     ${ls.length ? `<div class="rbl">${ls.map(r => rbLinha(r, false)).join('')}</div>` : `<div class="card vazio">Nenhum pedido ${st ? 'nesta situação' : 'ainda'}.<br><br>Gastou com alguma obra (almoço, Uber, frete, material, mão de obra)? Toque em <b>Novo pedido de reembolso</b>, escolha a obra e tire a foto do comprovante.</div>`}
-    <p class="muted" style="margin-top:14px">Adiantamento de passagem ou de salário: toque em <b>Pedir reembolso ou adiantamento</b> e marque a opção. ${AVISO_ADSAL()}</p>
+    <p class="muted" style="margin-top:14px">Escolha acima o que precisa: reembolso de um gasto, adiantamento de passagem ou adiantamento de salário. ${AVISO_ADSAL()}</p>
     <p class="muted" style="margin-top:8px">Enquanto o pedido está aguardando aprovação, você pode corrigir ou excluir. Se for recusado, você recebe o aviso com o motivo: toque no pedido, ajuste e reenvie. Aprovado, ele fica travado. Os avisos chegam pelo app ntfy, no mesmo canal da agenda.</p>
   </div>`;
 }
 let _rbCat = '', _rbFoto = null;
-function modalReembolso(id) {
-  if (ehAdmin() && !id && !CFG.agEu) return quemAparelhoModal(() => modalReembolso()); // o pedido sai no nome de quem usa o aparelho (pedido do usuário, 14/12/2026)
+const rbBotoes = () => `<button class="btn gold" onclick="modalReembolso('','reemb')">${ICO.plus} Reembolso de gasto</button><button class="btn gold" onclick="modalReembolso('','adpass')">${ICO.plus} Adiantamento de passagem</button><button class="btn gold" onclick="modalReembolso('','adsal')">${ICO.plus} Adiantamento de salário</button>`;
+function modalReembolso(id, tipo) {
+  if (ehAdmin() && !id && !CFG.agEu) return quemAparelhoModal(() => modalReembolso('', tipo)); // o pedido sai no nome de quem usa o aparelho (pedido do usuário, 14/12/2026)
   const r = id ? rbs().find(x => x.id === id) : null; const pode = !r || r.status === 'pend' || (r.status === 'rec' && (!ehAdmin() || r.adm)); const dis = pode ? '' : 'disabled';
   const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _rbFoto = null;
   if (!us.length) return toast('Sincronize primeiro para receber as suas obras.');
@@ -2526,6 +2535,7 @@ function modalReembolso(id) {
       ${pode ? `<button class="btn lt sm" onclick="$('#rb-file').click()">${ICO.cam} ${r && r.fotoId ? 'Trocar foto' : 'Tirar foto / anexar'}</button><input type="file" id="rb-file" accept="image/*" hidden onchange="rbFotoSel(this.files[0])">` : ''}</div>
     <div class="acts">${r && pode ? `<button class="btn red" onclick="rbExcluir('${r.id}')">Excluir</button><span style="flex:1"></span>` : ''}<button class="btn lt" onclick="fecharModal()">${pode ? 'Cancelar' : 'Fechar'}</button>${pode ? `<button class="btn gold" onclick="rbSalvar('${r ? r.id : ''}')">${r ? (r.status === 'rec' ? 'Reenviar para aprovação' : 'Salvar') : 'Enviar pedido'}</button>` : ''}</div>
   </div>`);
+  if (!id && tipo && tipo !== 'reemb') rbTipo(tipo);
 }
 function rbAvisarEscr(r) { const top = S.aviso && S.aviso.topico; if (!top || !navigator.onLine) return;
   fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${r.pessoaNome} registrou o pedido de reembolso ${r.num} (${rbCCNome(r)}) para aprovação.`, headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } }).then(x => { if (x.ok) { r.avisado = true; } }).catch(() => {}); }
@@ -2661,7 +2671,7 @@ async function telaFinanceiro(app) {
   const hist = todos.filter(r => (!F.st || r.status === F.st) && (!F.mes || mesDe(r.data) === F.mes) && (!F.pessoa || r.pessoaId === F.pessoa));
   const custosF = custos.filter(r => !F.mes || mesDe(r.data) === F.mes);
   const porPessoaApr = pessoas.map(id => ({ id, ls: apr.filter(r => r.pessoaId === id) })).filter(x => x.ls.length);
-  app.innerHTML = topo({ titulo: 'Solicitações', sub: 'Pedidos da equipe e da administração · aprovação e pagamento', voltar: '/fin', acoes: `<button class="ico" onclick="modalReembolso()">${ICO.plus} Pedir reembolso</button><button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
+  app.innerHTML = topo({ titulo: 'Solicitações', sub: 'Pedidos da equipe e da administração · aprovação e pagamento', voltar: '/fin', acoes: `<button class="ico" onclick="ir('/rel/reemb')">${ICO.doc} Relatório</button>` }) + `
   <div class="wrap fin">${finAbas('reemb')}
     <div class="kpis">
       <div class="kpi dest"><small>A aprovar</small><b>${brl(soma(pend))}</b><span class="kv">${pend.length} pedido(s)</span></div>
@@ -2669,7 +2679,7 @@ async function telaFinanceiro(app) {
       <div class="kpi"><small>Pago em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(todos.filter(r => r.status === 'pago' && mesDe(r.pagoEm) === mes)))}</b></div>
       <div class="kpi"><small>Custos de campo em ${nomeMes(mes).split(' ')[0]}</small><b>${brl(soma(custos.filter(r => mesDe(r.data) === mes)))}</b></div>
     </div>
-    <div class="acts rbnovo"><button class="btn gold" onclick="modalReembolso()">${ICO.plus} Pedir reembolso</button></div>
+    <div class="acts rbnovo" style="flex-wrap:wrap">${rbBotoes()}</div>
     <h2 class="sec">Pedidos aguardando aprovação (${pend.length})</h2>
     ${pend.length ? `<div class="rbl">${pend.map(r => rbLinha(r, true)).join('')}</div>${pend.length > 1 ? `<div class="acts"><button class="btn" onclick="rbLote(${esc(JSON.stringify(pend.map(r => r.id)))},'apr','Aprovar os ${pend.length} pedidos (${brl(soma(pend))})?')">Aprovar todos (${brl(soma(pend))})</button></div>` : ''}` : '<div class="card muted">Nenhum pedido aguardando aprovação.</div>'}
     <h2 class="sec">Aprovados · a pagar (${brl(soma(apr))})</h2>
