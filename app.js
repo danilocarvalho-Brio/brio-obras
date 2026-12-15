@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.27.2';
+const APP_VERSAO = '3.27.3';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3690,7 +3690,7 @@ async function telaFinPainel(app) {
   const mr = +((FIN.metas || {}).resultado || 0), ano = (FIN.metas || {}).ano || new Date().getFullYear();
   const pMeta = c.V ? Math.max(0, Math.min(100, (c.marg || 0) / Math.max(meta, 1) * 100)) : 0;
   const ativos = c.ns.filter(x => x.o.status !== 'con'), ordem = [...c.ns].sort((a, b) => ({ cr: 0, at: 1, in: 2, ok: 3 }[situObra(a.n).k] - { cr: 0, at: 1, in: 2, ok: 3 }[situObra(b.n).k]) || b.n.V - a.n.V);
-  app.innerHTML = finTopo('Financeiro', `Painel de resultados · ${fmtD(isoDia())}`, 'painel', `<button class="ico txt-opc" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
+  app.innerHTML = finTopo('Financeiro', `Painel de resultados · ${fmtD(isoDia())}`, 'painel', `<button class="ico txt-opc gold" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
     <div class="fk">
       <div class="fkc fh"><small>Resultado líquido projetado</small><b>${brl0(c.liq)}</b>
         <span>Obras ${brl0(c.res)} − estrutura ${brl0(c.fixoProj)} · margem das obras ${pctBR(c.marg)} (meta ${pctBR(meta, 0)})</span>
@@ -3887,7 +3887,7 @@ async function telaFinLanc(app) {
   const todos = finTodos().sort((a, b) => b.data.localeCompare(a.data) || (b.upd || 0) - (a.upd || 0));
   const meses = [...new Set(todos.map(l => mesDe(l.data)))].sort().reverse(), q = F.q.toLowerCase();
   const ls = todos.filter(l => (!F.mes || mesDe(l.data) === F.mes) && (!F.oid || l.oid === F.oid) && (!F.linha || l.linha === F.linha) && (!F.sit || (F.sit === 'ap' ? !l.pago : l.pago)) && (!q || `${l.desc} ${l.forn} ${l.doc}`.toLowerCase().includes(q)));
-  app.innerHTML = finTopo('Lançamentos', 'Gastos por centro de custo e linha de orçamento', 'lanc', `<button class="ico txt-opc" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
+  app.innerHTML = finTopo('Lançamentos', 'Gastos por centro de custo e linha de orçamento', 'lanc', `<button class="ico txt-opc gold" onclick="modalLanc()" title="Lançar gasto">${ICO.plus}<span>Lançar gasto</span></button>`) + `
     <div class="ffil">
       <select class="i" onchange="UI.fl.mes=this.value;render()"><option value="">Todos os meses</option>${meses.map(m => `<option value="${m}" ${F.mes === m ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
       <select class="i" onchange="UI.fl.oid=this.value;render()"><option value="">Todas as obras</option>${finObras().map(o => `<option value="${o.id}" ${F.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select>
