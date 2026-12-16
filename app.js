@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.30.0';
+const APP_VERSAO = '3.30.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -4033,7 +4033,7 @@ function lcDica() {
   if (!p) {
     if (!nome && nv) nv.innerHTML = '';
     if (_lcNota && _lcNota.prestDoc) { el.innerHTML = nome ? '<span class="muted">Fornecedor novo: será cadastrado com o CNPJ da nota.</span>' : ''; return; }
-    el.innerHTML = !nome ? '<span class="muted">Escolha um fornecedor do cadastro (toque no campo para ver a lista) ou digite o nome de um novo.</span>'
+    el.innerHTML = !nome ? ($('#lc-fsel') && $('#lc-fsel').value === '__novo' ? '<span class="muted">Digite o nome do fornecedor novo.</span>' : '<span class="muted">Escolha o fornecedor na lista. Se não estiver, use a última opção: “Outro / fornecedor novo”.</span>')
       : nv && nv.innerHTML ? `<span class="muted">Novo cadastro: <b>${esc(nome)}</b> será salvo junto com o lançamento.</span>`
       : `<span class="muted">Não está no cadastro.</span> <button type="button" class="lnk" onclick="lcNovoForn()">+ Cadastrar “${esc(nome)}”</button>`;
     return;
@@ -4041,6 +4041,12 @@ function lcDica() {
   if (nv) nv.innerHTML = '';
   const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
   el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
+}
+function lcFornSel(v) {
+  const inp = $('#lc-forn'); if (!inp) return;
+  if (v === '__novo') { inp.style.display = ''; if (pessoaPorNome(inp.value.trim())) inp.value = ''; inp.focus(); }
+  else { inp.style.display = 'none'; inp.value = v ? ((finPessoa(v) || {}).nome || '') : ''; const nv = $('#lc-novo'); if (nv) nv.innerHTML = ''; }
+  lcDica();
 }
 function lcNovoForn() { // cadastro rápido sem sair do lançamento: salvo junto com o gasto
   const nv = $('#lc-novo'); if (!nv) return;
@@ -4076,7 +4082,9 @@ function modalLanc(id, oid, pre = {}) {
     <label class="f">Centro de custo</label><select class="i" id="lc-obra" onchange="lcObraMudou()"><option value="">Escolha…</option>${est ? `<optgroup label="Estrutura (custos fixos)"><option value="${EST_ID}" ${l.oid === EST_ID ? 'selected' : ''}>${esc(est.cod)} · ${esc(est.nome)}</option></optgroup>` : ''}<optgroup label="Obras">${obs.map(o => `<option value="${o.id}" ${l.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</optgroup></select>
     <label class="f">Linha de orçamento</label><div class="chips lcl">${lcChips(l.oid)}</div>
     <label class="f">Descrição</label><input class="i" id="lc-desc" value="${esc(l.desc || '')}" placeholder="Ex.: Tinta acrílica 18 L · 2ª medição pintura · aluguel do escritório">
-    <div class="row2"><div><label class="f">Fornecedor / empreiteiro</label><input class="i" id="lc-forn" value="${esc(l.forn || '')}" list="lc-fl" oninput="lcDica()" placeholder="Digite para buscar no cadastro"><datalist id="lc-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
+    <div class="row2"><div><label class="f">Fornecedor / empreiteiro</label>${(() => { const pSel = l.forn ? pessoaPorNome(l.forn) : null, outro = !!(l.forn && !pSel); /* v3.30.1: lista suspensa de verdade (no iPhone o datalist não abre lista) */
+        return `<select class="i" id="lc-fsel" onchange="lcFornSel(this.value)"><option value="">Escolha na lista…</option>${Object.entries(PES_T).map(([t, lb]) => { const ps = finPessoas(t); return ps.length ? `<optgroup label="${esc(lb)}">${ps.map(p => `<option value="${esc(p.id)}" ${pSel && pSel.id === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</optgroup>` : ''; }).join('')}<option value="__novo" ${outro ? 'selected' : ''}>+ Outro / fornecedor novo (digitar)</option></select>
+        <input class="i" id="lc-forn" value="${esc(l.forn || '')}" oninput="lcDica()" placeholder="Nome do fornecedor novo" style="margin-top:6px;${outro ? '' : 'display:none'}">`; })()}</div>
       <div><label class="f">Nota / documento (opcional)</label><input class="i" id="lc-doc" value="${esc(l.doc || '')}" placeholder="NF 1234"></div></div>
     <div class="lcd" id="lc-dica"></div><div id="lc-novo"></div>
     <label class="f">Situação</label><div class="chips lcp"><button class="chip ${_lcPago ? 'on' : ''}" onclick="lcSit(true)">Pago</button><button class="chip ${!_lcPago ? 'on' : ''}" onclick="lcSit(false)">A pagar</button></div>
