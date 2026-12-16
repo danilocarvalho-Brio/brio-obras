@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.29.1';
+const APP_VERSAO = '3.30.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -413,6 +413,7 @@ async function render() {
     else if (parts[0] === 'rel' && parts[1] === 'geral') await relGeral(app);
     else if (parts[0] === 'rel' && parts[1] === 'u' && parts[2]) await (ehCrono(unidade(parts[2])) ? relCrono : relUnidade)(app, parts[2]);
     else if (parts[0] === 'plan' && parts[1]) await telaPlan(app, parts[1]);
+  else if (parts[0] === 'rel' && parts[1] === 'prof' && parts[2]) await relProf(app, parts[2]);
     else if (parts[0] === 'agenda') await telaAgenda(app);
     else if (parts[0] === 'rdo') await (parts[2] ? telaRdo(app, parts[1], parts[2]) : parts[1] ? telaRdoLista(app, parts[1]) : telaRdoGeral(app));
     else if (parts[0] === 'sup') await (parts[1] === 'o' && parts[2] ? telaSup(app, parts[2]) : parts[1] ? telaSupLista(app, parts[1]) : telaSup(app));
@@ -2212,6 +2213,7 @@ async function telaPlan(app, uid) {
   <div class="wrap">
     <div class="card plnovo"><div><b>O que precisa ser feito nesta obra?</b><span class="muted">Reunião, validação de infraestrutura, cobrança, visita com fornecedor… com data e responsável. Entra na agenda de quem for o responsável, com lembrete no celular.</span></div>
       <div class="plq">${Object.entries(PLAN_TIPOS).map(([k, t]) => `<button class="btn sm lt" onclick="planModal('${esc(uid)}','','${k}')">${t[1]} ${t[0]}</button>`).join('')}</div></div>
+    ${profBloco(u)}
     ${bloco('Atrasados', atr, 'plat')}${bloco('Próximos', prox)}${bloco('Sem data', sem)}
     ${!ab.length ? '<div class="card"><p class="muted">Nada pendente nesta obra.</p></div>' : ''}
     ${feitos.length ? `<div class="card"><button class="pch" onclick="UI.plFeitos=!UI.plFeitos;render()"><div><b>Feitos</b><span class="muted">${feitos.length}</span></div><em>${UI.plFeitos ? '▾' : '▸'}</em></button>${UI.plFeitos ? feitos.map(x => planLinha(x)).join('') : ''}</div>` : ''}
@@ -2236,6 +2238,69 @@ function planSalvar(uid, id) {
   salvar(); fecharModal(); render(); toast(x.data ? `Agendado para ${agPrim(agNome(x.resp))} em ${fmtD(x.data)}.` : 'Salvo.');
 }
 function planFeito(id) { const x = (S.plan || []).find(p => p.id === id); if (!x) return; x.feito = !x.feito; x.feitoEm = x.feito ? agora() : 0; x.upd = agora(); salvar(); render(); }
+/* ---------- v3.30.0 (pedido do usuário, 15/12/2026): quem faz cada projeto da unidade ----------
+   p.profs = [{nome, funcao}] no próprio projeto (sincroniza com a equipe como o resto do projeto). Nome e função livres:
+   não precisa estar no cadastro de funcionários. Relatório-resumo em #/rel/prof/<uid>. */
+const profsDe = p => (p.profs || []).filter(x => x && x.nome);
+const profAtivos = u => (u.projetos || []).filter(p => p.status !== 'can');
+function profSugestoes() { const m = new Map(); (S.unidades || []).forEach(u => (u.projetos || []).forEach(p => profsDe(p).forEach(x => { const k = x.nome.trim().toLowerCase(); if (!m.has(k) || (!m.get(k).funcao && x.funcao)) m.set(k, { nome: x.nome.trim(), funcao: x.funcao || '' }); }))); return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')); }
+function profBloco(u) {
+  const ps = profAtivos(u), com = ps.filter(p => profsDe(p).length).length, uid = esc(u.id);
+  return `<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><h3 class="rdoh" style="margin:0;flex:1">Quem faz cada projeto <span class="muted">${com}/${ps.length} definido(s)</span></h3>
+      <button class="btn sm lt" onclick="ir('/rel/prof/${uid}')">${ICO.doc} Relatório</button></div>
+    ${ps.length ? ps.map(p => { const pf = profsDe(p); return `<div class="agli" onclick="profModal('${uid}','${esc(p.id)}')" style="cursor:pointer"><div class="agh" style="min-width:42px">${esc(p.item || '')}</div>
+      <div class="agt"><b>${esc(p.desc)}</b><span class="muted">${pf.length ? pf.map(x => `${esc(x.nome)}${x.funcao ? ' · ' + esc(x.funcao) : ''}`).join(' &nbsp;|&nbsp; ') : '<span style="color:var(--and)">Toque para definir o profissional</span>'}</span></div></div>`; }).join('') : '<p class="muted">Nenhum projeto cadastrado nesta unidade.</p>'}
+  </div>`;
+}
+function profModal(uid, pid) {
+  const u = unidade(uid), p = u && projeto(u, pid); if (!p) return;
+  const sug = profSugestoes(), lin = (x, i) => `<div class="row2 pfl" style="align-items:end;margin-bottom:6px"><div><label class="f">Nome</label><input class="i pf-n" list="pf-nomes" value="${esc(x.nome || '')}" placeholder="Ex.: João da Silva" onchange="profAuto(this)"></div>
+      <div style="display:flex;gap:6px;align-items:end"><div style="flex:1"><label class="f">Função</label><input class="i pf-f" list="pf-funcs" value="${esc(x.funcao || '')}" placeholder="Ex.: pedreiro, eletricista"></div><button type="button" class="btn sm lt" title="Remover" onclick="this.closest('.pfl').remove()">✕</button></div></div>`;
+  const ls = profsDe(p).length ? profsDe(p) : [{}];
+  modal(`<div class="modal"><h3>Quem faz este projeto</h3><p class="muted" style="margin:0 0 8px">${esc(u.nome)} · ${esc(p.item ? p.item + ' · ' : '')}${esc(p.desc)}</p>
+    <datalist id="pf-nomes">${sug.map(s => `<option value="${esc(s.nome)}">${esc(s.funcao)}</option>`).join('')}</datalist>
+    <datalist id="pf-funcs">${[...new Set(['Pedreiro', 'Servente', 'Eletricista', 'Encanador', 'Pintor', 'Gesseiro', 'Marceneiro', 'Serralheiro', 'Azulejista', 'Técnico de ar-condicionado', 'Encarregado', 'Ajudante', ...sug.map(s => s.funcao).filter(Boolean)])].map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+    <div id="pf-ls">${ls.map(lin).join('')}</div>
+    <button type="button" class="btn sm lt" onclick="$('#pf-ls').insertAdjacentHTML('beforeend', profLinhaVazia())">${ICO.plus} Mais um profissional</button>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">Só nome e função. Não precisa estar no cadastro de funcionários.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="profSalvar('${esc(uid)}','${esc(pid)}')">Salvar</button></div></div>`);
+  window.profLinhaVazia = () => lin({}, 0);
+}
+function profAuto(el) { const s = profSugestoes().find(x => x.nome.toLowerCase() === el.value.trim().toLowerCase()), f = el.closest('.pfl').querySelector('.pf-f'); if (s && s.funcao && !f.value.trim()) f.value = s.funcao; }
+function profSalvar(uid, pid) {
+  const u = unidade(uid), p = u && projeto(u, pid); if (!p) return;
+  const ls = [...document.querySelectorAll('#pf-ls .pfl')].map(l => ({ nome: l.querySelector('.pf-n').value.trim().replace(/\s+/g, ' '), funcao: l.querySelector('.pf-f').value.trim() })).filter(x => x.nome);
+  if ([...document.querySelectorAll('#pf-ls .pf-f')].some(f => f.value.trim() && !f.closest('.pfl').querySelector('.pf-n').value.trim())) return toast('Preencha o nome de quem tem função informada.');
+  const antes = profsDe(p).map(x => x.nome + '/' + x.funcao).join(', '), depois = ls.map(x => x.nome + '/' + x.funcao).join(', ');
+  if (antes !== depois) registrar(p, 'campo-prof', ls.length ? `Profissionais: ${ls.map(x => x.nome + (x.funcao ? ' (' + x.funcao + ')' : '')).join(', ')}` : 'Profissionais removidos');
+  p.profs = ls; tocar(p); salvar(); fecharModal(); render(); toast(ls.length ? 'Profissionais salvos.' : 'Sem profissional definido.');
+}
+async function relProf(app, uid) {
+  const u = unidade(uid); if (!u) return ir('/');
+  const ps = profAtivos(u), sem = ps.filter(p => !profsDe(p).length);
+  const pessoas = new Map(); ps.forEach(p => profsDe(p).forEach(x => { const k = x.nome.toLowerCase(); const e = pessoas.get(k) || { nome: x.nome, funcoes: new Set(), projs: [] }; if (x.funcao) e.funcoes.add(x.funcao); e.projs.push(p); pessoas.set(k, e); }));
+  const pls = [...pessoas.values()].sort((a, b) => b.projs.length - a.projs.length || a.nome.localeCompare(b.nome, 'pt'));
+  document.title = `BRIO ENGENHARIA - PROFISSIONAIS POR PROJETO ${u.nome.toUpperCase()}`;
+  app.innerHTML = relBarra(`/plan/${encodeURIComponent(uid)}`) + `
+  <div class="rel"><div class="pg">${relTopo('PLANEJAMENTO DA OBRA', 'Profissionais por projeto')}<div class="pg-in">
+    <div class="acid">
+      <div><small>Unidade</small><b>${esc(u.nome)}</b>${endCompleto(u) ? `<span>${esc(endCompleto(u))}</span>` : ''}</div>
+      ${u.contratante ? `<div><small>Contratante</small><b>${esc(u.contratante)}</b></div>` : ''}
+      <div><small>Período da obra</small><b>${u.inicio ? `${fmtD(u.inicio)} a ${fmtD(u.termino)}` : 'a definir'}</b></div>
+      <div><small>Resumo</small><b>${ps.length} projeto(s) · ${pls.length} profissional(is)</b><span>${sem.length ? `${sem.length} projeto(s) sem profissional definido` : 'todos os projetos com profissional definido'}</span></div>
+      ${u.encarregado || u.acomp ? `<div><small>Responsáveis no local</small><b>${esc([u.encarregado && 'Encarregado: ' + u.encarregado, u.acomp && 'Acompanhamento: ' + u.acomp].filter(Boolean).join(' · '))}</b></div>` : ''}
+    </div>
+    <div class="rsec">Projetos e profissionais</div>
+    <table class="rt actb"><thead><tr><th class="c" style="width:12mm">Item</th><th>Projeto</th><th style="width:48mm">Profissional</th><th style="width:38mm">Função</th><th class="c" style="width:24mm">Situação</th></tr></thead><tbody>
+      ${ps.map(p => { const pf = profsDe(p), n = Math.max(1, pf.length); return (pf.length ? pf : [{ nome: '', funcao: '' }]).map((x, i) => `<tr>${i ? '' : `<td class="c" rowspan="${n}">${esc(p.item || '')}</td><td rowspan="${n}">${esc(p.desc)}${p.etapa ? `<br><span class="acemp">${esc(p.etapa)}</span>` : ''}</td>`}<td>${x.nome ? `<b>${esc(x.nome)}</b>` : '<span class="acemp">a definir</span>'}</td><td>${esc(x.funcao || '')}</td>${i ? '' : `<td class="c" rowspan="${n}">${esc(STATUS[p.status] ? STATUS[p.status].label : '')}</td>`}</tr>`).join(''); }).join('')}
+    </tbody></table>
+    ${pls.length ? `<div class="rsec">Resumo por profissional</div>
+    <table class="rt actb"><thead><tr><th class="c" style="width:9mm">Nº</th><th style="width:52mm">Profissional</th><th style="width:40mm">Função</th><th>Projetos</th><th class="c" style="width:16mm">Qtde.</th></tr></thead><tbody>
+      ${pls.map((e, i) => `<tr><td class="c">${i + 1}</td><td><b>${esc(e.nome)}</b></td><td>${esc([...e.funcoes].join(', '))}</td><td>${e.projs.map(p => esc((p.item ? p.item + ' ' : '') + p.desc)).join('<br>')}</td><td class="c">${e.projs.length}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+    ${sem.length ? `<div class="rsec">Projetos sem profissional definido (${sem.length})</div><p class="actx" style="margin-top:0">${sem.map(p => esc((p.item ? p.item + ' ' : '') + p.desc)).join(' · ')}</p>` : ''}
+  </div>${relRodape(`Profissionais por projeto · ${esc(u.nome)}`)}</div></div>`;
+}
 function planExcluir(id) { if (!confirm('Excluir este item do planejamento?')) return; const x = (S.plan || []).find(p => p.id === id); if (x) { x.del = true; x.upd = agora(); salvar(); } fecharModal(); render(); }
 
 /* ---------- agenda ---------- */
