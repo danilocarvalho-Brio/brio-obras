@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.30.1';
+const APP_VERSAO = '3.30.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -4042,6 +4042,15 @@ function lcDica() {
   const c = finContratos().find(k => k.pid === p.id && k.oid === oid);
   el.innerHTML = `<b>${PES_T[p.tipo]}</b>${p.pix ? ` · PIX <code>${esc(p.pix)}</code>` : ''}${p.tipo === 'emp' ? (c ? ` · contrato ${brl(c.valor)} · pago ${brl(pagoDe(c))} · <b>saldo ${brl((+c.valor || 0) - pagoDe(c))}</b>` : oid ? ' · sem contrato nesta obra' : '') : ''}`;
 }
+/* v3.30.2: lista suspensa de fornecedor reaproveitável (no iPhone o <datalist> não abre lista). Mantém o input #<pref>-forn,
+   que é o que as funções de salvar leem; a última opção libera digitar um nome novo. */
+function fornSel(pref, atual, nomes, extra = '') {
+  const n = [...new Set((nomes || []).filter(Boolean).map(x => String(x).trim()))].sort((a, b) => a.localeCompare(b, 'pt')), tem = !atual || n.includes(atual);
+  return `<select class="i" id="${pref}-fsel" onchange="fornSelMudou('${pref}')" ${extra}><option value="">Escolha na lista…</option>${n.map(x => `<option ${x === atual ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__novo" ${tem ? '' : 'selected'}>+ Outro / fornecedor novo (digitar)</option></select>
+    <input class="i" id="${pref}-forn" value="${esc(atual || '')}" maxlength="120" placeholder="Nome do fornecedor" style="margin-top:6px;${tem ? 'display:none' : ''}" ${extra}>`;
+}
+function fornSelMudou(pref) { const s = $('#' + pref + '-fsel'), i = $('#' + pref + '-forn'); if (!s || !i) return; if (s.value === '__novo') { i.style.display = ''; if ([...s.options].some(o => o.value === i.value)) i.value = ''; i.focus(); } else { i.style.display = 'none'; i.value = s.value; } }
+function fornSelSync(pref) { const s = $('#' + pref + '-fsel'), i = $('#' + pref + '-forn'); if (!s || !i || !i.value.trim()) return; const v = i.value.trim(); if ([...s.options].some(o => o.value === v && v !== '__novo')) { s.value = v; i.style.display = 'none'; } else { s.value = '__novo'; i.style.display = ''; } }
 function lcFornSel(v) {
   const inp = $('#lc-forn'); if (!inp) return;
   if (v === '__novo') { inp.style.display = ''; if (pessoaPorNome(inp.value.trim())) inp.value = ''; inp.focus(); }
@@ -4594,7 +4603,7 @@ function modalBoleto(id) {
     <label class="f">Linha digitável</label><input class="i" id="bo-bol" inputmode="numeric" value="${esc(fmtLinha(b.bol || ''))}" placeholder="Cole aqui: o app lê valor e vencimento" oninput="bolLer(this.value)"><div class="lcd" id="bo-dica"></div>
     <div class="row2"><div><label class="f">Valor</label><div class="money"><span>R$</span><input class="i" id="bo-val" inputmode="decimal" value="${valBR(b.valor)}" placeholder="0,00"></div></div>
       <div><label class="f">Vencimento *</label><input class="i" type="date" id="bo-venc" value="${esc(b.venc || '')}"></div></div>
-    <div class="row2"><div><label class="f">Fornecedor / beneficiário</label><input class="i" id="bo-forn" value="${esc(b.forn || '')}" list="bo-fl"><datalist id="bo-fl">${nomes.map(f => `<option value="${esc(f)}">`).join('')}</datalist></div>
+    <div class="row2"><div><label class="f">Fornecedor / beneficiário</label>${fornSel('bo', b.forn || '', nomes)}</div>
       <div><label class="f">Obra (só referência, opcional)</label><select class="i" id="bo-obra"><option value="">—</option>${finObras().filter(o => o.status !== 'can' || o.id === b.oid).map(o => `<option value="${o.id}" ${b.oid === o.id ? 'selected' : ''}>${esc(o.cod)} · ${esc(o.nome)}</option>`).join('')}</select></div></div>
     <label class="f">Descrição</label><input class="i" id="bo-desc" value="${esc(b.desc || '')}" placeholder="Ex.: NF 1234 · cimento">
     ${id ? `<label class="f">Situação</label><div class="row2"><div><div class="chips boq"><button class="chip ${!b.pago ? 'on' : ''}" onclick="$$('.boq .chip').forEach((x,i)=>x.classList.toggle('on',i===0))">A pagar</button><button class="chip ${b.pago ? 'on' : ''}" onclick="$$('.boq .chip').forEach((x,i)=>x.classList.toggle('on',i===1));if(!$('#bo-dpag').value)$('#bo-dpag').value=isoDia()">Pago</button></div></div><div><input class="i" type="date" id="bo-dpag" value="${esc(b.dPag || '')}" title="Data do pagamento"></div></div>` : ''}
@@ -5643,7 +5652,7 @@ function cpModal(id) {
     ${r ? `<p style="margin:4px 0 10px">${cpTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p>` : ''}` : `<p class="muted" style="margin:6px 0">Nota ou boleto de compra/serviço de uma obra para a Brio pagar. Danilo e o financeiro recebem o aviso no celular.</p>`}
     <div class="lcimp" style="margin-bottom:6px">${pode ? `<button class="btn sm lt" onclick="$('#cp-nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button><input type="file" id="cp-nf-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden onchange="cpLerNota(this.files[0]);this.value=''"><span class="muted" id="cp-nf-dica" style="font-size:12.5px"></span>` : ''}</div>
     <label class="f">Obra (centro de custo) *</label><select class="i" id="cp-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha a obra…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
-    <div class="row2"><div><label class="f">Fornecedor *</label><input class="i" id="cp-forn" list="cp-fl" maxlength="120" value="${esc(r ? r.forn : '')}" ${dis}><datalist id="cp-fl">${fl.map(f => `<option value="${esc(f.nome)}">`).join('')}</datalist></div>
+    <div class="row2"><div><label class="f">Fornecedor *</label>${fornSel('cp', r ? r.forn || '' : '', fl.map(f => f.nome), dis)}</div>
       <div><label class="f">Nº da nota</label><input class="i" id="cp-nf" maxlength="30" value="${esc(r ? r.nf || '' : '')}" placeholder="opcional" ${dis}></div></div>
     <label class="f">O que foi comprado *</label><input class="i" id="cp-desc" maxlength="140" value="${esc(r ? r.desc : '')}" placeholder="Ex.: material civil para os banheiros · material civil geral" ${dis}>
     <div class="row2"><div><label class="f">Valor *</label><input class="i" id="cp-val" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div>
@@ -5674,7 +5683,7 @@ async function cpLerNota(f) {
   if (!f) return; const el = $('#cp-nf-dica'); if (el) el.textContent = 'Lendo a nota…';
   try {
     const r = await lerNotaArquivo(f), d = r.dups && r.dups[0];
-    if (r.prest && !$('#cp-forn').value) $('#cp-forn').value = r.prest; if (r.num) $('#cp-nf').value = r.num;
+    if (r.prest && !$('#cp-forn').value) { $('#cp-forn').value = r.prest; fornSelSync('cp'); } if (r.num) $('#cp-nf').value = r.num;
     if (r.valor && !numBR($('#cp-val').value)) $('#cp-val').value = valBR(r.valor); if (r.emis) $('#cp-data').value = r.emis;
     if (!$('#cp-desc').value) $('#cp-desc').value = String(r.desc || r.servico || '').slice(0, 140);
     if (d && d.venc) $('#cp-venc').value = d.venc;
