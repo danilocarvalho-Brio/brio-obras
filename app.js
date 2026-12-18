@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.30.2';
+const APP_VERSAO = '3.30.3';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3205,8 +3205,20 @@ async function finAplicarAjustes() {
   FIN.importados = FIN.importados || []; if (FIN.importados.includes(j.lote)) return;
   let n = 0;
   (j.vincular || []).forEach(x => { const o = (FIN.obras || []).find(k => !k.del && k.cod === x.cod); if (o && !o.uid && unidade(x.uid)) { o.uid = x.uid; o.upd = agora(); n++; } });
+  /* v3.30.3: lancar: [{ chave, cc (id do centro de custo) ou cod, data, valor, linha, desc, forn, doc, pago }] — gastos que a
+     Clara prepara (ex.: ARTs pagas); cada chave entra uma vez só, mesmo que o lote seja repetido */
+  let nl = 0, tl = 0; FIN.lanc = FIN.lanc || [];
+  (j.lancar || []).forEach(x => {
+    if (!x.chave || FIN.lanc.some(l => l.chave === x.chave)) return;
+    const o = (FIN.obras || []).find(k => !k.del && (k.id === x.cc || (x.cod && k.cod === x.cod))); const valor = +x.valor || 0;
+    if (!o || !(valor > 0) || !x.data) return;
+    const p = x.forn ? pessoaPorNome(x.forn) : null;
+    FIN.lanc.push({ id: novoId(), criado: agora(), por: 'Clara', chave: x.chave, data: x.data, oid: o.id, linha: LINHAS[x.linha] ? x.linha : 'adm', desc: String(x.desc || '').slice(0, 140), forn: p ? p.nome : (x.forn || ''), pid: p ? p.id : '', doc: x.doc || '', pago: x.pago !== false, bol: '', valor, venc: '', upd: agora() });
+    nl++; tl += valor;
+  });
   FIN.importados.push(j.lote); finSalvar(); try { ccPublicar(); } catch (e) { }
   if (n) { toast(`${n} centro(s) de custo ligado(s) à obra do acompanhamento.`, 4000); render(); }
+  if (nl) { toast(`${nl} gasto(s) lançado(s) pela Clara: ${brl(tl)}.`, 5000); render(); }
 }
 let _finAvAg = false;
 async function finRota(app, parts) {
