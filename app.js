@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.30.3';
+const APP_VERSAO = '3.31.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -5407,7 +5407,7 @@ async function telaAcesso(app, uid) {
   app.innerHTML = topo({ titulo: `Lista de acesso · ${u.nome}`, sub: `${a.pessoas.length} pessoa(s) · ${a.veiculos.length} veículo(s)${ult ? ` · Rev ${acRevTxt(ult.rev)} emitida em ${fmtTs(ult.ts)}` : ' · ainda não emitida'}`, voltar: `/u/${encodeURIComponent(uid)}` }) + `
   <div class="wrap">
     ${ult && mud && a.pessoas.length ? `<div class="aviso">A lista mudou depois da Rev ${acRevTxt(ult.rev)}. Gere a <b>Rev ${acRevTxt(prox)}</b> e envie à unidade para que ela fique atualizada.</div>` : ''}
-    <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" ${a.pessoas.length ? '' : 'disabled'} onclick="acEmitir('${esc(uid)}')">${ICO.doc} ${ult && !mud ? `Ver documento (Rev ${acRevTxt(ult.rev)})` : `Gerar documento · Rev ${acRevTxt(prox)}`}</button></div>
+    <div class="acts rbnovo" style="margin-top:0"><button class="btn gold" ${a.pessoas.length ? '' : 'disabled'} onclick="acPdf('${esc(uid)}')">${ICO.share} ${ult && !mud ? `Enviar PDF · Rev ${acRevTxt(ult.rev)}` : `Gerar PDF e enviar · Rev ${acRevTxt(prox)}`}</button><button class="btn lt" ${a.pessoas.length ? '' : 'disabled'} onclick="acEmitir('${esc(uid)}')">${ICO.doc} Ver documento</button></div>
     <div class="card">
       <div class="chkhead"><h2 class="sec" style="margin:0;flex:1">Funcionários <span class="muted">${a.pessoas.length}</span></h2><span style="display:flex;gap:8px">${cfLs().length ? `<button class="btn lt" onclick="acCadModal('${esc(uid)}')">Do cadastro</button>` : ''}<button class="btn lt" onclick="acPessoaModal('${esc(uid)}')">${ICO.plus} Pessoa</button></span></div>
       ${a.pessoas.length ? `<div class="aclist">${a.pessoas.map((p, i) => `<div class="acli" onclick="acPessoaModal('${esc(uid)}','${esc(p.id)}')"><span class="acn">${i + 1}</span><div><b>${esc(p.nome)}</b><small>${esc(p.funcao || '—')}${p.empresa ? ' · ' + esc(p.empresa) : ''}</small></div><div class="acd"><span>${esc(p.doc || 'sem documento')}</span><small>${esc(p.hor || hp || 'horário padrão')}</small></div></div>`).join('')}</div>`
@@ -5491,19 +5491,127 @@ function acCopiar(uid) {
   if (!a.horario && de.horario) a.horario = de.horario;
   acAlterou(a); fecharModal(); render(); toast(`${n} pessoa(s) copiada(s).`);
 }
+function acRegistrar(a) { // registra nova revisão se a lista mudou desde a última emissão
+  if (!acMudou(a)) return;
+  const ult = acUlt(a); if (!ult) a.pessoas.forEach(p => { cfUpsert(p); const c = cfAchar(p.doc, p.nome); if (c) c.listas = (c.listas || 0) + 1; });
+  (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar();
+}
 function acEmitir(uid) {
   const a = acGarantir(uid); if (!a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
-  if (acMudou(a)) { const ult = acUlt(a); if (!ult) a.pessoas.forEach(p => { cfUpsert(p); const c = cfAchar(p.doc, p.nome); if (c) c.listas = (c.listas || 0) + 1; }); (a.emis = a.emis || []).push({ rev: ult ? ult.rev + 1 : 0, ts: agora(), n: a.pessoas.length, por: eu().nome || '' }); a.upd = agora(); salvar(); }
+  acRegistrar(a);
   ir(`/rel/acesso/${encodeURIComponent(uid)}`);
 }
+function acMensagem(u, a, rev) {
+  const h = new Date().getHours(), sd = h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite', hp = a.horario || 'a combinar';
+  return `Prezados, ${sd}!\n\nSegue a *lista de acesso de funcionários da Brio Engenharia* para a obra na unidade *${u.nome}* (Rev ${rev}), com ${a.pessoas.length} pessoa(s)${a.veiculos.length ? ` e ${a.veiculos.length} veículo(s)` : ''}.\nHorário de acesso: ${hp}.\n\nO documento em PDF segue em anexo. Pedimos, por gentileza, que seja repassado à portaria/segurança da unidade.\n\nAtenciosamente,\n${RESPONSAVEL}\nBrio Engenharia`;
+}
+
+/* ---------- PDF da lista de acesso gerado no aparelho (v3.31): um toque gera e abre o envio por WhatsApp / e-mail ---------- */
+let _acArq = null, _acUid = '';
+async function acPdf(uid) {
+  const u = unidade(uid), a = acDe(uid); if (!u || !a || !a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
+  acRegistrar(a);
+  toast('Gerando o PDF…', 8000);
+  const e = acUlt(a), rev = acRevTxt(e.rev), hp = a.horario || 'a combinar', end = endCompleto(u);
+  const NAVY = '#111143', GOLD = '#B1822A', TX = '#1F2333', MUT = '#6B6E80', LN = '#D9D4C9', FD = '#F5F2EC';
+  const d = new PdfDoc(), M = 34, W = PDF_W - 2 * M, LIM = PDF_H - 50;
+  const logo = await rdoLogo(), iLogo = logo ? d.addImg(logo.bytes, logo.w, logo.h) : -1;
+  let y = 0;
+  const cab = () => {
+    d.nova(); d.ret(0, 0, PDF_W, 66, NAVY); d.ret(0, 66, PDF_W, 3, GOLD);
+    let x = M; if (iLogo >= 0) { const h = 30, w = logo.w / logo.h * h; d.img(iLogo, M, 18, w, h); x = M + w + 16; }
+    d.txt(x, 31, 'LISTA DE ACESSO DE FUNCIONÁRIOS', 13, true, '#FFFFFF'); d.txt(x, 47, `${u.nome}  ·  emitida em ${fmtD(isoDia(new Date(e.ts)))}`, 9, false, '#CC9A39');
+    d.txt(PDF_W - M, 25, 'Revisão', 8, false, '#FFFFFF', 'r'); d.txt(PDF_W - M, 50, `Rev ${rev}`, 18, true, '#CC9A39', 'r'); y = 86;
+  };
+  const cabe = h => { if (y + h > LIM) cab(); };
+  const secao = (t, prox = 0) => { cabe(44 + prox); d.ret(M, y, W, 18, FD); d.ret(M, y, 3, 18, GOLD); d.txt(M + 10, y + 12.5, t.toUpperCase(), 8.5, true, NAVY); y += 24; };
+  cab();
+  // identificação
+  const resp = [u.encarregado && 'Encarregado: ' + u.encarregado, u.acomp && 'Acompanhamento: ' + u.acomp].filter(Boolean).join('  ·  ');
+  const c1 = 108, v1 = W - c1;
+  [['Contratada', 'Brio Engenharia  ·  CNPJ 54.033.726/0001-50'], ['Unidade', u.nome], ['Endereço', end || 'a informar'], ...(u.contratante ? [['Contratante', u.contratante]] : []),
+    ['Período da obra', u.inicio ? `${fmtD(u.inicio)} a ${fmtD(u.termino)}` : 'a definir'], ['Horário de acesso', hp], ...(resp ? [['Responsáveis no local', resp]] : [])].forEach(([l, v]) => {
+    const lb = pdfQuebra(v, 8.5, false, v1 - 10), h = lb.length * 11 + 8; cabe(h);
+    d.ret(M, y, c1, h, FD, LN); d.ret(M + c1, y, v1, h, null, LN); d.txt(M + 5, y + 12, l, 8, true, NAVY);
+    lb.forEach((t, i) => d.txt(M + c1 + 5, y + 12 + i * 11, t, 8.5, l === 'Unidade' || l === 'Horário de acesso', TX)); y += h;
+  });
+  y += 12;
+  const intro = `A Brio Engenharia, inscrita no CNPJ 54.033.726/0001-50, apresenta formalmente a relação de funcionários${a.veiculos.length ? ' e veículos' : ''} autorizados a acessar a unidade ${u.nome}${end ? `, localizada em ${end}` : ''}, para a execução ${u.objeto ? `de: ${u.objeto}` : 'dos serviços contratados'}.`;
+  pdfQuebra(intro, 9, false, W).forEach(l => { cabe(12); d.txt(M, y + 9, l, 9, false, TX); y += 12; }); y += 12;
+  // funcionários
+  secao(`Funcionários autorizados (${a.pessoas.length})`, 40);
+  const cols = [24, 0, 96, 118, 70]; cols[1] = W - cols.reduce((s, x) => s + x, 0);
+  const xs = cols.reduce((acc, w, i) => (acc.push(i ? acc[i - 1] + cols[i - 1] : M), acc), []), cen = [true, false, false, false, true];
+  const hdr = () => { ['Nº', 'Nome completo', 'CPF / RG', 'Cargo / função', 'Horário'].forEach((t, i) => { d.ret(xs[i], y, cols[i], 18, NAVY); d.txt(cen[i] ? xs[i] + cols[i] / 2 : xs[i] + 5, y + 12, t, 7.5, true, '#FFFFFF', cen[i] ? 'c' : 'l'); }); y += 18; };
+  hdr();
+  a.pessoas.forEach((p, k) => {
+    const emp = p.empresa && acNorm(p.empresa) !== 'brio engenharia' ? p.empresa : '';
+    const ln = pdfQuebra(p.nome, 8.5, true, cols[1] - 10), lm = emp ? pdfQuebra(emp, 7.5, false, cols[1] - 10) : [], ld = pdfQuebra(p.doc || '—', 8.5, false, cols[2] - 10), lf = pdfQuebra(p.funcao || '—', 8.5, false, cols[3] - 10), lh = pdfQuebra(p.hor || hp, 8, false, cols[4] - 8);
+    const h = Math.max(20, (ln.length + lm.length) * 10.5 + 9, ld.length * 10.5 + 9, lf.length * 10.5 + 9, lh.length * 10 + 9);
+    if (y + h > LIM) { cab(); hdr(); }
+    cols.forEach((w, c) => d.ret(xs[c], y, w, h, k % 2 ? FD : null, LN));
+    d.txt(xs[0] + cols[0] / 2, y + 13, String(k + 1), 8.5, true, NAVY, 'c');
+    ln.forEach((t, j) => d.txt(xs[1] + 5, y + 13 + j * 10.5, t, 8.5, true, TX)); lm.forEach((t, j) => d.txt(xs[1] + 5, y + 13 + (ln.length + j) * 10.5, t, 7.5, false, MUT));
+    ld.forEach((t, j) => d.txt(xs[2] + 5, y + 13 + j * 10.5, t, 8.5, false, TX)); lf.forEach((t, j) => d.txt(xs[3] + 5, y + 13 + j * 10.5, t, 8.5, false, TX));
+    lh.forEach((t, j) => d.txt(xs[4] + cols[4] / 2, y + 13 + j * 10, t, 8, false, TX, 'c'));
+    y += h;
+  });
+  y += 14;
+  // veículos
+  if (a.veiculos.length) {
+    secao(`Veículos autorizados (${a.veiculos.length})`, 40);
+    const vw = W / 4, vh = () => { ['Tipo', 'Modelo', 'Placa', 'Cor'].forEach((t, i) => { d.ret(M + i * vw, y, vw, 18, NAVY); d.txt(M + i * vw + 5, y + 12, t, 7.5, true, '#FFFFFF'); }); y += 18; };
+    vh();
+    a.veiculos.forEach((v, k) => {
+      if (y + 20 > LIM) { cab(); vh(); }
+      [v.tipo || '—', v.modelo || '—', String(v.placa || '').replace(/^([A-Z]{3})/, '$1-'), v.cor || '—'].forEach((t, i) => { d.ret(M + i * vw, y, vw, 20, k % 2 ? FD : null, LN); d.txt(M + i * vw + 5, y + 13, pdfQuebra(t, 8.5, i === 2, vw - 10)[0], 8.5, i === 2, TX); });
+      y += 20;
+    });
+    y += 14;
+  }
+  // observações
+  if ((a.obs || '').trim()) { secao('Observações'); pdfQuebra(a.obs, 9, false, W - 6).forEach(l => { cabe(13); d.txt(M + 2, y + 10, l, 9, false, TX); y += 12.5; }); y += 10; }
+  // assinaturas: Danilo (assinatura automática) e recebimento pela unidade
+  cabe(110); y += 62;
+  let iAss = -1, ass = null; if (assinOk()) { try { ass = await pdfJpeg(await (await fetch(S.assin.img)).blob(), 500, '#fff', 0.9); iAss = d.addImg(ass.bytes, ass.w, ass.h); } catch (er) { iAss = -1; } }
+  const gap = 50, sw = (W - 20 - gap) / 2;
+  [[RESPONSAVEL, 'Diretor Técnico · Brio Engenharia', true], ['Recebido pela unidade', 'Nome, assinatura e data', false]].forEach(([n, s, eu], i) => {
+    const x = M + 10 + i * (sw + gap);
+    if (eu && iAss >= 0) { const ih = 42, iw = Math.min(sw, ass.w / ass.h * ih); d.img(iAss, x + (sw - iw) / 2, y - ih + 6, iw, ih); }
+    d.linha(x, y, x + sw, y, '#8A8CA0', 0.8); d.txt(x + sw / 2, y + 12, n, 8.5, true, NAVY, 'c'); d.txt(x + sw / 2, y + 23, s, 7.5, false, MUT, 'c');
+  });
+  d.pgs.forEach((pg, i) => { d.pg = pg; d.linha(M, PDF_H - 34, PDF_W - M, PDF_H - 34, GOLD, 0.8); d.txt(M, PDF_H - 22, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, MUT); d.txt(PDF_W - M, PDF_H - 22, `Lista de acesso · Rev ${rev}  ·  Página ${i + 1} de ${d.pgs.length}`, 7, true, NAVY, 'r'); });
+  const nome = `BRIO ENGENHARIA - LISTA DE ACESSO ${nomeArq(u.nome).toUpperCase()} rev ${rev}.pdf`;
+  const blob = d.gerar(`Lista de acesso - ${u.nome} - Rev ${rev}`);
+  _acArq = new File([blob], nome, { type: 'application/pdf' }); _acUid = uid; UI.acMsg = acMensagem(u, a, rev);
+  const url = URL.createObjectURL(blob), comp = !!(navigator.canShare && navigator.canShare({ files: [_acArq] }));
+  toast('PDF pronto.');
+  modal(`<div class="modal"><h3>Lista de acesso pronta · Rev ${rev}</h3><p><b>${esc(nome)}</b><br><span class="muted">${a.pessoas.length} pessoa(s) · ${Math.max(1, Math.round(blob.size / 1024))} KB</span></p>
+    <p class="muted">${comp ? 'Toque em <b>Enviar PDF</b> e escolha WhatsApp, e-mail ou outro app. Depois é só escolher o contato: o PDF vai anexado com a mensagem abaixo.' : 'Toque em WhatsApp ou E-mail: o PDF é baixado e a conversa abre com a mensagem pronta. Anexe o arquivo baixado antes de enviar.'}</p>
+    <label class="f">Mensagem (pode editar)</label><textarea class="i" id="ac-msg" style="min-height:130px" oninput="UI.acMsg=this.value">${esc(UI.acMsg)}</textarea>
+    <div class="acts">${comp ? `<button class="btn gold" onclick="acCompartilhar()">${ICO.share} Enviar PDF</button>` : ''}
+      ${!comp || AP === 'pc' ? `<button class="btn${comp ? '' : ' gold'}" onclick="acWhats()">WhatsApp</button><button class="btn" onclick="acEmail()">E-mail</button>` : ''}
+      <button class="btn lt" onclick="acCopiarMsg()">Copiar mensagem</button><a class="btn lt" href="${url}" download="${esc(nome)}">Baixar</a><a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 120000));
+}
+function acCompartilhar() {
+  if (!_acArq) return;
+  navigator.share({ files: [_acArq], title: _acArq.name.replace(/\.pdf$/, ''), text: UI.acMsg || '' }).then(() => toast('Lista enviada.'), er => { if (er && er.name !== 'AbortError') navigator.share({ files: [_acArq] }).catch(() => {}); });
+}
+function acBaixarArq() { if (!_acArq) return; const l = document.createElement('a'); l.href = URL.createObjectURL(_acArq); l.download = _acArq.name; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000); }
+function acWhats() { acBaixarArq(); window.open('https://wa.me/?text=' + encodeURIComponent(UI.acMsg || ''), '_blank'); toast('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 4500); }
+function acEmail() {
+  const u = unidade(_acUid), rev = (_acArq && (_acArq.name.match(/rev (\d+)/) || [])[1]) || '';
+  acBaixarArq(); location.href = `mailto:?subject=${encodeURIComponent(`Lista de acesso de funcionários - ${u ? u.nome : ''} - Rev ${rev} - Brio Engenharia`)}&body=${encodeURIComponent((UI.acMsg || '').replace(/\*/g, ''))}`;
+  toast('PDF baixado. Anexe o arquivo no e-mail.', 4500);
+}
+function acCopiarMsg() { const t = UI.acMsg || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Mensagem copiada.'), () => prompt('Copie a mensagem:', t)); }
 
 async function relAcesso(app, uid) {
   const u = unidade(uid), a = acDe(uid); if (!u || !a) return ir('/');
   const e = acUlt(a) || { rev: 0, ts: agora() }, rev = acRevTxt(e.rev), hp = a.horario || 'a combinar', end = endCompleto(u);
   document.title = `BRIO ENGENHARIA - LISTA DE ACESSO ${u.nome.toUpperCase()} rev ${rev}`;
-  const msg = `Prezados, boa tarde!\n\nSegue a *lista de acesso de funcionários da Brio Engenharia* para a obra na unidade *${u.nome}* (Rev ${rev}), com ${a.pessoas.length} pessoa(s)${a.veiculos.length ? ` e ${a.veiculos.length} veículo(s)` : ''}.\nHorário de acesso: ${hp}.\n\nO documento em PDF segue em anexo. Pedimos, por gentileza, que seja repassado à portaria/segurança da unidade.\n\nAtenciosamente,\n${RESPONSAVEL}\nBrio Engenharia`;
-  UI.acMsg = msg;
-  app.innerHTML = relBarra(`/acesso/${encodeURIComponent(uid)}`, `<button class="ico" onclick="acMandar()">${ICO.share} Mensagem para a unidade</button>`) + `
+  UI.acMsg = acMensagem(u, a, rev);
+  app.innerHTML = relBarra(`/acesso/${encodeURIComponent(uid)}`, `<button class="btn gold" onclick="acPdf('${esc(uid)}')">${ICO.share} Enviar PDF (WhatsApp / e-mail)</button>`).replace('btn gold" onclick="imprimir()', 'btn lt" onclick="imprimir()').replace('Gerar PDF / Imprimir', 'Imprimir') + `
   <div class="rel"><div class="pg">${relTopo('CONTROLE DE ACESSO DE FUNCIONÁRIOS', `Lista de acesso · Rev ${rev}`)}<div class="pg-in">
     <div class="acrevb"><div><small>Documento</small><b>Lista de acesso de funcionários</b></div><div><small>Revisão</small><b>Rev ${rev}</b></div><div><small>Emissão</small><b>${fmtD(isoDia(new Date(e.ts)))}</b></div></div>
     <div class="acid">
