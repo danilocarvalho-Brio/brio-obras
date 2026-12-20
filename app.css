@@ -416,7 +416,7 @@ html[data-ap=cel] .tri button{min-width:44px;padding:8px}
 html[data-ap=cel] .mbg{align-items:flex-end;padding:0}
 html[data-ap=cel] .modal{border-radius:18px 18px 0 0;max-height:92vh;padding:18px 16px calc(18px + var(--safe-b))}
 html[data-ap=cel] .rtool{flex-wrap:nowrap;overflow-x:auto;padding:calc(8px + var(--safe-t)) 10px 8px;gap:8px}
-html[data-ap=cel] .rtool>*{flex-shrink:0}
+html[data-ap=cel] .rtool>*{flex-shrink:0}html[data-ap=cel] .rtool>.ico:first-child{order:-2}html[data-ap=cel] .rtool>.btn.gold{order:-1}html[data-ap=cel] .rtool>.sp{display:none}
 html[data-ap=cel] .rel{padding:8px 0 40px}
 html[data-ap=cel] .pg{margin-bottom:10px}
 html[data-ap=cel] #toast{bottom:calc(80px + var(--safe-b))}html[data-ap=cel] .kpis{grid-template-columns:repeat(4,1fr);gap:6px}
