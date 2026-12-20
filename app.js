@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.31.0';
+const APP_VERSAO = '3.32.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1345,7 +1345,7 @@ function relTopo(titulo, sub = 'Obras de Fim de Ano 26/27') {
 const relRodape = pg => `<div class="rfoot"><span>BRIO ENGENHARIA · ${CONTATO}</span><span>${pg || ''}</span></div>`;
 function relBarra(voltar, extra = '') {
   return `<div class="rtool no-print"><button class="ico" onclick="ir('${voltar}')">‹ Voltar</button>${extra}<span class="sp"></span>
-    <button class="btn gold" onclick="imprimir()">${ICO.doc} Gerar PDF / Imprimir</button></div>`;
+    <button class="btn lt" onclick="imprimir()">Imprimir</button><button class="btn gold" id="bt-relpdf" onclick="relEnviar()">${ICO.share} Gerar PDF e enviar</button></div>`;
 }
 function imprimir() { if (ehIOS) toast('Na tela de impressão, use "Compartilhar → Salvar em Arquivos" para gerar o PDF.', 4500); setTimeout(() => window.print(), ehIOS ? 300 : 50); }
 const stTag = p => `<span class="rst ${p.status}">${STATUS[p.status].label}</span>`;
@@ -4943,7 +4943,7 @@ async function telaRdo(app, uid, rid) {
 
 /* ---------- PDF gerado no aparelho (texto em Helvetica + fotos JPEG) ---------- */
 const PDF_W = 595.28, PDF_H = 841.89;
-const PDF_ANSI = { 8211: 150, 8212: 151, 8216: 145, 8217: 146, 8218: 130, 8220: 147, 8221: 148, 8226: 149, 8230: 133, 8364: 128, 8482: 153 };
+const PDF_ANSI = { 8211: 150, 8212: 151, 8216: 145, 8217: 146, 8218: 130, 8220: 147, 8221: 148, 8226: 149, 8230: 133, 8364: 128, 8482: 153, 8249: 139, 8250: 155 };
 function pdfTxt(s) {
   let o = '';
   for (const ch of String(s ?? '')) {
@@ -4981,8 +4981,19 @@ class PdfDoc {
     if (alin !== 'l') { const w = pdfLarg(s, sz, b); x = alin === 'r' ? x - w : x - w / 2; }
     this.pg.push(`BT /${b ? 'F2' : 'F1'} ${sz} Tf ${PdfDoc.rgb(cor)} rg ${x.toFixed(2)} ${(PDF_H - y).toFixed(2)} Td (${pdfTxt(s)}) Tj ET`);
   }
+  txtAj(x, y, s, sz, b, cor, larg, ls = 0) { // texto na largura medida na tela; ✓ ✗ ○ → saem em ZapfDingbats
+    const ps = []; for (const ch of pdfLimpa(s)) { const z = PDF_ZAPF[ch] ? 1 : 0, u = ps[ps.length - 1]; if (u && u.z === z) u.s += ch; else ps.push({ z, s: ch }); }
+    let w = 0; ps.forEach(p => { p.w = (p.z ? p.s.length * 0.8 : pdfAfm(p.s, b)) * sz + [...p.s].length * ls; w += p.w; }); if (!w) return;
+    const k = Math.max(0.6, Math.min(1.4, larg / w)), tz = Math.abs(k - 1) > 0.004 ? k : 1;
+    ps.forEach(p => { this.pg.push(`BT /${p.z ? 'F3' : b ? 'F2' : 'F1'} ${sz.toFixed(2)} Tf ${(tz * 100).toFixed(1)} Tz ${ls.toFixed(2)} Tc ${PdfDoc.rgb(cor)} rg ${x.toFixed(2)} ${(PDF_H - y).toFixed(2)} Td (${p.z ? [...p.s].map(c => PDF_ZAPF[c]).join('') : pdfTxt(p.s)}) Tj 100 Tz 0 Tc ET`); x += p.w * tz; });
+  }
+  retR(x, y, w, h, r, fill, stroke, lw = 0.6) {
+    if (stroke) { x += lw / 2; y += lw / 2; w -= lw; h -= lw; } r = Math.max(0, Math.min(r, w / 2, h / 2)); const c = r * 0.448, f = v => v.toFixed(2), B = PDF_H - y - h, T = PDF_H - y, D = x + w;
+    let s = ''; if (fill) s += PdfDoc.rgb(fill) + ' rg '; if (stroke) s += `${PdfDoc.rgb(stroke)} RG ${f(lw)} w `;
+    this.pg.push(s + `${f(x + r)} ${f(B)} m ${f(D - r)} ${f(B)} l ${f(D - c)} ${f(B)} ${f(D)} ${f(B + c)} ${f(D)} ${f(B + r)} c ${f(D)} ${f(T - r)} l ${f(D)} ${f(T - c)} ${f(D - c)} ${f(T)} ${f(D - r)} ${f(T)} c ${f(x + r)} ${f(T)} l ${f(x + c)} ${f(T)} ${f(x)} ${f(T - c)} ${f(x)} ${f(T - r)} c ${f(x)} ${f(B + r)} l ${f(x)} ${f(B + c)} ${f(x + c)} ${f(B)} ${f(x + r)} ${f(B)} c h ${fill && stroke ? 'B' : fill ? 'f' : 'S'}`);
+  }
   addImg(bytes, w, h) { this.imgs.push({ bytes, w, h }); return this.imgs.length - 1; }
-  img(i, x, y, w, h) { this.pg.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PDF_H - y - h).toFixed(2)} cm /Im${i} Do Q`); }
+  img(i, x, y, w, h, mult) { this.pg.push(`q ${mult ? '/GM gs ' : ''}${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PDF_H - y - h).toFixed(2)} cm /Im${i} Do Q`); }
   gerar(titulo) {
     const partes = [], offs = []; let tam = 0;
     const put = p => { partes.push(p); tam += p.length; };
@@ -4998,7 +5009,7 @@ class PdfDoc {
     const xo = this.imgs.map((_, i) => `/Im${i} ${nI + i} 0 R`).join(' ');
     this.pgs.forEach((ops, i) => {
       const c = ops.join('\n');
-      obj(nP + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${nP + i * 2 + 1} 0 R >>`);
+      obj(nP + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >> >> /ExtGState << /GM << /BM /Multiply >> >> /XObject << ${xo} >> >> /Contents ${nP + i * 2 + 1} 0 R >>`);
       obj(nP + i * 2 + 1, `<< /Length ${c.length} >>\nstream\n`, c, '\nendstream');
     });
     const xref = tam; let x = `xref\n0 ${nObj}\n0000000000 65535 f \n`;
@@ -5017,6 +5028,156 @@ async function pdfJpeg(fonte, max, fundo, q = 0.82, corte = 0) { // reamostra pa
 }
 let _rdoLogo = null;
 async function rdoLogo() { if (_rdoLogo) return _rdoLogo; try { const b = await (await fetch('logo-branco.png')).blob(); _rdoLogo = await pdfJpeg(b, 600, '#111143', 0.92); } catch (e) { _rdoLogo = null; } return _rdoLogo; }
+
+/* ---------- v3.32: PDF de QUALQUER relatório gerado no aparelho (sem a tela de impressão) ----------
+   Monta uma cópia do relatório em largura A4 num quadro invisível (sem os estilos de celular), lê a posição de cada
+   texto, fundo, borda e foto e desenha tudo no PdfDoc, escolhendo onde quebrar as páginas (sem cortar linha nem foto). */
+const PDF_AFM = [
+  '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584',
+  '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584'].map(t => t.split(' ').map(Number));
+const PDF_AFMX = { '·': [278, 278], '–': [556, 556], '—': [1000, 1000], '•': [350, 350], '…': [1000, 1000], 'º': [365, 365], 'ª': [370, 370], '“': [333, 500], '”': [333, 500], '‘': [222, 278], '’': [222, 278], '²': [333, 333], '³': [333, 333], '°': [400, 400], '×': [584, 584], '‹': [333, 333], '›': [333, 333] };
+const pdfAfm = (s, b) => { let w = 0; for (const ch of s.normalize('NFC')) { const c = ch.normalize('NFD').charCodeAt(0); w += PDF_AFMX[ch] ? PDF_AFMX[ch][b ? 1 : 0] : c >= 32 && c < 127 ? PDF_AFM[b ? 1 : 0][c - 32] : 556; } return w / 1000; };
+const PDF_ZAPF = { '✓': '3', '✔': '4', '✗': '7', '✘': '8', '○': 'm', '●': 'l', '★': 'H', '→': '\xD5' };
+const pdfLimpa = s => s.replace(/\u2212/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[\u00A0\u2009\u202F]/g, ' ').replace(/[\u{1F000}-\u{1FFFF}\u2600-\u2704\u2706-\u2712\uFE0F\u200B-\u200D]/gu, '');
+function pdfCor(c, sobre = [255, 255, 255]) { // rgb/rgba → [r,g,b] já misturado com o fundo; null = transparente
+  const m = String(c || '').match(/[\d.]+/g); if (!m || m.length < 3) return null; const a = m.length > 3 ? +m[3] : 1; if (!a) return null;
+  return [0, 1, 2].map(i => Math.round(+m[i] * a + sobre[i] * (1 - a)));
+}
+const pdfHex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+
+async function relParaPdf(titulo) {
+  const orig = document.querySelector('.rel'); if (!orig) throw new Error('relatório não encontrado');
+  const css = await (await fetch('app.css')).text();
+  const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true');
+  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1000px;height:1300px;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  try {
+    const fd = fr.contentDocument, fw = fr.contentWindow;
+    fd.open(); fd.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><base href="' + document.baseURI.replace(/#.*$/, '') + '"></head><body></body></html>'); fd.close();
+    const st = fd.createElement('style'); st.textContent = css + '\nhtml{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body,.rel{background:#fff!important;padding:0!important;margin:0!important}.pg{zoom:1!important;margin:0!important;box-shadow:none!important;min-height:0!important;padding-bottom:0!important}.rfoot{display:none!important}'; fd.head.appendChild(st);
+    fd.body.appendChild(fd.importNode(orig, true));
+    fd.querySelectorAll('img').forEach(i => i.removeAttribute('loading'));
+    await Promise.all([...fd.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 15000); })));
+    if (fd.fonts && fd.fonts.ready) await fd.fonts.ready;
+    const K = 0.75, d = new PdfDoc(), fotosN = fd.querySelectorAll('figure img').length, maxFoto = fotosN > 60 ? 640 : fotosN > 30 ? 800 : 1000;
+    const logo = await rdoLogo(), iLogo = logo ? d.addImg(logo.bytes, logo.w, logo.h) : -1;
+    const rods = [], origPgs = [...orig.querySelectorAll('.pg')], cacheImg = new Map();
+    const pgs = [...fd.querySelectorAll('.pg')];
+    for (let n = 0; n < pgs.length; n++) {
+      const pg = pgs[n], R0 = pg.getBoundingClientRect(), ox = R0.left, oy = R0.top, X = v => (v - ox) * K, its = [], atomos = [], tabs = [];
+      const caixa = e => { const r = e.getBoundingClientRect(); return { x: X(r.left), y: (r.top - oy) * K, w: r.width * K, h: r.height * K }; };
+      const limpo = t => t.replace(/\s+/g, ' ').trim();
+      const subt = [limpo((pg.querySelector('.rh .rt b') || {}).textContent || titulo), limpo((pg.querySelector('.rtitle') || {}).textContent || '')];
+      const rodape = origPgs[n] && origPgs[n].querySelector('.rfoot span:last-child');
+      const andar = async (el, fundo, tb) => {
+        const cs = fw.getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'collapse' || +cs.opacity === 0) return;
+        const tag = el.tagName.toLowerCase(), c = caixa(el); let f = fundo;
+        if (tag === 'style' || tag === 'script' || (el !== pg && el.classList.contains('no-print'))) return;
+        if (tag === 'table') { const h = el.tHead; tabs.push({ y: c.y, f: c.y + c.h, hy: h ? caixa(h).y : 0, hh: h ? caixa(h).h : 0 }); tb = tabs.length - 1; }
+        const cab = tag === 'thead' || (el.parentElement && el.closest('thead')) ? tb : -1, pôr = o => its.push({ cab, ...o });
+        if (el !== pg && cs.display !== 'inline' || (tag === 'span' && c.w)) {
+          let bg = pdfCor(cs.backgroundColor, fundo);
+          if (!bg && /gradient/.test(cs.backgroundImage)) bg = pdfCor((cs.backgroundImage.match(/rgba?\([^)]*\)/) || [])[0], fundo);
+          if (bg && el !== pg) f = bg;
+          const L = ['Top', 'Right', 'Bottom', 'Left'].map(s => ({ w: cs['border' + s + 'Style'] === 'none' || cs['border' + s + 'Style'] === 'hidden' ? 0 : parseFloat(cs['border' + s + 'Width']) * K, c: pdfCor(cs['border' + s + 'Color'], fundo) }));
+          const raio = Math.min(parseFloat(cs.borderTopLeftRadius) * K || 0, c.w / 2, c.h / 2), igual = L.every(b => b.w > 0 && b.c && b.w === L[0].w && String(b.c) === String(L[0].c));
+          if (c.w > 0 && c.h > 0) {
+            if (raio > 0.5 && (bg || igual)) pôr({ y: c.y, h: c.h, t: 'rr', x: c.x, w: c.w, r: raio, fill: bg && pdfHex(bg), st: igual ? pdfHex(L[0].c) : null, lw: L[0].w });
+            else if (bg) pôr({ y: c.y, h: c.h, t: 'r', x: c.x, w: c.w, fill: pdfHex(bg) });
+            if (!(raio > 0.5 && igual)) L.forEach((b, i) => { if (!b.w || !b.c) return; const q = i === 0 ? [c.x, c.y, c.w, b.w] : i === 1 ? [c.x + c.w - b.w, c.y, b.w, c.h] : i === 2 ? [c.x, c.y + c.h - b.w, c.w, b.w] : [c.x, c.y, b.w, c.h]; pôr({ t: 'r', x: q[0], y: q[1], w: q[2], h: q[3], fill: pdfHex(b.c) }); });
+          }
+        }
+        if (tag === 'img') {
+          if (!el.naturalWidth || !c.w || !c.h) return;
+          const cover = cs.objectFit === 'cover', cont = cs.objectFit === 'contain', mult = cs.mixBlendMode === 'multiply', foto = !!el.closest('figure'); let { x, y, w, h } = c;
+          let sx = 0, sy = 0, sw = el.naturalWidth, sh = el.naturalHeight;
+          if (cover) { const s = Math.max(w / sw, h / sh), nw = w / s, nh = h / s; sx = (sw - nw) / 2; sy = (sh - nh) / 2; sw = nw; sh = nh; }
+          else if (cont) { const s = Math.min(w / sw, h / sh); x += (w - sw * s) / 2; y += (h - sh * s) / 2; w = sw * s; h = sh * s; }
+          const k = Math.min(1, (foto ? maxFoto : 900) / Math.max(sw, sh)), chave = el.src + '|' + pdfHex(fundo) + Math.round(w / h * 100); let id = cacheImg.get(chave);
+          if (id === undefined) {
+            const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k)); const g = cv.getContext('2d');
+            g.fillStyle = pdfHex(mult ? [255, 255, 255] : fundo); g.fillRect(0, 0, cv.width, cv.height); g.drawImage(el, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+            id = d.addImg(new Uint8Array(await (await canvasBlob(cv, foto ? 0.78 : 0.92)).arrayBuffer()), cv.width, cv.height); cacheImg.set(chave, id); cv.width = cv.height = 1;
+          }
+          pôr({ t: 'i', x, y, w, h, id, mult }); return;
+        }
+        if (tag === 'svg') {
+          if (!c.w || !c.h) return;
+          const s = el.cloneNode(true), q = 3; s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('width', c.w / K * q); s.setAttribute('height', c.h / K * q); s.setAttribute('style', `color:${cs.color}`);
+          ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'].forEach(a => { if (!s.hasAttribute(a) && cs.getPropertyValue(a)) s.setAttribute(a, cs.getPropertyValue(a)); });
+          try {
+            const im = new Image(); await new Promise((ok, er) => { im.onload = ok; im.onerror = er; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(s)); });
+            const cv = document.createElement('canvas'); cv.width = Math.round(c.w / K * q); cv.height = Math.round(c.h / K * q); const g = cv.getContext('2d'); g.fillStyle = pdfHex(fundo); g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+            pôr({ t: 'i', x: c.x, y: c.y, w: c.w, h: c.h, id: d.addImg(new Uint8Array(await (await canvasBlob(cv, 0.92)).arrayBuffer()), cv.width, cv.height) }); atomos.push([c.y, c.y + c.h]);
+          } catch (e) { /* gráfico ilegível neste aparelho: segue sem ele */ }
+          return;
+        }
+        for (const no of el.childNodes) {
+          if (no.nodeType === 1) { await andar(no, f, tb); continue; }
+          if (no.nodeType !== 3 || !no.nodeValue.trim()) continue;
+          const sz = parseFloat(cs.fontSize), b = (parseInt(cs.fontWeight) || 400) >= 600, cor = pdfHex(pdfCor(cs.color, f) || [0, 0, 0]), ls = parseFloat(cs.letterSpacing) || 0, maius = cs.textTransform === 'uppercase';
+          const rg = fd.createRange(), v = no.nodeValue, re = /\S+/g; let m, ln = null; const linhas = [];
+          const junta = (t, r, sep) => { if (ln && Math.abs(r.top - ln.top) < r.height * 0.4 && r.left >= ln.l - 1) { ln.s += (sep ? ' ' : '') + t; ln.r = r.right; } else { ln = { s: t, l: r.left, r: r.right, top: r.top, h: r.height }; linhas.push(ln); } };
+          while ((m = re.exec(v))) {
+            rg.setStart(no, m.index); rg.setEnd(no, m.index + m[0].length); const rs = rg.getClientRects(); if (!rs.length) continue;
+            if (rs.length === 1 || [...rs].every(r => Math.abs(r.top - rs[0].top) < 2)) junta(m[0], rg.getBoundingClientRect(), true);
+            else for (let i = 0; i < m[0].length; i++) { rg.setStart(no, m.index + i); rg.setEnd(no, m.index + i + 1); junta(m[0][i], rg.getBoundingClientRect(), i === 0); }
+          }
+          linhas.forEach(l => { const y = (l.top - oy) * K, h = l.h * K; atomos.push([y, y + h]); pôr({ t: 't', x: X(l.l), y, h, w: (l.r - l.l) * K, s: maius ? l.s.toLocaleUpperCase('pt-BR') : l.s, sz: sz * K, b, cor, ls: ls * K, base: y + h / 2 + sz * K * 0.347 }); });
+        }
+      };
+      await andar(pg, [255, 255, 255], -1);
+      // o que não pode ser partido entre páginas; títulos levam junto o começo do que vem depois
+      const add = (e, ate = 0) => { const c = caixa(e); if (c.h) atomos.push([c.y, Math.max(c.y + c.h, ate)]); };
+      pg.querySelectorAll('tr,figure,.rk,.rbox,.rposts>div,.acass,.rchk>div,.ck').forEach(e => add(e));
+      pg.querySelectorAll('.rass,.acass').forEach(e => { const c = caixa(e), i = e.querySelector('.assimg'); atomos.push([Math.min(c.y, i ? caixa(i).y : c.y) - 2, c.y + c.h]); });
+      const comeco = e => { if (!e) return 0; const c = caixa(e); if (!c.h) return comeco(e.nextElementSibling); if (e.tagName === 'TABLE') { const l = e.rows[Math.min(3, e.rows.length - 1)]; return l ? caixa(l).y + caixa(l).h : 0; } const fg = e.matches('figure') ? e : e.querySelector('figure'); if (fg) return caixa(fg).y + caixa(fg).h; if (e.classList.contains('ck') && c.h < 30 && e.nextElementSibling) return Math.max(c.y + c.h, comeco(e.nextElementSibling)); return c.y + Math.min(c.h, 110); };
+      pg.querySelectorAll('.rsec,.rfl,.rsub2,.rgrp,h3,h4,tr.et,thead').forEach(e => add(e, comeco(e.tagName === 'THEAD' ? null : e.nextElementSibling)));
+      // páginas
+      const fim = Math.max(...its.map(i => i.y + i.h), 10), TOPO = 52, RODA = PDF_H - 44; let ini = 0, prim = true;
+      while (ini < fim - 1) {
+        const t0 = prim ? 0 : TOPO, tab = prim ? null : tabs.find(t => t.hh && t.hh < 60 && ini > t.hy + t.hh + 1 && ini < t.f - 1), hh = tab ? tab.hh : 0, util = RODA - t0 - hh;
+        let corte = ini + util;
+        if (corte < fim) { for (let mudou = true, g = 0; mudou && g < 400; g++) { mudou = false; for (const [a, b] of atomos) if (a < corte - 0.3 && b > corte + 0.3 && b - a < util && a > ini + 1) { corte = a; mudou = true; } } if (corte - ini < util * 0.15) corte = ini + util; } else corte = fim + 1;
+        d.nova(); rods.push(limpo(rodape ? rodape.textContent : subt[1] || titulo));
+        const dy = t0 + hh - ini;
+        const desenha = (i, dy, a, b) => {
+          const y = i.y + dy;
+          if (i.t === 't') return d.txtAj(i.x, i.base + dy, i.s, i.sz, i.b, i.cor, i.w, i.ls);
+          if (i.t === 'i') return d.img(i.id, i.x, y, i.w, i.h, i.mult);
+          const y1 = Math.max(y, a), y2 = Math.min(y + i.h, b); if (y2 - y1 <= 0.01) return;
+          if (i.t === 'rr') d.retR(i.x, y1, i.w, y2 - y1, i.r, i.fill, i.st, i.lw); else d.ret(i.x, y1, i.w, y2 - y1, i.fill);
+        };
+        its.forEach(i => { const dentro = i.t === 't' || i.t === 'i' ? i.y + i.h / 2 >= ini && i.y + i.h / 2 < corte : i.y + i.h > ini + 0.05 && i.y < corte - 0.05; if (dentro) desenha(i, dy, t0 + hh, corte + dy); });
+        if (tab) { const k = tabs.indexOf(tab); its.forEach(i => { if (i.cab === k) desenha(i, t0 - tab.hy, 0, PDF_H); }); }
+        if (!prim) { d.ret(0, 0, PDF_W, 34, '#111143'); d.ret(0, 34, PDF_W, 2.5, '#B1822A'); if (iLogo >= 0) d.img(iLogo, 39.7, 8, logo.w / logo.h * 18, 18); d.txt(PDF_W - 39.7, 15, subt[0], 8.5, true, '#CC9A39', 'r'); d.txt(PDF_W - 39.7, 26, subt[1], 7.5, false, '#FFFFFF', 'r'); }
+        ini = corte; prim = false;
+      }
+    }
+    d.pgs.forEach((p, i) => { d.pg = p; d.linha(39.7, PDF_H - 32, PDF_W - 39.7, PDF_H - 32, '#B1822A', 0.8); d.txt(39.7, PDF_H - 21, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, '#6B6E80'); d.txt(PDF_W - 39.7, PDF_H - 21, `${rods[i] ? rods[i].slice(0, 60) + '  ·  ' : ''}Página ${i + 1} de ${d.pgs.length}`, 7, true, '#111143', 'r'); });
+    return { blob: d.gerar(titulo), pgs: d.pgs.length };
+  } finally { fr.remove(); }
+}
+let _relGerando = false;
+async function relEnviar() {
+  if (_relGerando) return; _relGerando = true; const bt = document.getElementById('bt-relpdf'); if (bt) bt.disabled = true;
+  try {
+    toast('Gerando o PDF… com muitas fotos pode levar alguns segundos.', 20000); await new Promise(r => setTimeout(r, 60));
+    const tx = q => { const e = document.querySelector('.rel ' + q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }, t1 = tx('.rh .rt b').toLocaleLowerCase('pt-BR'), tit = /^Brio Obras$/i.test(document.title.trim()) ? `BRIO - ${t1.charAt(0).toUpperCase() + t1.slice(1)}${tx('.rtitle') ? ' - ' + tx('.rtitle') : ''} - ${fmtD(isoDia()).replace(/\//g, '-')}` : document.title, r = await relParaPdf(tit), h = new Date().getHours(), sd = h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite', oq = tit.replace(/^BRIO( ENGENHARIA)?\s*-\s*/i, '');
+    const nome = tit.replace(/[\\/:*?"<>|#%{}~&]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 140) + '.pdf';
+    _acArq = new File([r.blob], nome, { type: 'application/pdf' }); _acAss = oq + ' - Brio Engenharia';
+    UI.acMsg = `Prezados, ${sd}!\n\nSegue em anexo, em PDF: *${oq}*.\n\nQualquer dúvida, estamos à disposição.\n\nAtenciosamente,\n${eu().nome || RESPONSAVEL}\nBrio Engenharia`;
+    const url = URL.createObjectURL(r.blob), comp = !!(navigator.canShare && navigator.canShare({ files: [_acArq] })), mb = r.blob.size / 1048576;
+    toast('PDF pronto.');
+    modal(`<div class="modal"><h3>Relatório pronto</h3><p><b>${esc(nome)}</b><br><span class="muted">${r.pgs} página(s) · ${mb >= 1 ? mb.toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(mb * 1024)) + ' KB'}${_fotosFaltando && /^#\/rel\/u\//.test(location.hash) ? ` · ${_fotosFaltando} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
+      <p class="muted">${comp ? 'Toque em <b>Enviar PDF</b> e escolha WhatsApp, e-mail ou outro app. Depois é só escolher o contato: o PDF vai anexado.' : 'Toque em WhatsApp ou E-mail: o PDF é baixado e a conversa abre com a mensagem pronta. Anexe o arquivo baixado antes de enviar.'}</p>
+      <label class="f">Mensagem (pode editar)</label><textarea class="i" id="ac-msg" style="min-height:130px" oninput="UI.acMsg=this.value">${esc(UI.acMsg)}</textarea>
+      <div class="acts">${comp ? `<button class="btn gold" onclick="acCompartilhar()">${ICO.share} Enviar PDF</button>` : ''}
+        ${!comp || AP === 'pc' ? `<button class="btn${comp ? '' : ' gold'}" onclick="acWhats()">WhatsApp</button><button class="btn" onclick="acEmail()">E-mail</button>` : ''}
+        <button class="btn lt" onclick="acCopiarMsg()">Copiar mensagem</button><a class="btn lt" href="${url}" download="${esc(nome)}">Baixar</a><a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 120000));
+  } catch (e) { console.error(e); toast('Não consegui gerar o PDF: ' + e.message + '. Use o botão Imprimir.', 7000); }
+  finally { _relGerando = false; const b = document.getElementById('bt-relpdf'); if (b) b.disabled = false; }
+}
 
 async function rdoPdf(rid) {
   const r = rdoPorId(rid), u = r && unidade(r.uid); if (!u) return;
@@ -5507,7 +5668,7 @@ function acMensagem(u, a, rev) {
 }
 
 /* ---------- PDF da lista de acesso gerado no aparelho (v3.31): um toque gera e abre o envio por WhatsApp / e-mail ---------- */
-let _acArq = null, _acUid = '';
+let _acArq = null, _acUid = '', _acAss = '';
 async function acPdf(uid) {
   const u = unidade(uid), a = acDe(uid); if (!u || !a || !a.pessoas.length) return toast('Inclua ao menos uma pessoa.');
   acRegistrar(a);
@@ -5583,7 +5744,7 @@ async function acPdf(uid) {
   d.pgs.forEach((pg, i) => { d.pg = pg; d.linha(M, PDF_H - 34, PDF_W - M, PDF_H - 34, GOLD, 0.8); d.txt(M, PDF_H - 22, `BRIO ENGENHARIA  ·  ${CONTATO}`, 7, false, MUT); d.txt(PDF_W - M, PDF_H - 22, `Lista de acesso · Rev ${rev}  ·  Página ${i + 1} de ${d.pgs.length}`, 7, true, NAVY, 'r'); });
   const nome = `BRIO ENGENHARIA - LISTA DE ACESSO ${nomeArq(u.nome).toUpperCase()} rev ${rev}.pdf`;
   const blob = d.gerar(`Lista de acesso - ${u.nome} - Rev ${rev}`);
-  _acArq = new File([blob], nome, { type: 'application/pdf' }); _acUid = uid; UI.acMsg = acMensagem(u, a, rev);
+  _acArq = new File([blob], nome, { type: 'application/pdf' }); _acUid = uid; _acAss = ''; UI.acMsg = acMensagem(u, a, rev);
   const url = URL.createObjectURL(blob), comp = !!(navigator.canShare && navigator.canShare({ files: [_acArq] }));
   toast('PDF pronto.');
   modal(`<div class="modal"><h3>Lista de acesso pronta · Rev ${rev}</h3><p><b>${esc(nome)}</b><br><span class="muted">${a.pessoas.length} pessoa(s) · ${Math.max(1, Math.round(blob.size / 1024))} KB</span></p>
@@ -5595,13 +5756,13 @@ async function acPdf(uid) {
 }
 function acCompartilhar() {
   if (!_acArq) return;
-  navigator.share({ files: [_acArq], title: _acArq.name.replace(/\.pdf$/, ''), text: UI.acMsg || '' }).then(() => toast('Lista enviada.'), er => { if (er && er.name !== 'AbortError') navigator.share({ files: [_acArq] }).catch(() => {}); });
+  navigator.share({ files: [_acArq], title: _acArq.name.replace(/\.pdf$/, ''), text: UI.acMsg || '' }).then(() => toast('PDF enviado.'), er => { if (er && er.name !== 'AbortError') navigator.share({ files: [_acArq] }).catch(() => {}); });
 }
 function acBaixarArq() { if (!_acArq) return; const l = document.createElement('a'); l.href = URL.createObjectURL(_acArq); l.download = _acArq.name; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000); }
 function acWhats() { acBaixarArq(); window.open('https://wa.me/?text=' + encodeURIComponent(UI.acMsg || ''), '_blank'); toast('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 4500); }
 function acEmail() {
   const u = unidade(_acUid), rev = (_acArq && (_acArq.name.match(/rev (\d+)/) || [])[1]) || '';
-  acBaixarArq(); location.href = `mailto:?subject=${encodeURIComponent(`Lista de acesso de funcionários - ${u ? u.nome : ''} - Rev ${rev} - Brio Engenharia`)}&body=${encodeURIComponent((UI.acMsg || '').replace(/\*/g, ''))}`;
+  acBaixarArq(); location.href = `mailto:?subject=${encodeURIComponent(_acAss || `Lista de acesso de funcionários - ${u ? u.nome : ''} - Rev ${rev} - Brio Engenharia`)}&body=${encodeURIComponent((UI.acMsg || '').replace(/\*/g, ''))}`;
   toast('PDF baixado. Anexe o arquivo no e-mail.', 4500);
 }
 function acCopiarMsg() { const t = UI.acMsg || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Mensagem copiada.'), () => prompt('Copie a mensagem:', t)); }
@@ -5611,7 +5772,7 @@ async function relAcesso(app, uid) {
   const e = acUlt(a) || { rev: 0, ts: agora() }, rev = acRevTxt(e.rev), hp = a.horario || 'a combinar', end = endCompleto(u);
   document.title = `BRIO ENGENHARIA - LISTA DE ACESSO ${u.nome.toUpperCase()} rev ${rev}`;
   UI.acMsg = acMensagem(u, a, rev);
-  app.innerHTML = relBarra(`/acesso/${encodeURIComponent(uid)}`, `<button class="btn gold" onclick="acPdf('${esc(uid)}')">${ICO.share} Enviar PDF (WhatsApp / e-mail)</button>`).replace('btn gold" onclick="imprimir()', 'btn lt" onclick="imprimir()').replace('Gerar PDF / Imprimir', 'Imprimir') + `
+  app.innerHTML = relBarra(`/acesso/${encodeURIComponent(uid)}`, `<button class="btn gold" onclick="acPdf('${esc(uid)}')">${ICO.share} Enviar PDF (WhatsApp / e-mail)</button>`).replace(/<button class="btn gold" id="bt-relpdf".*?<\/button>/, '') + `
   <div class="rel"><div class="pg">${relTopo('CONTROLE DE ACESSO DE FUNCIONÁRIOS', `Lista de acesso · Rev ${rev}`)}<div class="pg-in">
     <div class="acrevb"><div><small>Documento</small><b>Lista de acesso de funcionários</b></div><div><small>Revisão</small><b>Rev ${rev}</b></div><div><small>Emissão</small><b>${fmtD(isoDia(new Date(e.ts)))}</b></div></div>
     <div class="acid">
@@ -5637,7 +5798,7 @@ function acMandar() {
   const t = UI.acMsg || '';
   if (navigator.share) navigator.share({ text: t }).catch(() => {});
   else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
-  toast('Lembre de anexar o PDF gerado em "Gerar PDF / Imprimir".', 4000);
+  toast('Lembre de anexar o PDF da lista.', 4000);
 }
 
 /* ================= CADASTRO DE FUNCIONÁRIOS (v3.22) =================
