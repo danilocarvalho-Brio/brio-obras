@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.34.0';
+const APP_VERSAO = '3.35.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -712,7 +712,7 @@ async function telaProjeto(app, uid, pid) {
 }
 function thumbHtml(f) {
   const src = f.thumb ? urlDe(f.thumb) : f.blob ? urlDe(f.blob) : '';
-  return `<button class="fth" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : '<span style="top:40%;bottom:auto">na nuvem</span>'}<span>${fmtDH(f.data).slice(0, 5)}</span>${f.noRel ? '' : '<i class="nr">fora do relatório</i>'}${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>`;
+  return `<button class="fth" data-f="${f.id}" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : fotoEspera(f)}<span>${fmtDH(f.data).slice(0, 5)}</span>${f.noRel ? '' : '<i class="nr">fora do relatório</i>'}${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>`;
 }
 /* ---------- pendências do projeto ---------- */
 function pendHtml(x) {
@@ -1810,6 +1810,7 @@ async function syncAgora(manual) {
     }
     CFG.ultimaSync = agora(); await DB.put('cfg', CFG);
     if (manual) toast('Sincronizado com sucesso.');
+    fotosAdiantar().catch(e => console.warn(e));
   } catch (e) {
     console.error(e); _sync.erro = e.message; log('ERRO: ' + e.message + (e.txt ? ' ' + e.txt.slice(0, 120) : ''));
     if (manual) toast('Falha ao sincronizar: ' + e.message, 4000);
@@ -1879,8 +1880,45 @@ async function baixarFoto(f) {
   if (!ghOk() || !navigator.onLine) return false;
   try {
     const r = await gh('GET', f.path, null, 'application/vnd.github.raw', f.repo); if (!r.ok) return false;
-    f.blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }); f.thumb = await miniatura(f.blob); await DB.fotoPut(f); return true;
+    const blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }), thumb = await miniatura(blob);
+    const a = await DB.fotoGet(f.id); if (a && a.del) return false; // excluída enquanto baixava
+    f.blob = blob; f.thumb = thumb; await DB.fotoPut({ ...(a || f), blob, thumb }); fotoNaTela(f); return true; // não perde legenda alterada enquanto baixava
   } catch { return false; }
+}
+/* v3.35 (pedido do usuário, 22/12/2026): foto enviada pela equipe aparece sozinha, sem precisar tocar.
+   1) o que está na tela sem miniatura entra na fila e aparece assim que baixa; 2) depois de sincronizar, as fotos de obra
+   dos últimos FOTO_DIAS dias já descem em segundo plano (as mais antigas descem quando a tela delas é aberta). */
+const FOTO_DIAS = 3, FOTO_JUNTAS = 3;
+const _filaTela = new Set(), _filaFundo = new Set(), _filaAgora = new Set(); // a tela aberta passa na frente do segundo plano
+const fotoTxt = t => `<span class="fesp" style="top:40%;bottom:auto">${t}</span>`;
+function fotoEspera(f) {
+  if (!f.path || !ghOk() || !navigator.onLine) return fotoTxt('na nuvem');
+  _filaTela.add(f.id); setTimeout(fotoAndar, 60); return fotoTxt('carregando…');
+}
+function fotoAndar() {
+  while (_filaAgora.size < FOTO_JUNTAS) {
+    const fila = _filaTela.size ? _filaTela : _filaFundo, id = fila.values().next().value; if (!id) return;
+    _filaTela.delete(id); _filaFundo.delete(id); if (_filaAgora.has(id)) continue; // já está baixando: aparece quando terminar
+    _filaAgora.add(id);
+    (async () => {
+      const f = await DB.fotoGet(id); if (!f || f.del) return;
+      if (f.thumb || f.blob) return fotoNaTela(f);
+      if (!await baixarFoto(f)) document.querySelectorAll(`.fth[data-f="${id}"] .fesp`).forEach(e => e.textContent = navigator.onLine ? 'toque para abrir' : 'na nuvem');
+    })().catch(e => console.warn(e)).finally(() => { _filaAgora.delete(id); fotoAndar(); });
+  }
+}
+function fotoNaTela(f) {
+  document.querySelectorAll(`.fth[data-f="${f.id}"] .fesp`).forEach(e => { const im = new Image(); im.src = urlDe(f.thumb || f.blob); e.replaceWith(im); });
+}
+async function fotosAdiantar() {
+  if (!ghOk() || !navigator.onLine) return;
+  document.querySelectorAll('.fth[data-f] .fesp').forEach(e => { e.textContent = 'carregando…'; _filaTela.add(e.parentNode.dataset.f); });
+  if (!(navigator.connection && navigator.connection.saveData)) { // economia de dados ligada: só o que está na tela
+    const obras = new Set(S.unidades.flatMap(u => [u.id, 'rdo:' + u.id])), desde = isoDia(new Date(agora() - FOTO_DIAS * 864e5));
+    (await DB.fotosTodas()).filter(f => !f.del && !f.blob && !f.thumb && f.path && obras.has(f.unidadeId) && String(f.data).slice(0, 10) >= desde)
+      .sort((a, b) => b.data.localeCompare(a.data)).forEach(f => _filaFundo.add(f.id));
+  }
+  fotoAndar();
 }
 async function baixarTodasFotos() {
   const fs = (await DB.fotosTodas()).filter(f => !f.del && !f.blob && f.path);
@@ -5017,7 +5055,7 @@ async function telaRdo(app, uid, rid) {
     </div>
 
     <div class="card"><h3 class="rdoh">Fotos <span class="muted">${fotos.length}</span></h3>
-      <div class="rdofotos">${fotos.map(f => { const src = f.thumb ? urlDe(f.thumb) : f.blob ? urlDe(f.blob) : ''; return `<div class="rdof"><button class="fth" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : '<span style="top:40%;bottom:auto">na nuvem</span>'}<span>${fmtDH(f.data).slice(11)}</span>${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>
+      <div class="rdofotos">${fotos.map(f => { const src = f.thumb ? urlDe(f.thumb) : f.blob ? urlDe(f.blob) : ''; return `<div class="rdof"><button class="fth" data-f="${f.id}" onclick="verFoto('${f.id}')">${src ? `<img src="${src}" loading="lazy">` : fotoEspera(f)}<span>${fmtDH(f.data).slice(11)}</span>${f.synced ? '' : '<i class="nup" title="ainda não sincronizada"></i>'}</button>
         <input class="i" placeholder="Legenda da foto" value="${esc(f.legenda || '')}" onchange="rdoLegenda('${f.id}', this.value)"></div>`; }).join('')}</div>
       <button class="btn" style="margin-top:10px" onclick="rdoPedirFotos('${rid}')">${ICO.cam} Adicionar fotos</button>
     </div>
