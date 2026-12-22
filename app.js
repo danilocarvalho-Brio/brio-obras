@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.33.0';
+const APP_VERSAO = '3.33.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3079,16 +3079,19 @@ function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações 
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
   const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid] || ''; // v3.17: o centro de custo escolhido no pedido vale primeiro
   const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'pago'; // v3.27.2: só o que já foi PAGO (pedido do usuário)
+  /* v3.33.1 (decisão do usuário, 22/12/2026): custo fixo da Brio é só do Danilo e do financeiro. Pedido da EQUIPE nunca cai em custos fixos:
+     se a obra não tiver centro de custo, o lançamento aparece como "definir a obra". */
+  const podeFixo = r => !!r.adm || r.pessoaId === 'danilo' || r.pessoaId === 'adm-financeiro';
   const rb = rbs().filter(ok).map(r => {
     let oid = oidDe(r), linha = pedLinha(r); // v3.33: a linha escolhida no pedido
     if (!oid) { const pe = (S.equipe || []).find(e => e.id === r.pessoaId), us = (pe && pe.unidades) || []; if (us.length === 1) oid = map[us[0]] || ''; } // v3.27.5: pedido sem obra de quem acompanha UMA obra = custo dessa obra
-    if (r.cat === 'adsal' && !oid && est) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
-    else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
+    if (r.cat === 'adsal' && !oid && est && podeFixo(r)) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
+    else if (!oid && est && podeFixo(r)) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
     return { id: 'rb-' + r.id, auto: 'rb', data: r.pagoEm || r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
   });
   const cp = (S.cpag || []).filter(r => !r.del && ok(r)).map(r => {
     let oid = oidDe(r), linha = pedLinha(r, true);
-    if (!oid && est) { oid = est; linha = 'out'; }
+    if (!oid && est && podeFixo(r)) { oid = est; linha = 'out'; }
     return { id: 'cp-' + r.id, auto: 'cp', data: r.pagoEm || r.data || r.venc || isoDia(), oid, linha, desc: `${r.num} · ${(typeof CP_FORMAS !== 'undefined' && CP_FORMAS[r.forma]) || r.forma || ''}${r.desc ? ' · ' + r.desc : ''} · ${quem(r)}`, forn: r.forn || quem(r), doc: r.nf || '', valor: +r.valor || 0, pago: r.status === 'pago' };
   });
   // v3.27.2: se o financeiro já lançou o mesmo pagamento à mão (mesmo centro de custo e valor, até 15 dias de diferença), vale o lançamento manual e o automático some, para não somar duas vezes
@@ -4037,7 +4040,7 @@ function blocoTeto(o, n) {
 function tabelaLanc(ls, comObra = true) {
   if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
   return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta paga' : 'Solicitação paga'} — vem automático (Solicitações / Contas a pagar). Toque para ver o pedido ou trocar a linha." onclick="${l.auto === 'cp' ? 'cpVer' : 'verReembolso'}('${esc(l.id.slice(3))}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? `<span class="pg1">pago</span><small style="display:block;color:#6b6e80">via ${l.auto === 'cp' ? 'contas a pagar' : 'solicitações'}</small>` : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta paga' : 'Solicitação paga'} — vem automático (Solicitações / Contas a pagar). Toque para ver o pedido ou trocar a linha." onclick="${l.auto === 'cp' ? 'cpVer' : 'verReembolso'}('${esc(l.id.slice(3))}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : 'Definir a obra')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? `<span class="pg1">pago</span><small style="display:block;color:#6b6e80">via ${l.auto === 'cp' ? 'contas a pagar' : 'solicitações'}</small>` : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
     <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
 }
 async function telaFinLanc(app) {
