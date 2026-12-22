@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.33.1';
+const APP_VERSAO = '3.34.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2926,7 +2926,7 @@ async function finLerNuvem() {
 }
 function finMesclar(a, b) {
   if (!b) return a; if (!a) return b;
-  const m = { ...a, obras: mesclarLista(a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), boletos: mesclarLista(a.boletos, b.boletos), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) }, importados: [...new Set([...(a.importados || []), ...(b.importados || [])])] };
+  const m = { ...a, obras: aditMesclar(mesclarLista(a.obras, b.obras), a.obras, b.obras), lanc: mesclarLista(a.lanc, b.lanc), pessoas: mesclarLista(a.pessoas, b.pessoas), contratos: mesclarLista(a.contratos, b.contratos), receb: mesclarLista(a.receb, b.receb), boletos: mesclarLista(a.boletos, b.boletos), avisos: { ...(b.avisos || {}), ...(a.avisos || {}) }, importados: [...new Set([...(a.importados || []), ...(b.importados || [])])] };
   if ((b.metasUpd || 0) > (a.metasUpd || 0)) { m.metas = b.metas; m.metasUpd = b.metasUpd; }
   m.propCh = a.propCh && b.propCh ? ((a.propCh.criado || 0) <= (b.propCh.criado || 0) ? a.propCh : b.propCh) : a.propCh || b.propCh; // a mais antiga vale
   m.propAj = propMescMapa(a.propAj, b.propAj); m.propDec = propMescMapa(a.propDec, b.propDec);
@@ -3100,10 +3100,64 @@ function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações 
 }
 const finTodos = () => [...finLancs(), ...finRbAuto()];
 const metaGlobal = () => +((FIN.metas || {}).margem ?? 25);
+/* ---------- ADITIVOS DA OBRA (v3.34, pedido do usuário em 22/12/2026) ----------
+   o.aditivos = [{ id, num, tipo: 'mais'|'menos', valor, data, prop, desc, por, criado, upd, del }], só dentro do cofre (Danilo e financeiro).
+   Valor da obra em TODAS as contas = valor original (o.valor) + aditivos: teto, impostos, meta, margem, falta faturar e relatórios. */
+const obraAdits = o => ((o && o.aditivos) || []).filter(a => !a.del).sort((a, b) => (a.num || 0) - (b.num || 0));
+const aditV = a => (a.tipo === 'menos' ? -1 : 1) * (+a.valor || 0);
+const obraAditTot = o => Math.round(obraAdits(o).reduce((t, a) => t + aditV(a), 0) * 100) / 100;
+const obraValor = o => Math.round(((+o.valor || 0) + obraAditTot(o)) * 100) / 100;
+/* dois aparelhos podem lançar aditivo na mesma obra: junta os dois (a mesclagem da obra sozinha ficaria só com o mais recente) */
+function aditMesclar(obras, a, b) {
+  const pa = new Map((a || []).map(o => [o.id, o])), pb = new Map((b || []).map(o => [o.id, o]));
+  return obras.map(o => { const x = (pa.get(o.id) || {}).aditivos, y = (pb.get(o.id) || {}).aditivos; if (!x && !y) return o;
+    const j = mesclarLista(x || [], y || []).sort((m, n) => String(m.id).localeCompare(String(n.id))); return JSON.stringify(j) === JSON.stringify(o.aditivos) ? o : { ...o, aditivos: j }; });
+}
+const vSin = v => (v < 0 ? '− ' : '+ ') + brl(Math.abs(v));
+function secAditivos(o) {
+  const as = obraAdits(o), t = obraAditTot(o);
+  return `<section class="fcard"><header><h3>Aditivos da obra${as.length ? ` (${as.length})` : ''}</h3><button class="btn gold sm" onclick="modalAditivo('${o.id}')">${ICO.plus} Lançar aditivo</button></header>
+    ${as.length ? `<div class="ctrv" style="margin-bottom:10px"><span>Valor original <b>${brl(o.valor)}</b></span><span>Aditivos <b>${vSin(t)}</b></span><span>Valor atualizado <b>${brl(obraValor(o))}</b></span></div>
+    <div class="tbw"><table class="ft"><thead><tr><th>Nº</th><th class="r">Valor</th><th>Data</th><th>Descrição</th><th>Proposta</th></tr></thead><tbody>${as.map(a => `<tr onclick="modalAditivo('${o.id}','${a.id}')"><td class="nw"><b>${String(a.num).padStart(2, '0')}</b></td><td class="r nw"><b>${vSin(aditV(a))}</b></td><td class="nw">${fmtD(a.data)}</td><td>${esc(a.desc || '')}</td><td class="nw">${esc(a.prop || '—')}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="muted" style="margin:0">Nenhum aditivo. Quando o cliente aprovar um, lance aqui: ele soma ao valor da obra.</p>'}</section>`;
+}
+let _adTipo = 'mais';
+function modalAditivo(oid, aid) {
+  const o = finObra(oid); if (!o || ehFixo(o)) return; const a = aid ? obraAdits(o).find(x => x.id === aid) : null; _adTipo = a ? a.tipo : 'mais';
+  const num = a ? a.num : Math.max(0, ...(o.aditivos || []).filter(x => !x.del).map(x => x.num || 0)) + 1;
+  modal(`<div class="modal fm"><h3>Aditivo ${String(num).padStart(2, '0')} <span class="cod">${esc(o.cod)}</span></h3><p class="muted" style="margin:0 0 6px">${esc(o.nome)}</p>
+    <label class="f">Tipo</label><div class="chips adt">${[['mais', 'Acréscimo'], ['menos', 'Redução']].map(([k, l]) => `<button type="button" class="chip ${_adTipo === k ? 'on' : ''}" data-k="${k}" onclick="_adTipo='${k}';$$('.adt .chip').forEach(b=>b.classList.toggle('on',b.dataset.k==='${k}'));adCalc('${oid}','${aid || ''}')">${l}</button>`).join('')}</div>
+    <div class="row2"><div><label class="f">Valor *</label><div class="money"><span>R$</span><input class="i" id="ad-val" inputmode="decimal" value="${a ? valBR(a.valor) : ''}" placeholder="0,00" oninput="adCalc('${oid}','${aid || ''}')"></div></div>
+      <div><label class="f">Data da aprovação *</label><input class="i" type="date" id="ad-data" value="${a ? a.data : isoDia()}"></div></div>
+    <label class="f">Descrição *</label><input class="i" id="ad-desc" maxlength="160" value="${esc(a ? a.desc : '')}" placeholder="Ex.: pintura da quadra poliesportiva">
+    <label class="f">Nº da proposta do aditivo</label><input class="i" id="ad-prop" maxlength="40" autocapitalize="characters" value="${esc(a ? a.prop || '' : '')}" placeholder="Ex.: BEO-2026-0000-A01 (opcional)">
+    <div class="orct" id="ad-calc"></div>
+    <p class="muted fnota">Se este aditivo já foi somado à mão no valor da obra, corrija o valor original em Editar para não contar duas vezes.</p>
+    <div class="acts">${a ? `<button class="btn red" onclick="excluirAditivo('${oid}','${aid}')">Excluir</button>` : ''}<span style="flex:1"></span><button class="btn lt" onclick="fecharModal()">Cancelar</button><button class="btn gold" onclick="salvarAditivo('${oid}','${aid || ''}')">Salvar aditivo</button></div></div>`);
+  adCalc(oid, aid || '');
+}
+function adCalc(oid, aid) {
+  const el = $('#ad-calc'), o = finObra(oid); if (!el || !o) return; const at = aid ? obraAdits(o).find(x => x.id === aid) : null, antes = obraValor(o) - (at ? aditV(at) : 0), v = aditV({ tipo: _adTipo, valor: numBR($('#ad-val').value) });
+  el.innerHTML = `<span>Valor da obra hoje${at ? ', sem este aditivo' : ''} <b>${brl(antes)}</b></span><span>Este aditivo <b>${vSin(v)}</b></span><span>Valor atualizado <b class="${antes + v < 0 ? 'neg' : ''}">${brl(antes + v)}</b></span>`;
+}
+function salvarAditivo(oid, aid) {
+  const o = finObra(oid), valor = numBR($('#ad-val').value), data = $('#ad-data').value, desc = $('#ad-desc').value.trim(); if (!o) return;
+  if (!(valor > 0)) return toast('Informe o valor do aditivo.'); if (!data) return toast('Informe a data da aprovação.'); if (!desc) return toast('Descreva o aditivo.');
+  let a = aid ? (o.aditivos || []).find(x => x.id === aid) : null; const resto = obraValor(o) - (a ? aditV(a) : 0);
+  if (resto + aditV({ tipo: _adTipo, valor }) < 0) return toast('A redução é maior que o valor da obra.', 4000);
+  o.aditivos = o.aditivos || [];
+  if (!a) { a = { id: novoId(), num: Math.max(0, ...o.aditivos.filter(x => !x.del).map(x => x.num || 0)) + 1, criado: agora(), por: agNome(agEuId()) || CFG.nome || '' }; o.aditivos.push(a); }
+  Object.assign(a, { tipo: _adTipo, valor, data, desc, prop: $('#ad-prop').value.trim().toUpperCase(), upd: agora() }); o.upd = agora();
+  finSalvar(); fecharModal(); render(); toast(`Aditivo ${String(a.num).padStart(2, '0')} salvo. Valor da obra: ${brl(obraValor(o))}.`, 4500);
+}
+function excluirAditivo(oid, aid) {
+  const o = finObra(oid), a = o && (o.aditivos || []).find(x => x.id === aid); if (!a || !confirm(`Excluir o aditivo ${String(a.num).padStart(2, '0')} de ${brl(a.valor)}? O valor da obra volta a ser calculado sem ele.`)) return;
+  a.del = true; a.upd = agora(); o.upd = agora(); finSalvar(); fecharModal(); render(); toast('Aditivo excluído.');
+}
 function obraNum(o, todos = finTodos()) {
   const lo = todos.filter(l => l.oid === o.id), orcL = o.orc || {}, real = {};
   Object.keys(LINHAS).forEach(k => { real[k] = soma(lo.filter(l => l.linha === k)); });
-  const R = soma(lo), V = +o.valor || 0, meta = o.meta === '' || o.meta == null ? metaGlobal() : +o.meta, imp = +o.imp || 0;
+  const R = soma(lo), V = obraValor(o), meta = o.meta === '' || o.meta == null ? metaGlobal() : +o.meta, imp = +o.imp || 0;
   // modelo atual: sem orçamento por linha. Teto de custos = venda − resultado líquido da meta
   // (inclui os impostos previstos, que ficam como "orçado" só na linha Impostos)
   const somaL = Object.keys(LINHAS).reduce((a, k) => a + (+orcL[k] || 0), 0), porMeta = !somaL, impPrev = V * imp / 100;
@@ -3747,7 +3801,7 @@ async function telaFinDre(app) {
    Resultado parcial = orçado − realizado − impostos. Sem previsão de gastos. */
 const RES_IMP = 15.5;
 function resObraNum(o, todos) {
-  const lo = todos.filter(l => l.oid === o.id), V = +o.valor || 0, real = soma(lo.filter(l => l.linha !== 'imp')), imp = V * RES_IMP / 100;
+  const lo = todos.filter(l => l.oid === o.id), V = obraValor(o), real = soma(lo.filter(l => l.linha !== 'imp')), imp = V * RES_IMP / 100;
   return { o, V, real, imp, res: V - real - imp };
 }
 async function telaFinRes(app) {
@@ -3763,10 +3817,10 @@ async function telaFinRes(app) {
     </div>
     <section class="fcard"><header><h3>Resumo por obra</h3></header>
       <div class="tbw"><table class="ft resob"><thead><tr><th>Obra</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Impostos (${pctBR(RES_IMP)})</th><th class="r">Resultado parcial</th></tr></thead><tbody>
-      ${xs.map(x => `<tr onclick="ir('/fin/obra/${x.o.id}')"><td><b>${esc(x.o.cod || '')} · ${esc(x.o.nome)}</b><small>${esc(x.o.cliente || '')}</small></td><td class="r">${brl(x.V)}</td><td class="r">${brl(x.real)}</td><td class="r">${brl(x.imp)}</td><td class="r${ng(x.res)}"><b>${dreV(x.res)}</b><small>${pc(x.res, x.V)}</small></td></tr>`).join('')}
+      ${xs.map(x => `<tr onclick="ir('/fin/obra/${x.o.id}')"><td><b>${esc(x.o.cod || '')} · ${esc(x.o.nome)}</b><small>${esc(x.o.cliente || '')}</small></td><td class="r">${brl(x.V)}${obraAditTot(x.o) ? `<small>aditivos ${vSin(obraAditTot(x.o))}</small>` : ''}</td><td class="r">${brl(x.real)}</td><td class="r">${brl(x.imp)}</td><td class="r${ng(x.res)}"><b>${dreV(x.res)}</b><small>${pc(x.res, x.V)}</small></td></tr>`).join('')}
       <tr class="tot"><td>Total das obras em andamento</td><td class="r">${brl(tot.V)}</td><td class="r">${brl(tot.real)}</td><td class="r">${brl(tot.imp)}</td><td class="r${ng(tot.res)}">${dreV(tot.res)}<small>${pc(tot.res, tot.V)}</small></td></tr>
       </tbody></table></div>
-      <p class="muted fnota">Orçado: valor da obra. Realizado: gastos já pagos e lançados (reembolsos, adiantamentos e contas pagas incluídos). Impostos: ${pctBR(RES_IMP)} do orçado. Resultado parcial: orçado − realizado − impostos. Toque na obra para ver os lançamentos.</p>
+      <p class="muted fnota">Orçado: valor da obra com os aditivos. Realizado: gastos já pagos e lançados (reembolsos, adiantamentos e contas pagas incluídos). Impostos: ${pctBR(RES_IMP)} do orçado. Resultado parcial: orçado − realizado − impostos. Toque na obra para ver os lançamentos.</p>
     </section>`
     : `<div class="vazio2"><b>Nenhuma obra em andamento.</b><span>As obras com situação "Em andamento" em Centros de custo aparecem aqui.</span></div>`) + `</div>`;
 }
@@ -3926,17 +3980,18 @@ function proxCodNota() {
 }
 const impPadrao = () => { const c = (FIN.obras || []).filter(o => !o.del && o.imp !== '' && o.imp != null).sort((a, b) => (b.criado || 0) - (a.criado || 0))[0]; return c ? +c.imp : ''; };
 const pctIn = v => v === '' || v == null ? '' : String(v).replace('.', ',');
+let _moAdit = 0;
 function modalObra(id) {
   const o = id ? finObra(id) : { cod: proxCodigo(), status: 'and', meta: '', imp: impPadrao(), codNota: proxCodNota() };
   const usados = new Set(finObras().filter(x => x.id !== id && x.uid).map(x => x.uid));
-  _moPropMan = !!o.proposta; _moAuto = '';
+  _moAdit = id ? obraAditTot(o) : 0; _moPropMan = !!o.proposta; _moAuto = '';
   modal(`<div class="modal fm"><h3>${id ? 'Editar obra' : 'Nova obra'} <span class="cod">${esc(o.cod)}</span></h3>
     <label class="f">Nome da obra *</label><input class="i" id="mo-nome" value="${esc(o.nome || '')}" placeholder="Ex.: Reforma pH Jockey" oninput="moNome()">
     <div class="row2"><div><label class="f">Proposta aprovada</label><input class="i" id="mo-prop" value="${esc(o.proposta || '')}" placeholder="preenchida pelo nome" oninput="_moPropMan=!!this.value.trim()"></div>
       <div><label class="f">Cliente / contratante</label><input class="i" id="mo-cli" value="${esc(o.cliente || '')}" placeholder="Ex.: Grupo Salta"></div></div>
     <label class="f">Situação</label><select class="i" id="mo-st">${Object.entries(OB_ST).map(([k, l]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <div class="row2"><div><label class="f">Início</label><input class="i" type="date" id="mo-ini" value="${esc(o.ini || '')}"></div><div><label class="f">Término previsto</label><input class="i" type="date" id="mo-fim" value="${esc(o.fim || '')}"></div></div>
-    <div class="fbox"><label class="f" style="margin-top:0">Valor da obra (venda) *</label><div class="money"><span>R$</span><input class="i" id="mo-val" inputmode="decimal" value="${valBR(o.valor)}" placeholder="0,00" oninput="moCalc()"></div>
+    <div class="fbox"><label class="f" style="margin-top:0">Valor original da obra (venda, sem aditivos) *</label><div class="money"><span>R$</span><input class="i" id="mo-val" inputmode="decimal" value="${valBR(o.valor)}" placeholder="0,00" oninput="moCalc()"></div>
       <div class="row2"><div><label class="f">Meta de resultado líquido (LL %)</label><input class="i" id="mo-meta" inputmode="decimal" value="${pctIn(o.meta)}" placeholder="padrão: ${pctBR(metaGlobal(), 0)}" oninput="moCalc()"></div>
         <div><label class="f">Previsão de impostos (%)</label><input class="i" id="mo-imp" inputmode="decimal" value="${pctIn(o.imp)}" placeholder="Ex.: 13,33" oninput="moCalc()"></div></div>
       <div class="orct" id="mo-calc"></div></div>
@@ -3948,9 +4003,9 @@ function modalObra(id) {
 }
 function moCalc() {
   const el = $('#mo-calc'); if (!el) return;
-  const V = numBR($('#mo-val').value), mt = $('#mo-meta').value.trim(), meta = mt === '' ? metaGlobal() : numBR(mt), imp = numBR($('#mo-imp').value);
+  const V = numBR($('#mo-val').value) + _moAdit, mt = $('#mo-meta').value.trim(), meta = mt === '' ? metaGlobal() : numBR(mt), imp = numBR($('#mo-imp').value);
   const I = V * imp / 100, L = V * meta / 100, T = V - I - L;
-  el.innerHTML = `<span>Impostos previstos <b>${brl(I)}</b></span><span>Resultado líquido na meta <b>${brl(L)}</b></span><span>Teto para os custos da obra <b class="${V && T < 0 ? 'neg' : ''}">${V ? brl(T) : '—'}</b></span>`;
+  el.innerHTML = (_moAdit ? `<span>Valor com os aditivos <b>${brl(V)}</b></span>` : '') + `<span>Impostos previstos <b>${brl(I)}</b></span><span>Resultado líquido na meta <b>${brl(L)}</b></span><span>Teto para os custos da obra <b class="${V && T < 0 ? 'neg' : ''}">${V ? brl(T) : '—'}</b></span>`;
 }
 function salvarObra(id) {
   const nome = $('#mo-nome').value.trim(); if (!nome) return toast('Informe o nome da obra.');
@@ -3978,6 +4033,7 @@ function unirObra(id, dest) {
   for (const k of ['lanc', 'contratos', 'receb', 'boletos']) (FIN[k] || []).forEach(x => { if (x.oid === id) { x.oid = dest; x.upd = t; n++; } });
   for (const f of ['uid', 'proposta', 'cliente', 'codNota', 'ini', 'fim', 'valor', 'meta', 'imp']) if ((d[f] === '' || d[f] == null || d[f] === 0) && o[f] !== '' && o[f] != null) d[f] = o[f]; // completa o que faltar na que fica
   if (o.obs && !String(d.obs || '').includes(o.obs)) d.obs = [d.obs, o.obs].filter(Boolean).join('\n');
+  if ((o.aditivos || []).length) { let k = Math.max(0, ...obraAdits(d).map(a => a.num || 0)); d.aditivos = [...(d.aditivos || []), ...o.aditivos.map(a => ({ ...a, num: a.del ? a.num : ++k, upd: t }))]; }
   d.upd = t; o.del = true; o.unidaEm = dest; o.upd = t;
   let m = 0; for (const k of ['reembolsos', 'cpag']) (S[k] || []).forEach(r => { if (r.ccId === id) { r.ccId = dest; r.upd = t; m++; } });
   if (m) salvar();
@@ -3998,10 +4054,11 @@ async function telaFinObra(app, id) {
     <div class="fk">
       <div class="fkc fh"><small>Resultado projetado</small><b>${brl(n.resProj)}</b><span>Margem ${pctBR(n.margProj)} · meta ${pctBR(n.meta, 0)}</span>
         <div class="mt"><span style="width:${n.V ? Math.max(0, Math.min(100, (n.margProj || 0) / Math.max(n.meta, 1) * 100)) : 0}%"></span><i style="left:100%"></i></div><em class="${s.k === 'ok' ? 'ok' : 'nok'}">${s.i} ${s.t}</em></div>
-      <div class="fkc"><small>Valor da obra</small><b>${brl(n.V)}</b><span>${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
+      <div class="fkc"><small>Valor da obra</small><b>${brl(n.V)}</b><span>${obraAdits(o).length ? `Original ${brl(o.valor)} · aditivos ${vSin(obraAditTot(o))}<br>` : ''}${n.porMeta ? `Meta LL ${pctBR(n.meta, 0)} · impostos ${n.imp ? pctBR(n.imp, 2) : 'não informados'}` : `Margem prevista no orçamento ${pctBR(n.margPrev)}`}</span></div>
       <div class="fkc"><small>Custo realizado</small><b>${brl(n.R)}</b><span>${n.O ? `${pctBR(n.consumo, 0)} de ${brl(n.O)} ${n.porMeta ? 'do teto' : 'orçado'}` : n.porMeta ? 'informe o valor da obra' : 'sem orçamento'}${n.aPagar ? ` · ${brl(n.aPagar)} a pagar` : ''}</span></div>
       <div class="fkc"><small>Avanço físico</small><b>${n.av == null ? '—' : pctBR(n.av, 0)}</b><span>${o.uid ? esc(nomeUnidade(o.uid)) : 'fora do acompanhamento de campo'}</span></div>
     </div>
+    ${secAditivos(o)}
     ${n.porMeta ? blocoTeto(o, n) : `<div class="fgrid">
       <section class="fcard"><header><h3>Orçado × realizado por linha</h3></header>${graficoLinhas(n.orc, n.real)}</section>
       <section class="fcard"><header><h3>Desvios por linha</h3></header><div class="tbw"><table class="ft"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">%</th></tr></thead><tbody>
@@ -4022,7 +4079,7 @@ function blocoTeto(o, n) {
   const cmp = (t, prev, real) => `<tr class="nl"><td>${t}</td><td class="r">${prev ? brl(prev) : '—'}</td><td class="r">${brl(real)}</td><td class="r ${prev && real > prev + 0.005 ? 'neg' : ''}">${prev ? pctBR(real / prev * 100, 0) : '—'}</td></tr>`;
   return `<div class="fgrid">
     <section class="fcard"><header><h3>Teto de custos para a meta</h3></header><div class="tbw"><table class="ft"><tbody>
-      ${lin('Valor da obra (venda)', brl(n.V))}
+      ${obraAdits(o).length ? lin('Valor original', brl(o.valor)) + lin('(+) Aditivos', vSin(obraAditTot(o))) : ''}${lin(obraAdits(o).length ? '(=) Valor atualizado da obra' : 'Valor da obra (venda)', brl(n.V))}
       ${lin(`(−) Impostos previstos${n.imp ? ` · ${pctBR(n.imp, 2)}` : ''}`, n.imp ? brl(n.impPrev) : '<span class="muted">não informados</span>')}
       ${lin(`(−) Resultado líquido da meta · ${pctBR(n.meta, 0)}`, brl(L))}
       ${lin('(=) Teto de custos diretos', brl(n.tetoDir), 'tot')}</tbody></table></div>
@@ -4559,7 +4616,7 @@ function rankObras(r) {
     }
     const cli = _nPal(o.cliente || (u && u.contratante) || ''); const cliOk = toma.length && cli.some(w => toma.includes(w));
     if (cliOk) { pts += 8; mot.push('mesmo cliente'); } else if (toma.length && cli.length) pts -= 25; // cliente diferente do tomador: quase certeza que não é
-    if (r.valor && +o.valor && Math.abs(+o.valor - r.valor) < 0.01) { pts += 6; mot.push('mesmo valor da obra'); }
+    if (r.valor && [+o.valor, obraValor(o), ...obraAdits(o).map(aditV)].some(v => v > 0 && Math.abs(v - r.valor) < 0.01)) { pts += 6; mot.push('mesmo valor da obra'); }
     return { o, pts, mot };
   }).filter(x => x.pts > 0).sort((a, b) => b.pts - a.pts);
   return out;
@@ -4778,6 +4835,7 @@ async function relFin(app) {
     <div class="rsec">Orçado × realizado por centro de custo (acumulado da obra até hoje)</div>
     ${porObra.length ? `<table class="rt"><thead><tr><th>Centro de custo</th><th class="r">Valor da obra</th><th class="r">Orçado</th><th class="r">Realizado</th><th class="r">Desvio</th><th class="r">No período</th><th class="r">Margem proj.</th></tr></thead><tbody>
       ${porObra.map(({ o, n, lp }) => `<tr><td><b>${esc(o.cod)}</b> ${esc(o.nome)}</td><td class="r">${brl(n.V)}</td><td class="r">${brl(n.O)}</td><td class="r">${brl(n.R)}</td><td class="r" style="${n.O && n.R > n.O ? 'color:#b23b3b;font-weight:bold' : ''}">${n.O ? `${n.R - n.O > 0 ? '+' : ''}${brl(n.R - n.O)}` : '—'}</td><td class="r">${brl(soma(lp))}</td><td class="r">${pctBR(n.margProj)} <span style="color:#6b6e80;font-size:7.5pt">(meta ${pctBR(n.meta, 0)})</span></td></tr>`).join('')}</tbody></table>` : '<p style="color:#6b6e80">Nenhuma obra com lançamentos no período.</p>'}
+    ${(() => { const as = porObra.flatMap(({ o }) => obraAdits(o).map(a => ({ o, a }))); return as.length ? `<div class="rsec">Aditivos (já somados ao valor da obra)</div><table class="rt"><thead><tr><th>Centro de custo</th><th>Aditivo</th><th>Data</th><th>Proposta</th><th>Descrição</th><th class="r">Valor</th></tr></thead><tbody>${as.map(({ o, a }) => `<tr><td><b>${esc(o.cod)}</b> ${esc(o.nome)}</td><td>${String(a.num).padStart(2, '0')}</td><td>${fmtD(a.data)}</td><td>${esc(a.prop || '—')}</td><td>${esc(a.desc || '')}</td><td class="r">${vSin(aditV(a))}</td></tr>`).join('')}</tbody></table>` : ''; })()}
     <div class="rsec">Desvios por linha de orçamento${o1 ? '' : ' (todas as obras)'}</div>
     <table class="rt"><thead><tr><th>Linha</th><th class="r">Orçado</th><th class="r">Realizado (acumulado)</th><th class="r">Desvio</th><th class="r">Consumo</th><th class="r">No período</th></tr></thead><tbody>
       ${Object.entries(LINHAS).map(([k, l]) => { const ob = porObra.reduce((a, x) => a + (+x.n.orc[k] || 0), 0), r = porObra.reduce((a, x) => a + x.n.real[k], 0); return `<tr><td>${l}</td><td class="r">${brl(ob)}</td><td class="r">${brl(r)}</td><td class="r" style="${ob && r > ob ? 'color:#b23b3b;font-weight:bold' : ''}">${ob ? `${r - ob > 0 ? '+' : ''}${brl(r - ob)}` : '—'}</td><td class="r">${ob ? pctBR(r / ob * 100, 0) : '—'}</td><td class="r">${brl(tl(k))}</td></tr>`; }).join('')}</tbody></table>
