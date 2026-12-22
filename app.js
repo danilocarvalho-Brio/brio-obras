@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.32.0';
+const APP_VERSAO = '3.33.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1911,6 +1911,21 @@ const CATS_CURTO = { ali: 'Alimentação', desl: 'Desloc./combust.', frete: 'Fre
 /* adiantamentos (pedido do usuário, 14/12/2026): passagem ou salário, pedidos pela mesma tela do reembolso. O de salário é pago na sexta-feira da semana,
    com pedido feito no mínimo 2 dias antes; não entram como custo da obra (são descontados do salário/folha). */
 const CATS_ADI = ['adpass', 'adsal'], rbAdi = r => CATS_ADI.includes(r && r.cat);
+/* v3.33 (decisão do usuário, 22/12/2026): a LINHA DE ORÇAMENTO que a pessoa escolhe no pedido é a linha em que ele entra nos Lançamentos.
+   Vale para reembolsos (r.linha) e contas a pagar. Pedidos anteriores, sem linha escolhida: vale o tipo de custo marcado. */
+const RB_LINHA = { mat: 'mat', mo: 'mo', ali: 'rb', frete: 'rb', desl: 'adm', adpass: 'adm', adsal: 'adm' };
+const pedLinha = (r, cp) => LINHAS[r.linha] ? r.linha : cp ? 'mat' : RB_LINHA[r.cat] || 'rb';
+const linhasPedido = cp => Object.entries(LINHAS).filter(([k]) => cp ? k !== 'rb' && (k !== 'imp' || ehAdmin()) : k !== 'imp');
+let _pedLinha = '';
+function pedLinhaSel(k) { _pedLinha = k; document.querySelectorAll('.pedl .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); }
+const pedLinhaChips = (cp, dis) => `<label class="f">Linha de orçamento *</label><div class="chips pedl">${linhasPedido(cp).map(([k, l]) => `<button type="button" class="chip ${_pedLinha === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="pedLinhaSel('${k}')">${l}</button>`).join('')}</div><p class="muted" style="margin:4px 0 0;font-size:12.5px">O gasto entra nesta linha no financeiro da obra.</p>`;
+/* a administração corrige a linha a qualquer momento, mesmo depois de pago */
+const pedLinhaAdm = (r, cp) => !ehAdmin() ? '' : `<label class="f">Linha de orçamento</label><select class="i" onchange="pedLinhaMudar('${r.id}',${cp ? 1 : 0},this.value)">${linhasPedido(cp).concat(linhasPedido(cp).some(([k]) => k === pedLinha(r, cp)) ? [] : [[pedLinha(r, cp), LINHAS[pedLinha(r, cp)]]]).map(([k, l]) => `<option value="${k}" ${pedLinha(r, cp) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+function pedLinhaMudar(id, cp, k) {
+  const r = ((cp ? S.cpag : S.reembolsos) || []).find(x => x.id === id); if (!r || !ehAdmin() || !LINHAS[k] || pedLinha(r, cp) === k) return;
+  (r.hist = r.hist || []).push({ ts: agora(), txt: `Linha de orçamento: ${LINHAS[pedLinha(r, cp)]} → ${LINHAS[k]}` });
+  r.linha = k; tocar(r); salvar(); render(); toast(`${r.num} agora está em ${LINHAS[k]}.`);
+}
 const dowIso = iso => new Date(iso + 'T12:00:00').getDay();
 const sextaAdi = (base = isoDia()) => { let n = (5 - dowIso(base) + 7) % 7; if (n < 2) n += 7; return somaDias(base, n); }; // 1ª sexta com 2 dias de antecedência
 const AVISO_ADSAL = () => `O adiantamento de salário é pago na <b>sexta-feira</b> da semana e precisa ser pedido com no mínimo <b>2 dias de antecedência</b> (até quarta-feira). Pedido feito hoje: pago na sexta <b>${fmtD(sextaAdi())}</b>.`;
@@ -2534,7 +2549,7 @@ function rbLinha(r, admin) {
   return `<div class="rb rb-${r.status}" onclick="${admin && !meu ? `verReembolso('${r.id}')` : `modalReembolso('${r.id}')`}">
     <div class="rbv"><b>${brl(r.valor)}</b><small>${fmtD(r.data)}</small></div>
     <div class="rbc"><b>${esc(r.desc || CATS[r.cat])}</b>
-      <div class="muted"><span class="ctag">${esc(CATS_CURTO[r.cat] || '')}</span> ${esc(rbCCNome(r))} · ${esc(r.num)}${r.fornNome ? ` · ${esc(r.fornNome)}${r.fornNovo ? ' <span class="ctag">fornecedor novo</span>' : ''}` : ''}${admin ? ` · ${esc(r.pessoaNome || nomePessoa(r.pessoaId))}${r.adm ? ' <span class="ctag">administração</span>' : ''}` : ''}</div>
+      <div class="muted"><span class="ctag">${esc(CATS_CURTO[r.cat] || '')}</span>${LINHAS[pedLinha(r)] !== CATS_CURTO[r.cat] ? ` <span class="ctag">${LINHAS[pedLinha(r)]}</span>` : ''} ${esc(rbCCNome(r))} · ${esc(r.num)}${r.fornNome ? ` · ${esc(r.fornNome)}${r.fornNovo ? ' <span class="ctag">fornecedor novo</span>' : ''}` : ''}${admin ? ` · ${esc(r.pessoaNome || nomePessoa(r.pessoaId))}${r.adm ? ' <span class="ctag">administração</span>' : ''}` : ''}</div>
       ${r.status === 'rec' && r.motivo ? `<div class="nc-badge" style="font-size:13px">Motivo: ${esc(r.motivo)}</div>` : ''}${r.status === 'rec' && !admin ? '<div class="rbaj">Toque para ajustar e reenviar ›</div>' : ''}${r.status === 'pend' && r.motivoAnt && admin ? `<div class="muted" style="font-size:12.5px">Reenviado após recusa (${esc(r.motivoAnt)})</div>` : ''}</div>
     <div class="rba">${rbTag(r)}${r.fotoId ? `<button class="chip" onclick="event.stopPropagation();verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : '<span class="muted">sem comprovante</span>'}${acoes ? `<div class="rbb">${acoes}</div>` : ''}</div>
   </div>`;
@@ -2571,7 +2586,7 @@ const rbBotoes = () => `<button class="btn" onclick="cpNova()">${ICO.doc} Conta 
 function modalReembolso(id, tipo) {
   if (ehAdmin() && !id && !CFG.agEu) return quemAparelhoModal(() => modalReembolso('', tipo)); // o pedido sai no nome de quem usa o aparelho (pedido do usuário, 14/12/2026)
   const r = id ? rbs().find(x => x.id === id) : null; const pode = !r || r.status === 'pend' || (r.status === 'rec' && (!ehAdmin() || r.adm)); const dis = pode ? '' : 'disabled';
-  const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _rbFoto = null;
+  const us = unidadesOrdenadas(); _rbCat = r ? r.cat : ''; _pedLinha = r ? pedLinha(r) : ''; _rbFoto = null;
   if (!us.length) return toast('Sincronize primeiro para receber as suas obras.');
   const escr = ehAdmin() && !r ? rbPessoasEscr() : null, meId = agEuId();
   const cs = rbCentros(), rk = r ? rbCCKey(r) : '', fl = fornLista(), fn = (r && r.fornNovo) || {};
@@ -2587,7 +2602,7 @@ function modalReembolso(id, tipo) {
     <div class="row2"><div><label class="f" id="rb-data-l">${tp === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor'}</label><input class="i" type="date" id="rb-data" value="${r ? r.data : isoDia()}" ${tp === 'reemb' ? `max="${isoDia()}"` : ''} ${dis}></div>
     <div><label class="f">Valor (R$)</label><input class="i" id="rb-valor" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div></div>
     <div id="rb-cc-box"><label class="f" id="rb-cc-l">${tp !== 'reemb' ? (ehAdmin() ? 'Obra (opcional)' : 'Obra')  : 'Centro de custo (obra)'}</label><select class="i" id="rb-uid" ${dis}>${cs.length > 1 && !r ? '<option value="">Escolha o centro de custo…</option>' : ''}${cs.map(c => `<option value="${esc(c.v)}" ${rk === c.v ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
-    <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div></div>
+    <div id="rb-cats-box" ${mostra(tp === 'reemb')}><label class="f">Tipo de custo</label><div class="chips rbcats">${Object.entries(CATS).filter(([k]) => !CATS_ADI.includes(k)).map(([k, l]) => `<button type="button" class="chip ${_rbCat === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="rbCat('${k}')">${l}</button>`).join('')}</div>${pedLinhaChips(false, dis)}</div>
     <div id="rb-forn-box" ${mostra(_rbCat === 'mat')}>
       ${r ? '' : `<div class="card" style="margin:8px 0;padding:10px 12px;background:#fbf8f2;border-color:#b1822a"><b>Material: você já pagou do seu bolso?</b> Então é reembolso, siga aqui.<br>Se a Brio ainda vai pagar o fornecedor (boleto, PIX, nota faturada), é <b>Conta a pagar</b>. <button type="button" class="btn sm" style="margin-top:6px" onclick="cpNova()">${ICO.doc} Lançar como conta a pagar</button></div>`}
       <label class="f">Fornecedor do material *</label><select class="i" id="rb-forn" ${dis} onchange="$('#rb-fnovo').style.display=this.value==='novo'?'':'none'">
@@ -2613,14 +2628,14 @@ function rbAvisarEscr(r) { const top = S.aviso && S.aviso.topico; if (!top || !n
   fetch('https://ntfy.sh/' + encodeURIComponent(top), { method: 'POST', body: `${r.pessoaNome} registrou o pedido de reembolso ${r.num} (${rbCCNome(r)}) para aprovação.`, headers: { Title: 'Brio - novo pedido de reembolso', Tags: 'receipt', Click: 'https://danilocarvalho-brio.github.io/brio-obras/#/fin/reemb' } }).then(x => { if (x.ok) { r.avisado = true; } }).catch(() => {}); }
 function rbTipo(t) {
   document.querySelectorAll('.rbtipos .chip').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  _rbCat = t === 'reemb' ? '' : t; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.remove('on'));
+  _rbCat = t === 'reemb' ? '' : t; pedLinhaSel(''); document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.remove('on'));
   const sh = (s, v) => { const e = $(s); if (e) e.style.display = v ? '' : 'none'; };
   sh('#rb-cats-box', t === 'reemb'); sh('#rb-forn-box', false); sh('#rb-cc-box', true); sh('#rb-adsal-aviso', t === 'adsal');
   $('#rb-cc-l').textContent = t !== 'reemb' ? (ehAdmin() ? 'Obra (opcional)' : 'Obra') : 'Centro de custo (obra)'; $('#rb-data-l').textContent = t === 'reemb' ? 'Data do gasto' : 'Data em que precisa do valor';
   const dt = $('#rb-data'); if (t === 'reemb') { dt.max = isoDia(); dt.min = ''; if (dt.value > isoDia()) dt.value = isoDia(); } else { dt.max = ''; if (t === 'adsal') { dt.min = sextaAdi(); dt.value = sextaAdi(); } else dt.min = isoDia(); }
   $('#rb-desc').placeholder = t === 'reemb' ? 'Ex.: almoço da equipe · Uber até a obra · frete de areia' : 'Ex.: passagem da semana · adiantamento quinzenal';
 }
-function rbCat(k) { _rbCat = k; document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); const fb = $('#rb-forn-box'); if (fb) fb.style.display = k === 'mat' ? '' : 'none'; } // fornecedor só para material
+function rbCat(k) { _rbCat = k; pedLinhaSel(RB_LINHA[k] || ''); /* sugere a linha; a pessoa pode trocar */ document.querySelectorAll('.rbcats .chip').forEach(b => b.classList.toggle('on', b.dataset.k === k)); const fb = $('#rb-forn-box'); if (fb) fb.style.display = k === 'mat' ? '' : 'none'; } // fornecedor só para material
 async function rbFotoSel(file) {
   if (!file) return; const el = $('#rb-prev'); el.textContent = 'Processando a foto…';
   try { _rbFoto = await processarFoto(file, `${fmtDH(new Date().toISOString())}  ·  Comprovante de reembolso`); el.innerHTML = `<img src="${urlDe(_rbFoto.thumb)}" style="max-height:120px;border-radius:8px;display:block"> Comprovante pronto para enviar.`; }
@@ -2632,7 +2647,7 @@ async function rbSalvar(id) {
   if (!data) return toast(adi ? 'Informe a data em que precisa do valor.' : 'Informe a data do gasto.');
   if (!(valor > 0)) return toast('Informe o valor (ex.: 30,00).');
   if (!sel && (!adi || !ehAdmin())) return toast(adi ? 'Escolha a obra: o adiantamento entra como custo dela.' : 'Escolha o centro de custo.'); // v3.27.5: adiantamento da equipe é custo de obra
-  if (!_rbCat) return toast('Escolha o tipo de custo.');
+  if (!_rbCat) return toast('Escolha o tipo de custo.'); if (!adi && !_pedLinha) return toast('Escolha a linha de orçamento.');
   if (!adi && data > isoDia()) return toast('A data do gasto não pode ser no futuro.');
   if (_rbCat === 'adsal' && !(r00 && r00.data === data) && (dowIso(data) !== 5 || data < sextaAdi())) return toast(`Adiantamento de salário é pago só na sexta-feira, pedido com 2 dias de antecedência. A próxima data possível é ${fmtD(sextaAdi())}.`, 5000);
   if (_rbCat === 'adpass' && data < isoDia() && !(r00 && r00.data === data)) return toast('A data do adiantamento não pode ser no passado.');
@@ -2664,7 +2679,7 @@ async function rbSalvar(id) {
     S.reembolsos.push(r);
   } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustado e reenviado para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
   else r.hist.push({ ts: agora(), txt: 'Pedido corrigido' });
-  Object.assign(r, { data, uid, ccId, cat: _rbCat, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
+  Object.assign(r, { data, uid, ccId, cat: _rbCat, linha: adi ? (r.cat === _rbCat && r.linha) || 'adm' : _pedLinha, desc, valor, fornId: forn.fornId, fornNome: forn.fornNome });
   if (forn.fornNovo) r.fornNovo = forn.fornNovo; else delete r.fornNovo;
   if (_rbFoto) {
     if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
@@ -2691,7 +2706,7 @@ function verReembolso(id) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
   modal(`<div class="modal"><h3>Reembolso ${esc(r.num)} · ${brl(r.valor)}</h3><p>${rbTag(r)}</p>
     <div class="card" style="margin:10px 0"><b>${esc(r.desc || CATS[r.cat])}</b><div class="muted">${fmtD(r.data)} · ${esc(CATS[r.cat])} · centro de custo <b>${esc(rbCCNome(r))}</b>${r.fornNome ? `<br>Fornecedor: <b>${esc(r.fornNome)}</b>${r.fornNovo ? ` (novo · CNPJ ${esc(r.fornNovo.doc)} · ${esc(r.fornNovo.tel)}${r.fornNovo.email ? ' · ' + esc(r.fornNovo.email) : ''} · resp. ${esc(r.fornNovo.resp)})` : ''}` : ''}<br>Pedido por ${esc(r.pessoaNome || nomePessoa(r.pessoaId))} em ${fmtTs(r.criado)}${r.motivo ? `<br>Motivo da recusa: ${esc(r.motivo)}` : ''}</div></div>
-    <div class="card hist" style="margin:0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
+    ${pedLinhaAdm(r, false)}<div class="card hist" style="margin:10px 0 0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
     <div class="acts">${r.fotoId ? `<button class="btn lt" onclick="verComprovante('${r.id}')">${ICO.img} Comprovante</button>` : ''}<span style="flex:1"></span><button class="btn" onclick="fecharModal()">Fechar</button></div></div>`);
 }
 const ST_ACAO = { apr: 'Aprovado', rec: 'Recusado', pago: 'Pago', pend: 'Voltou para análise' };
@@ -2940,7 +2955,7 @@ async function finSincronizar(manual) {
       catch (e) { if (!e.conf || tent === 2) throw e; }
     }
     _finSync.ult = agora(); if (manual) toast('Financeiro sincronizado (criptografado).');
-    try { finUnirRepetidos(); rbImportarForn(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
+    try { finUnirRepetidos(); rbImportarForn(); finCentrosFaltando(); ccPublicar(); } catch (e) { log('Centros de custo: ' + e.message); }
   } catch (e) { _finSync.erro = e.message; log('Financeiro: ' + e.message); if (manual) toast('Financeiro: ' + e.message, 4500); }
   _finSync.rodando = false; finSelo();
 }
@@ -3048,20 +3063,31 @@ const finContratos = () => (FIN.contratos || []).filter(c => !c.del);
 const pagosContrato = c => finLancs().filter(l => l.pid === c.pid && l.oid === c.oid).sort((a, b) => a.data.localeCompare(b.data));
 const finObra = id => (FIN.obras || []).find(o => o.id === id);
 const finLancs = () => (FIN.lanc || []).filter(l => !l.del);
+/* v3.33: obra do acompanhamento com pedido da equipe e SEM centro de custo no financeiro (os gastos dela caíam em custos fixos da Brio):
+   cria o centro sozinho, já ligado à obra, sem valor (o financeiro completa). Id fixo por obra: dois aparelhos não criam repetido.
+   Só roda depois de sincronizar com a nuvem, e nunca recria um centro que alguém excluiu. */
+function finCentrosFaltando() {
+  if (!finAberto() || !ehAdmin()) return 0; let n = 0; FIN.obras = FIN.obras || [];
+  new Set([...rbs(), ...(S.cpag || []).filter(r => !r.del)].filter(r => r.uid && !(r.ccId && finObra(r.ccId))).map(r => r.uid)).forEach(uid => {
+    const u = unidade(uid); if (!u || FIN.obras.some(o => o.uid === uid || o.id === 'cc-' + uid)) return;
+    FIN.obras.push({ id: 'cc-' + uid, cod: proxCodigo(), nome: u.nome, cliente: '', proposta: String(u.proposta || '').toUpperCase(), status: 'and', uid, ini: '', fim: '', valor: 0, orc: {}, meta: '', imp: impPadrao(), codNota: proxCodNota(), obs: 'Criado pelo app: a obra tinha pedidos da equipe e não tinha centro de custo. Informar o valor da obra.', criado: agora(), upd: agora() }); n++;
+  });
+  if (n) { finSalvar(); toast(`${n} centro(s) de custo criado(s) para obra que ainda não tinha. Informe o valor da obra.`, 5000); if (location.hash.startsWith('#/fin') && !$('#modal-root').innerHTML) render(); }
+  return n;
+}
 function finRbAuto() { // v3.27.1: TUDO que foi aprovado/pago em Solicitações (reembolsos, adiantamentos) e em Contas a pagar entra sozinho nos lançamentos
   const map = {}; finObras().forEach(o => { if (o.uid) map[o.uid] = o.id; });
   const oidDe = r => r.ccId && finObra(r.ccId) && !finObra(r.ccId).del ? r.ccId : map[r.uid] || ''; // v3.17: o centro de custo escolhido no pedido vale primeiro
   const est = finEst() ? EST_ID : '', quem = r => r.pessoaNome || nomePessoa(r.pessoaId), ok = r => r.status === 'pago'; // v3.27.2: só o que já foi PAGO (pedido do usuário)
   const rb = rbs().filter(ok).map(r => {
-    let oid = oidDe(r), linha = 'rb';
+    let oid = oidDe(r), linha = pedLinha(r); // v3.33: a linha escolhida no pedido
     if (!oid) { const pe = (S.equipe || []).find(e => e.id === r.pessoaId), us = (pe && pe.unidades) || []; if (us.length === 1) oid = map[us[0]] || ''; } // v3.27.5: pedido sem obra de quem acompanha UMA obra = custo dessa obra
-    if (['adsal', 'adpass', 'desl'].includes(r.cat)) linha = 'adm'; // v3.27.4 (decisão do usuário): adiantamento de salário/passagem e deslocamento/combustível = ADMINISTRATIVO da obra
     if (r.cat === 'adsal' && !oid && est) { oid = est; linha = 'pes'; } // adiantamento conta como custo da OBRA (decisão do usuário, 15/12/2026); salário sem obra vai para Pessoal
     else if (!oid && est) { oid = est; linha = 'out'; } // pedido sem obra: custos fixos · Outros
     return { id: 'rb-' + r.id, auto: 'rb', data: r.pagoEm || r.data, oid, linha, desc: `${r.num} · ${CATS[r.cat] || ''}${r.desc ? ' · ' + r.desc : ''}${r.fornNome ? ' · ' + r.fornNome : ''} · ${quem(r)}`, forn: r.fornNome || quem(r), valor: +r.valor || 0, pago: r.status === 'pago' };
   });
   const cp = (S.cpag || []).filter(r => !r.del && ok(r)).map(r => {
-    let oid = oidDe(r), linha = 'mat';
+    let oid = oidDe(r), linha = pedLinha(r, true);
     if (!oid && est) { oid = est; linha = 'out'; }
     return { id: 'cp-' + r.id, auto: 'cp', data: r.pagoEm || r.data || r.venc || isoDia(), oid, linha, desc: `${r.num} · ${(typeof CP_FORMAS !== 'undefined' && CP_FORMAS[r.forma]) || r.forma || ''}${r.desc ? ' · ' + r.desc : ''} · ${quem(r)}`, forn: r.forn || quem(r), doc: r.nf || '', valor: +r.valor || 0, pago: r.status === 'pago' };
   });
@@ -4011,7 +4037,7 @@ function blocoTeto(o, n) {
 function tabelaLanc(ls, comObra = true) {
   if (!ls.length) return '<p class="muted">Nenhum lançamento.</p>';
   return `<div class="tbw"><table class="ft fl"><thead><tr><th>Data</th>${comObra ? '<th>Centro de custo</th>' : ''}<th>Linha</th><th>Descrição</th><th>Fornecedor</th><th class="r">Valor</th><th></th></tr></thead><tbody>
-    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta paga' : 'Solicitação paga'} — vem automático (Solicitações / Contas a pagar). Para mudar, altere o pedido." onclick="ir('/${l.auto === 'cp' ? 'pagar' : 'reemb'}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? `<span class="pg1">pago</span><small style="display:block;color:#6b6e80">via ${l.auto === 'cp' ? 'contas a pagar' : 'solicitações'}</small>` : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
+    ${ls.map(l => { const o = finObra(l.oid); return `<tr ${l.auto ? `class="auto" title="${l.auto === 'cp' ? 'Conta paga' : 'Solicitação paga'} — vem automático (Solicitações / Contas a pagar). Toque para ver o pedido ou trocar a linha." onclick="${l.auto === 'cp' ? 'cpVer' : 'verReembolso'}('${esc(l.id.slice(3))}')"` : `onclick="modalLanc('${l.id}')"`}><td class="nw">${fmtD(l.data)}</td>${comObra ? `<td><span class="cod">${esc(o ? o.cod : '—')}</span> ${esc(o ? o.nome : '')}</td>` : ''}<td><span class="ltag">${nomeLinha(l.linha)}</span></td><td>${esc(l.desc || '')}${l.doc ? `<small>Doc. ${esc(l.doc)}</small>` : ''}</td><td>${esc(l.forn || '')}</td><td class="r nw"><b>${brl(l.valor)}</b></td><td class="nw">${l.auto ? `<span class="pg1">pago</span><small style="display:block;color:#6b6e80">via ${l.auto === 'cp' ? 'contas a pagar' : 'solicitações'}</small>` : l.pago ? '<span class="pg1">pago</span>' : '<span class="pg2">a pagar</span>'}</td></tr>`; }).join('')}
     <tr class="tot"><td colspan="${comObra ? 5 : 4}">Total · ${ls.length} lançamento(s)</td><td class="r nw">${brl(soma(ls))}</td><td></td></tr></tbody></table></div>`;
 }
 async function telaFinLanc(app) {
@@ -5917,7 +5943,7 @@ function cpLinha(r) {
   return `<div class="rb rb-${r.status}" onclick="${adm ? `cpVer('${r.id}')` : `cpModal('${r.id}')`}">
     <div class="rbv"><b>${brl(r.valor)}</b><small>${cpVence(r)}</small></div>
     <div class="rbc"><b>${esc(r.forn || r.desc || 'Conta a pagar')}</b>
-      <div class="muted"><span class="ctag">${CP_FORMAS[r.forma] || ''}${r.forma === 'faturado' && r.prazo ? ' ' + r.prazo + ' dias' : ''}</span> ${esc(rbCCNome(r))} · ${esc(r.num)}${r.nf ? ' · NF ' + esc(r.nf) : ''}${adm ? ' · ' + esc(r.pessoaNome || '') : ''}</div>
+      <div class="muted"><span class="ctag">${CP_FORMAS[r.forma] || ''}${r.forma === 'faturado' && r.prazo ? ' ' + r.prazo + ' dias' : ''}</span> <span class="ctag">${LINHAS[pedLinha(r, true)]}</span> ${esc(rbCCNome(r))} · ${esc(r.num)}${r.nf ? ' · NF ' + esc(r.nf) : ''}${adm ? ' · ' + esc(r.pessoaNome || '') : ''}</div>
       ${r.desc && r.forn ? `<div class="muted" style="font-size:12.5px">${esc(r.desc)}</div>` : ''}
       ${r.status === 'rec' && r.motivo ? `<div class="nc-badge" style="font-size:13px">Motivo: ${esc(r.motivo)}</div>` : ''}</div>
     <div class="rba">${cpTag(r)}${adm && (r.status === 'pend' || r.status === 'apr') && (r.bol || r.pix) ? `<button class="chip" onclick="event.stopPropagation();${r.bol ? `copiarLinha('${esc(String(r.bol).replace(/\D/g, ''))}')` : `copiar('${esc(r.pix)}')`}">${r.bol ? 'Copiar código' : 'Copiar PIX'}</button>` : ''}</div>
@@ -5928,7 +5954,7 @@ function cpModal(id) {
   const r = id ? (S.cpag || []).find(x => x.id === id) : null, pode = !r || r.status === 'pend' || r.status === 'rec' || ehAdmin(), dis = pode ? '' : 'disabled';
   const cs = rbCentros(), rk = r ? rbCCKey(r) : ''; if (r && !cs.some(c => c.v === rk)) cs.push({ v: rk, nome: rbCCNome(r) });
   if (!cs.length) return toast('Sincronize primeiro para receber as suas obras.');
-  _cpForma = r ? r.forma : ''; _cpFoto = null; const fl = fornLista();
+  _cpForma = r ? r.forma : ''; _pedLinha = r ? pedLinha(r, true) : ''; _cpFoto = null; const fl = fornLista();
   modal(`<div class="modal"><h3>${r ? `Conta ${esc(r.num)}` : 'Nova conta a pagar'}</h3>
     ${r ? `<p style="margin:4px 0 10px">${cpTag(r)}${r.decisao ? ` <span class="muted">· por ${esc(r.decisao.por)} em ${fmtTs(r.decisao.ts)}</span>` : ''}</p>${r.status === 'rec' ? `<p class="nc-badge">Motivo da recusa: ${esc(r.motivo || 'não informado')}</p>` : ''}` : `<p class="muted" style="margin:6px 0">Nota ou boleto de compra/serviço de uma obra para a Brio pagar. Danilo e o financeiro recebem o aviso no celular.</p>`}
     <div class="lcimp" style="margin-bottom:6px">${pode ? `<button class="btn sm lt" onclick="$('#cp-nf-file').click()">${ICO.doc} Ler nota fiscal (PDF/XML)</button><input type="file" id="cp-nf-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden onchange="cpLerNota(this.files[0]);this.value=''"><span class="muted" id="cp-nf-dica" style="font-size:12.5px"></span>` : ''}</div>
@@ -5936,6 +5962,7 @@ function cpModal(id) {
     <div class="row2"><div><label class="f">Fornecedor *</label>${fornSel('cp', r ? r.forn || '' : '', fl.map(f => f.nome), dis)}</div>
       <div><label class="f">Nº da nota</label><input class="i" id="cp-nf" maxlength="30" value="${esc(r ? r.nf || '' : '')}" placeholder="opcional" ${dis}></div></div>
     <label class="f">O que foi comprado *</label><input class="i" id="cp-desc" maxlength="140" value="${esc(r ? r.desc : '')}" placeholder="Ex.: material civil para os banheiros · material civil geral" ${dis}>
+    ${pedLinhaChips(true, dis)}
     <div class="row2"><div><label class="f">Valor *</label><input class="i" id="cp-val" data-rs inputmode="decimal" placeholder="0,00" value="${r ? valBR(r.valor) : ''}" ${dis}></div>
       <div><label class="f">Data do pedido / nota</label><input class="i" type="date" id="cp-data" value="${r ? r.data : isoDia()}" onchange="cpPrazo()" ${dis}></div></div>
     <label class="f">Forma de pagamento *</label><div class="chips cpf">${Object.entries(CP_FORMAS).map(([k, l]) => `<button type="button" class="chip ${_cpForma === k ? 'on' : ''}" data-k="${k}" ${dis} onclick="cpForma('${k}')">${l}</button>`).join('')}</div>
@@ -5980,7 +6007,7 @@ async function cpSalvar(id) {
   const sel = $('#cp-uid').value, forn = $('#cp-forn').value.trim(), desc = $('#cp-desc').value.trim(), valor = numBR($('#cp-val').value), data = $('#cp-data').value || isoDia();
   const bol = String($('#cp-bol').value || '').replace(/\D/g, ''), pix = $('#cp-pix').value.trim(), prazo = parseInt($('#cp-prazo').value, 10) || 0;
   let venc = $('#cp-venc').value;
-  if (!sel) return toast('Escolha a obra.'); if (!forn) return toast('Informe o fornecedor.'); if (!desc) return toast('Diga o que foi comprado.');
+  if (!sel) return toast('Escolha a obra.'); if (!forn) return toast('Informe o fornecedor.'); if (!desc) return toast('Diga o que foi comprado.'); if (!_pedLinha) return toast('Escolha a linha de orçamento.');
   if (!(valor > 0)) return toast('Informe o valor (ex.: 350,00).'); if (!_cpForma) return toast('Escolha a forma de pagamento.');
   if (_cpForma === 'boleto' && !lerBoleto(bol)) return toast('Informe a linha digitável do boleto (47 ou 48 números).', 4000);
   if (_cpForma === 'pix' && pix.length < 5) return toast('Informe a chave PIX do fornecedor.');
@@ -5997,7 +6024,7 @@ async function cpSalvar(id) {
     S.cpag.push(r);
   } else if (reenvio) { r.hist.push({ ts: agora(), txt: 'Ajustada e reenviada para aprovação' }); r.status = 'pend'; r.motivoAnt = r.motivo; r.motivo = ''; delete r.decisao; r.avisado = false; }
   else r.hist.push({ ts: agora(), txt: 'Conta corrigida' + (ehAdmin() ? ' (administração)' : '') });
-  Object.assign(r, { uid, ccId, forn, desc, nf: $('#cp-nf').value.trim(), valor, data, venc, forma: _cpForma, prazo: _cpForma === 'faturado' ? prazo : 0, bol: _cpForma === 'boleto' || (_cpForma === 'faturado' && bol) ? bol : '', pix: _cpForma === 'pix' || (_cpForma === 'faturado' && pix) ? pix : '', link: _cpForma === 'cartao' ? $('#cp-link').value.trim() : '' });
+  Object.assign(r, { uid, ccId, linha: _pedLinha, forn, desc, nf: $('#cp-nf').value.trim(), valor, data, venc, forma: _cpForma, prazo: _cpForma === 'faturado' ? prazo : 0, bol: _cpForma === 'boleto' || (_cpForma === 'faturado' && bol) ? bol : '', pix: _cpForma === 'pix' || (_cpForma === 'faturado' && pix) ? pix : '', link: _cpForma === 'cartao' ? $('#cp-link').value.trim() : '' });
   if (_cpFoto) {
     if (r.fotoId) { const old = await DB.fotoGet(r.fotoId); if (old) { if (old.synced || old.remoto) await DB.fotoPut({ ...old, del: true, blob: null, thumb: null, upd: agora() }); else await DB.fotoDel(old.id); } }
     const f = { id: novoId(), tipo: 'comp', cpagId: r.id, unidadeId: '_cpag', projetoId: '', fase: 'comp', legenda: `${r.num} · ${CP_FORMAS[r.forma]}`, data: new Date().toISOString(), noRel: false, ..._cpFoto, synced: false, del: false, upd: agora() };
@@ -6024,7 +6051,7 @@ function cpVer(id) {
     ${bol ? `<div class="cppay"><small>Código de barras (linha digitável)${b && b.valor ? ` · ${brl(b.valor)}` : ''}${b && b.venc ? ` · vence ${fmtD(b.venc)}` : ''}</small><code>${esc(fmtLinha(bol))}</code><button class="btn gold" onclick="copiarLinha('${esc(bol)}')">Copiar código de barras</button></div>` : ''}
     ${r.pix ? `<div class="cppay"><small>PIX · ${esc(pixTipo(r.pix))}</small><code>${esc(r.pix)}</code><button class="btn gold" onclick="copiar('${esc(r.pix)}')">Copiar chave PIX</button></div>` : ''}
     ${r.forma === 'faturado' && !bol && !r.pix && pagar ? '<p class="muted">Faturado: o fornecedor ainda não mandou boleto nem PIX. Quando chegar, toque em <b>Editar</b> e acrescente.</p>' : ''}
-    <div class="card hist" style="margin:10px 0 0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
+    ${pedLinhaAdm(r, true)}<div class="card hist" style="margin:10px 0 0">${(r.hist || []).slice().reverse().map(h => `<div><b>${fmtTs(h.ts)}</b><span>${esc(h.txt)}</span></div>`).join('')}</div>
     <div class="acts" style="flex-wrap:wrap">${r.fotoId ? `<button class="btn lt" onclick="cpFotoVer('${r.id}')">${ICO.img} Foto da nota</button>` : ''}<button class="btn lt" onclick="cpModal('${r.id}')">${ICO.edit} Editar</button><span style="flex:1"></span>
       ${r.status === 'pend' ? `<button class="btn red" onclick="cpRecusar('${r.id}')">Recusar</button><button class="btn" onclick="cpDecidir('${r.id}','apr')">Aprovar</button>` : ''}
       ${pagar ? `<button class="btn gold" onclick="cpDecidir('${r.id}','pago')">Marcar como pago</button>` : `<button class="btn lt" onclick="cpDecidir('${r.id}','${r.status === 'pago' ? 'apr' : 'pend'}')">Desfazer</button>`}</div></div>`);
