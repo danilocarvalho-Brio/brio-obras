@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.35.0';
+const APP_VERSAO = '3.36.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -3341,11 +3341,44 @@ async function finAplicarAjustes() {
   if (n) { toast(`${n} centro(s) de custo ligado(s) à obra do acompanhamento.`, 4000); render(); }
   if (nl) { toast(`${nl} gasto(s) lançado(s) pela Clara: ${brl(tl)}.`, 5000); render(); }
 }
+/* v3.36: contratos e pagamentos de empreiteiro que a Clara prepara (dados/ajustes-empreiteiros.json, repositório privado):
+   { lote, contratos: [{ chave, emp, cc, valor, escopo, data, obs }], pagamentos: [{ chave, emp, cc, valor, data, desc, pago }] }.
+   Arquivo separado do ajustes-financeiro para versão antiga do app não marcar o lote sem criar os contratos.
+   Não duplica: contrato que já existe na obra fica como está; pagamento igual (mesmo valor, obra e pessoa, até 4 dias) é pulado. */
+async function finAplicarEmpreiteiros() {
+  if (!finAberto() || !ghOk() || !ehAdmin()) return;
+  let j; try { j = (await ghLerJson('dados/ajustes-empreiteiros.json')).dados; } catch (e) { return; }
+  if (!j || !j.lote || !finAberto()) return;
+  try { await finSincronizar(); } catch (e) { } // traz antes o que outro aparelho já aplicou ou lançou
+  if (!finAberto()) return;
+  FIN.importados = FIN.importados || []; if (FIN.importados.includes(j.lote)) return;
+  FIN.pessoas = FIN.pessoas || []; FIN.contratos = FIN.contratos || []; FIN.lanc = FIN.lanc || [];
+  const nn = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const pes = nome => {
+    let p = finPessoas().find(x => nn(x.nome) === nn(nome));
+    if (!p) { p = { id: 'pes-' + nn(nome).replace(/[^a-z0-9]+/g, '-'), tipo: 'emp', nome: String(nome).trim(), doc: '', email: '', tel: '', pix: '', esp: '', obs: '', criado: agora(), upd: agora() }; FIN.pessoas.push(p); }
+    else if (p.tipo !== 'emp') { p.tipo = 'emp'; p.upd = agora(); }
+    return p;
+  };
+  const obra = cc => (FIN.obras || []).find(k => !k.del && k.id === cc); let nc = 0, np = 0, pul = 0;
+  (j.contratos || []).forEach(x => {
+    const o = obra(x.cc), valor = +x.valor || 0; if (!x.chave || !x.emp || !o || !(valor > 0) || FIN.contratos.some(c => c.id === 'ctr-' + x.chave)) return;
+    const p = pes(x.emp); if (finContratos().some(c => c.pid === p.id && c.oid === o.id)) { pul++; return; }
+    FIN.contratos.push({ id: 'ctr-' + x.chave, pid: p.id, criado: agora(), por: 'Clara', oid: o.id, valor, escopo: x.escopo || '', data: x.data || '', obs: x.obs || '', upd: agora() }); nc++;
+  });
+  (j.pagamentos || []).forEach(x => {
+    const o = obra(x.cc), valor = +x.valor || 0; if (!x.chave || !x.emp || !o || !(valor > 0) || !x.data || FIN.lanc.some(l => l.id === 'pgt-' + x.chave)) return;
+    const p = pes(x.emp); if (finLancs().some(l => (l.pid === p.id || nn(l.forn) === nn(p.nome)) && l.oid === o.id && Math.abs(l.valor - valor) < 0.005 && Math.abs(difDias(l.data, x.data)) <= 4)) { pul++; return; }
+    FIN.lanc.push({ id: 'pgt-' + x.chave, criado: agora(), por: 'Clara', data: x.data, oid: o.id, linha: 'mo', desc: String(x.desc || 'Pagamento').slice(0, 140), forn: p.nome, pid: p.id, doc: '', pago: x.pago !== false, bol: '', valor, venc: x.pago === false ? x.data : '', upd: agora() }); np++;
+  });
+  FIN.importados.push(j.lote); finSalvar(); try { ccPublicar(); } catch (e) { }
+  if (nc || np || pul) { toast(`Empreiteiros: ${nc} contrato(s) e ${np} pagamento(s) registrados${pul ? ` · ${pul} já existia(m)` : ''}.`, 6000); render(); }
+}
 let _finAvAg = false;
 async function finRota(app, parts) {
   if (!finAberto()) return telaCofre(app);
   _finUlt = agora();
-  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); setTimeout(finImportarCadastros, 1200); setTimeout(finAplicarAjustes, 1800); }
+  if (!_finAvAg) { _finAvAg = true; setTimeout(finAgendarAvisos, 2000); setTimeout(finImportarCadastros, 1200); setTimeout(finAplicarAjustes, 1800); setTimeout(finAplicarEmpreiteiros, 3000); }
   if (parts[1] === 'lanc') await telaFinLanc(app);
   else if (parts[1] === 'contas') await telaFinContas(app);
   else if (parts[1] === 'obras') await telaFinObras(app);
