@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.36.0';
+const APP_VERSAO = '3.37.0';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -4389,7 +4389,7 @@ function excluirPessoa(id) {
 async function telaFinEmp(app, pid) {
   const p = finPessoa(pid); if (!p || p.del) return ir('/fin/cad');
   const r = resumoEmp(pid), todosP = finLancs().filter(l => l.pid === pid), avulsos = todosP.filter(l => !r.cs.some(c => c.oid === l.oid));
-  app.innerHTML = finTopo(p.nome, [PES_T[p.tipo], p.esp, p.doc].filter(Boolean).join(' · '), 'cad', `<button class="ico" onclick="modalPessoa('${pid}')">Editar</button><button class="ico" onclick="compartilharExtrato('${pid}')" title="Enviar extrato pelo WhatsApp">WhatsApp</button><button class="ico" onclick="UI.re={oid:''};ir('/rel/emp/${pid}')">${ICO.doc} Extrato</button>`) + `
+  app.innerHTML = finTopo(p.nome, [PES_T[p.tipo], p.esp, p.doc].filter(Boolean).join(' · '), 'cad', `<button class="ico" onclick="modalPessoa('${pid}')">Editar</button><button class="ico" onclick="compartilharExtrato('${pid}')" title="Enviar o extrato em PDF">WhatsApp</button><button class="ico" onclick="UI.re={oid:''};ir('/rel/emp/${pid}')">${ICO.doc} Extrato</button>`) + `
     <div class="fk">
       <div class="fkc fh"><small>A receber (saldo dos contratos)</small><b>${brl0(r.S)}</b><span>Pago ${brl0(r.P)} de ${brl0(r.V)} contratado</span>${r.V ? `<div class="mt"><span style="width:${Math.min(100, r.P / r.V * 100)}%"></span></div><em class="ok">${pctBR(r.P / r.V * 100, 0)} pago</em>` : ''}</div>
       <div class="fkc"><small>Obras</small><b>${r.cs.length}</b><span>${r.cs.length ? r.cs.map(c => esc((finObra(c.oid) || {}).cod || '')).join(' · ') : 'nenhum contrato'}</span></div>
@@ -4455,86 +4455,32 @@ function relFixo(lsFix) {
     <tr class="tot"><td><b>Total</b></td><td class="r"><b>${brl(Object.values(orc).reduce((a, v) => a + (+v || 0), 0))}</b></td><td class="r"><b>${brl(soma(lsFix))}</b></td></tr></tbody></table>`;
 }
 
-/* ---------- EXTRATO EM IMAGEM para WhatsApp (gerado no aparelho, nada sai sem o usuário compartilhar) ---------- */
-function carregaImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
-async function imagemExtrato(pid, oidFoco, lidFoco) {
-  const p = finPessoa(pid), cs = finContratos().filter(c => c.pid === pid && (!oidFoco || c.oid === oidFoco));
-  const W = 1080, P = 64, NAVY = '#111143', GOLD = '#B1822A', MUT = '#6b6e80', LINE = '#e4e2da';
-  const blocos = cs.map(c => ({ c, o: finObra(c.oid), ps: pagosContrato(c).filter(l => l.pago), pg: pagoDe(c) }));
-  let H = 560 + 120; blocos.forEach(b => { H += 250 + Math.max(1, b.ps.length) * 54; }); H += 150;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); if (!g.roundRect) g.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
-  const F = (w, s) => `${w} ${s}px Arial, Helvetica, sans-serif`;
-  const tx = (t, x, y, f, cor = NAVY, al = 'left') => { g.font = f; g.fillStyle = cor; g.textAlign = al; g.fillText(t, x, y); };
-  const corta = (t, f, max) => { g.font = f; if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
-  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  // cabeçalho
-  g.fillStyle = NAVY; g.fillRect(0, 0, W, 190); g.fillStyle = GOLD; g.fillRect(0, 190, W, 6);
-  const logo = await carregaImg('logo-branco.png'); if (logo) { const h = 86, w = logo.width * h / logo.height; g.drawImage(logo, P, 52, w, h); } else tx('BRIO ENGENHARIA', P, 112, F('bold', 44), '#fff');
-  tx('EXTRATO DO EMPREITEIRO', W - P, 92, F('bold', 32), '#CC9A39', 'right'); tx(`Situação em ${fmtD(isoDia())}`, W - P, 136, F('', 26), '#d9d9e6', 'right');
-  let y = 270;
-  tx(corta(p.nome, F('bold', 46), W - 2 * P), P, y, F('bold', 46)); y += 44;
-  tx(corta([p.doc, p.esp].filter(Boolean).join(' · ') || ' ', F('', 26), W - 2 * P), P, y, F('', 26), MUT); y += 40;
-  if (p.pix) { tx(corta(`PIX: ${p.pix}`, F('bold', 26), W - 2 * P), P, y, F('bold', 26), '#1f6b40'); y += 20; }
-  // resumo
-  const V = soma(cs), Pg = blocos.reduce((a, b) => a + b.pg, 0); y += 30;
-  const bw = (W - 2 * P - 40) / 3, box = (i, rot, val, dest) => { const x = P + i * (bw + 20); g.fillStyle = dest ? NAVY : '#f6f5f1'; g.beginPath(); g.roundRect(x, y, bw, 130, 14); g.fill(); tx(rot, x + 24, y + 44, F('bold', 21), dest ? '#CC9A39' : MUT); tx(brl(val), x + 24, y + 98, F('bold', 36), dest ? '#fff' : NAVY); };
-  box(0, 'SALDO A RECEBER', V - Pg, true); box(1, 'CONTRATADO', V); box(2, 'RECEBIDO', Pg); y += 130 + 60;
-  // uma seção por obra
-  blocos.forEach(({ c, o, ps, pg }) => {
-    g.fillStyle = NAVY; g.fillRect(P, y, 8, 44); tx(corta(o ? `${o.cod} · ${o.nome}` : 'Obra', F('bold', 30), W - 2 * P - 30), P + 24, y + 33, F('bold', 30)); y += 78;
-    tx(corta(`${c.escopo ? c.escopo + ' · ' : ''}Contrato ${brl(c.valor)}`, F('', 25), W - 2 * P), P, y, F('', 25), MUT); y += 30;
-    g.fillStyle = LINE; g.fillRect(P, y, W - 2 * P, 2); y += 46;
-    if (!ps.length) { tx('Nenhum pagamento até o momento.', P, y, F('', 26), MUT); y += 54; }
-    ps.forEach(l => {
-      const foco = l.id === lidFoco; if (foco) { g.fillStyle = '#fbf4e4'; g.fillRect(P - 12, y - 36, W - 2 * P + 24, 52); }
-      tx(fmtD(l.data), P, y, F(foco ? 'bold' : '', 26)); tx(corta(l.desc || 'Pagamento', F(foco ? 'bold' : '', 26), 470), P + 170, y, F(foco ? 'bold' : '', 26));
-      tx(brl(l.valor), W - P, y, F('bold', 26), NAVY, 'right'); y += 54;
-    });
-    g.fillStyle = LINE; g.fillRect(P, y - 30, W - 2 * P, 2);
-    tx('Recebido nesta obra', P, y + 10, F('', 26), MUT); tx(brl(pg), W - P, y + 10, F('bold', 26), NAVY, 'right'); y += 50;
-    tx('Saldo a receber nesta obra', P, y + 10, F('bold', 28)); tx(brl((+c.valor || 0) - pg), W - P, y + 10, F('bold', 30), GOLD, 'right'); y += 90;
-  });
-  g.fillStyle = NAVY; g.fillRect(0, H - 90, W, 90); tx(`BRIO ENGENHARIA · ${CONTATO}`, W / 2, H - 38, F('', 22), '#d9d9e6', 'center');
-  return new Promise(r => cv.toBlob(r, 'image/png'));
+/* ---------- ENVIO DO EXTRATO: sempre o PDF do modelo "Extrato do empreiteiro"; no texto vai só o contrato (v3.37) ---------- */
+function msgExtrato(pid, oid) {
+  const ns = finContratos().filter(c => c.pid === pid && (!oid || c.oid === oid)).map(c => finObra(c.oid)).filter(Boolean).map(o => `${o.cod} · ${o.nome}`);
+  return ns.length ? `${ns.length > 1 ? 'Contratos' : 'Contrato'}: ${[...new Set(ns)].join('\n')}` : '';
 }
-function textoExtrato(pid, oidFoco, lidFoco) {
-  const p = finPessoa(pid), cs = finContratos().filter(c => c.pid === pid && (!oidFoco || c.oid === oidFoco)), l0 = lidFoco ? FIN.lanc.find(x => x.id === lidFoco) : null;
-  const ls = [`*BRIO ENGENHARIA · Extrato de pagamentos*`, `${p.nome} · ${fmtD(isoDia())}`, ''];
-  if (l0) ls.push(`✅ Pagamento de ${fmtD(l0.data)}: *${brl(l0.valor)}*${l0.desc ? ` (${l0.desc})` : ''}`, '');
-  cs.forEach(c => { const o = finObra(c.oid), pg = pagoDe(c); ls.push(`*${o ? `${o.cod} · ${o.nome}` : 'Obra'}*`, `Contrato: ${brl(c.valor)}`, ...pagosContrato(c).filter(l => l.pago).map(l => `• ${fmtD(l.data)} — ${brl(l.valor)}`), `Recebido: ${brl(pg)}`, `*Saldo a receber: ${brl((+c.valor || 0) - pg)}*`, ''); });
-  return ls.join('\n').trim();
+function extratoOp(pid, oid) {
+  const p = finPessoa(pid), tel = String(p.tel || '').replace(/\D/g, '');
+  return { msg: msgExtrato(pid, oid), tel: tel ? (tel.length <= 11 ? '55' + tel : tel) : '', titulo: 'Extrato pronto' };
 }
-async function compartilharExtrato(pid, oidFoco = '', lidFoco = '') {
+async function compartilharExtrato(pid, oid = '') {
   const p = finPessoa(pid); if (!p) return;
-  toast('Gerando o extrato…');
-  const blob = await imagemExtrato(pid, oidFoco, lidFoco), nome = `Extrato Brio - ${p.nome} - ${isoDia()}.png`.replace(/[\\/:*?"<>|]/g, '');
-  const file = new File([blob], nome, { type: 'image/png' }), txt = textoExtrato(pid, oidFoco, lidFoco);
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], text: `Extrato de pagamentos · ${p.nome}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  // computador / sem compartilhamento: baixa a imagem e abre o WhatsApp com o texto
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  const tel = String(p.tel || '').replace(/\D/g, ''), num = tel ? (tel.length <= 11 ? '55' + tel : tel) : '';
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(txt)}`, '_blank');
-  toast('Imagem salva. Anexe no WhatsApp junto com a mensagem.', 4500);
+  const cx = document.createElement('div'); cx.innerHTML = extratoHtml(p, oid);
+  await relEnviar({ ...extratoOp(pid, oid), el: cx.firstElementChild, tit: `BRIO - Extrato - ${p.nome}` });
 }
 function ofertaEnvio(pid, oid, lid) {
   const p = finPessoa(pid);
   const k = finContratos().find(x => x.pid === pid && x.oid === oid), sd = k ? (+k.valor || 0) - pagoDe(k) : 0;
   modal(`<div class="modal fm"><h3>Pagamento registrado</h3>${k ? `<p class="muted" style="margin-top:0">Saldo do contrato nesta obra: <b>${brl(sd)}</b></p>` : ''}<p>Enviar o extrato atualizado para <b>${esc(p.nome)}</b> pelo WhatsApp?</p>
-    <p class="muted" style="margin-top:0">Vai uma imagem com o pagamento de hoje em destaque, e todas as obras dele, cada uma separada: contrato, pagamentos e quanto falta receber.</p>
-    <div class="acts"><button class="btn lt" onclick="fecharModal()">Agora não</button><span style="flex:1"></span><button class="btn gold" onclick="fecharModal();compartilharExtrato('${pid}','','${lid}')">Enviar extrato no WhatsApp</button></div></div>`);
+    <p class="muted" style="margin-top:0">Vai o extrato em PDF, com todas as obras dele, cada uma separada: contrato, pagamentos e quanto falta receber.</p>
+    <div class="acts"><button class="btn lt" onclick="fecharModal()">Agora não</button><span style="flex:1"></span><button class="btn gold" onclick="fecharModal();compartilharExtrato('${pid}')">Enviar extrato no WhatsApp</button></div></div>`);
 }
 
 /* ---------- EXTRATO DO EMPREITEIRO (ticket para enviar a ele) — cada obra em bloco separado ---------- */
-async function relEmp(app, pid) {
-  if (!finAberto()) { ir('/fin'); return; }
-  const p = finPessoa(pid); if (!p) return ir('/fin/cad');
-  const F = UI.re || (UI.re = { oid: '' }), todosC = finContratos().filter(c => c.pid === pid), cs = todosC.filter(c => !F.oid || c.oid === F.oid);
-  const V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0);
-  document.title = `BRIO - Extrato - ${p.nome}`;
-  app.innerHTML = relBarra(`/fin/emp/${pid}`, `<button class="btn sm gold" onclick="compartilharExtrato('${pid}')">Enviar no WhatsApp</button><select onchange="UI.re.oid=this.value;render()"><option value="">Todas as obras</option>${todosC.map(c => { const o = finObra(c.oid); return `<option value="${c.oid}" ${F.oid === c.oid ? 'selected' : ''}>${esc(o ? `${o.cod} · ${o.nome}` : '—')}</option>`; }).join('')}</select>`) + `
-  <div class="rel"><div class="pg">${relTopo('EXTRATO DO EMPREITEIRO', 'Contrato, pagamentos e saldo a receber')}<div class="pg-in">
+function extratoHtml(p, oid) {
+  const cs = finContratos().filter(c => c.pid === p.id && (!oid || c.oid === oid)), V = soma(cs), P = cs.reduce((a, c) => a + pagoDe(c), 0);
+  return `<div class="rel"><div class="pg">${relTopo('EXTRATO DO EMPREITEIRO', 'Contrato, pagamentos e saldo a receber')}<div class="pg-in">
     <div class="rtitle">${esc(p.nome)}</div><div class="rsub">${[p.doc, p.pix ? `PIX ${p.pix}` : '', p.esp].filter(Boolean).map(esc).join(' · ')} · situação em ${fmtD(isoDia())}</div>
     <div class="rk"><div class="d"><b>${brl(V - P)}</b><small>Saldo a receber</small></div><div><b>${brl(V)}</b><small>Valor contratado</small></div><div><b>${brl(P)}</b><small>Total recebido</small></div><div><b>${cs.length}</b><small>Obra(s)</small></div><div><b>${V ? pctBR(P / V * 100, 0) : '—'}</b><small>Recebido do contrato</small></div></div>
     ${cs.length ? cs.map(c => { const o = finObra(c.oid), ps = pagosContrato(c), pg = pagoDe(c); let ac = 0; return `<div class="rsec">${esc(o ? `${o.cod} · ${o.nome}` : 'Obra')}</div>
@@ -4544,6 +4490,13 @@ async function relEmp(app, pid) {
       <tr class="tot"><td colspan="3"><b>Total recebido nesta obra</b></td><td class="r"><b>${brl(pg)}</b></td><td class="r">saldo a receber</td><td class="r"><b>${brl((+c.valor || 0) - pg)}</b></td></tr></tbody></table>`; }).join('') : '<p style="color:#6b6e80">Nenhum contrato registrado.</p>'}
     <div class="rass rass2"><div>${esc(p.nome)}<br><span style="color:#6b6e80;font-size:8pt">Empreiteiro · confere os valores recebidos acima</span></div><div>${assinHtml()}${RESPONSAVEL}<br><span style="color:#6b6e80;font-size:8pt">Brio Engenharia</span></div></div>
   </div>${relRodape('Extrato do empreiteiro')}</div></div>`;
+}
+async function relEmp(app, pid) {
+  if (!finAberto()) { ir('/fin'); return; }
+  const p = finPessoa(pid); if (!p) return ir('/fin/cad');
+  const F = UI.re || (UI.re = { oid: '' }), todosC = finContratos().filter(c => c.pid === pid);
+  document.title = `BRIO - Extrato - ${p.nome}`;
+  app.innerHTML = relBarra(`/fin/emp/${pid}`, `<select onchange="UI.re.oid=this.value;render()"><option value="">Todas as obras</option>${todosC.map(c => { const o = finObra(c.oid); return `<option value="${c.oid}" ${F.oid === c.oid ? 'selected' : ''}>${esc(o ? `${o.cod} · ${o.nome}` : '—')}</option>`; }).join('')}</select>`) + extratoHtml(p, F.oid);
 }
 
 /* ================= NOTAS FISCAIS, BOLETOS, CONTAS A PAGAR E A RECEBER ================= */
@@ -5203,8 +5156,8 @@ function pdfCor(c, sobre = [255, 255, 255]) { // rgb/rgba → [r,g,b] já mistur
 }
 const pdfHex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 
-async function relParaPdf(titulo) {
-  const orig = document.querySelector('.rel'); if (!orig) throw new Error('relatório não encontrado');
+async function relParaPdf(titulo, el) {
+  const orig = el || document.querySelector('.rel'); if (!orig) throw new Error('relatório não encontrado');
   const css = await (await fetch('app.css')).text();
   const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true');
   fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:1000px;height:1300px;border:0;visibility:hidden';
@@ -5317,19 +5270,21 @@ async function relParaPdf(titulo) {
   } finally { fr.remove(); }
 }
 let _relGerando = false;
-async function relEnviar() {
-  if (_relGerando) return; _relGerando = true; const bt = document.getElementById('bt-relpdf'); if (bt) bt.disabled = true;
+async function relEnviar(op) {
+  if (_relGerando) return; const ex = !op && location.hash.match(/^#\/rel\/emp\/([^/?]+)/); if (ex) op = extratoOp(decodeURIComponent(ex[1]), (UI.re || {}).oid);
+  op = op || {}; _relGerando = true; const bt = document.getElementById('bt-relpdf'); if (bt) bt.disabled = true;
   try {
     toast('Gerando o PDF… com muitas fotos pode levar alguns segundos.', 20000); await new Promise(r => setTimeout(r, 60));
-    const tx = q => { const e = document.querySelector('.rel ' + q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }, t1 = tx('.rh .rt b').toLocaleLowerCase('pt-BR'), tit = /^Brio Obras$/i.test(document.title.trim()) ? `BRIO - ${t1.charAt(0).toUpperCase() + t1.slice(1)}${tx('.rtitle') ? ' - ' + tx('.rtitle') : ''} - ${fmtD(isoDia()).replace(/\//g, '-')}` : document.title, r = await relParaPdf(tit), h = new Date().getHours(), sd = h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite', oq = tit.replace(/^BRIO( ENGENHARIA)?\s*-\s*/i, '');
+    const tx = q => { const e = document.querySelector('.rel ' + q); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }, t1 = tx('.rh .rt b').toLocaleLowerCase('pt-BR'), tit = op.tit || (/^Brio Obras$/i.test(document.title.trim()) ? `BRIO - ${t1.charAt(0).toUpperCase() + t1.slice(1)}${tx('.rtitle') ? ' - ' + tx('.rtitle') : ''} - ${fmtD(isoDia()).replace(/\//g, '-')}` : document.title), r = await relParaPdf(tit, op.el), h = new Date().getHours(), sd = h < 12 ? 'bom dia' : h < 18 ? 'boa tarde' : 'boa noite', oq = tit.replace(/^BRIO( ENGENHARIA)?\s*-\s*/i, '');
     const nome = tit.replace(/[\\/:*?"<>|#%{}~&]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 140) + '.pdf';
     _acArq = new File([r.blob], nome, { type: 'application/pdf' }); _acAss = oq + ' - Brio Engenharia';
-    UI.acMsg = `Prezados, ${sd}!\n\nSegue em anexo, em PDF: *${oq}*.\n\nQualquer dúvida, estamos à disposição.\n\nAtenciosamente,\n${eu().nome || RESPONSAVEL}\nBrio Engenharia`;
+    UI.acTel = { arq: _acArq, num: op.tel || '' };
+    UI.acMsg = op.msg !== undefined ? op.msg : `Prezados, ${sd}!\n\nSegue em anexo, em PDF: *${oq}*.\n\nQualquer dúvida, estamos à disposição.\n\nAtenciosamente,\n${eu().nome || RESPONSAVEL}\nBrio Engenharia`;
     const url = URL.createObjectURL(r.blob), comp = !!(navigator.canShare && navigator.canShare({ files: [_acArq] })), mb = r.blob.size / 1048576;
     toast('PDF pronto.');
-    modal(`<div class="modal"><h3>Relatório pronto</h3><p><b>${esc(nome)}</b><br><span class="muted">${r.pgs} página(s) · ${mb >= 1 ? mb.toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(mb * 1024)) + ' KB'}${_fotosFaltando && /^#\/rel\/u\//.test(location.hash) ? ` · ${_fotosFaltando} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
+    modal(`<div class="modal"><h3>${op.titulo || 'Relatório pronto'}</h3><p><b>${esc(nome)}</b><br><span class="muted">${r.pgs} página(s) · ${mb >= 1 ? mb.toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(mb * 1024)) + ' KB'}${_fotosFaltando && /^#\/rel\/u\//.test(location.hash) ? ` · ${_fotosFaltando} foto(s) ficaram de fora porque não foi possível baixá-las agora` : ''}</span></p>
       <p class="muted">${comp ? 'Toque em <b>Enviar PDF</b> e escolha WhatsApp, e-mail ou outro app. Depois é só escolher o contato: o PDF vai anexado.' : 'Toque em WhatsApp ou E-mail: o PDF é baixado e a conversa abre com a mensagem pronta. Anexe o arquivo baixado antes de enviar.'}</p>
-      <label class="f">Mensagem (pode editar)</label><textarea class="i" id="ac-msg" style="min-height:130px" oninput="UI.acMsg=this.value">${esc(UI.acMsg)}</textarea>
+      <label class="f">Mensagem (pode editar)</label><textarea class="i" id="ac-msg" style="min-height:${op.msg !== undefined ? 60 : 130}px" oninput="UI.acMsg=this.value">${esc(UI.acMsg)}</textarea>
       <div class="acts">${comp ? `<button class="btn gold" onclick="acCompartilhar()">${ICO.share} Enviar PDF</button>` : ''}
         ${!comp || AP === 'pc' ? `<button class="btn${comp ? '' : ' gold'}" onclick="acWhats()">WhatsApp</button><button class="btn" onclick="acEmail()">E-mail</button>` : ''}
         <button class="btn lt" onclick="acCopiarMsg()">Copiar mensagem</button><a class="btn lt" href="${url}" download="${esc(nome)}">Baixar</a><a class="btn lt" href="${url}" target="_blank" rel="noopener">Visualizar</a><button class="btn lt" onclick="fecharModal()">Fechar</button></div></div>`, () => setTimeout(() => URL.revokeObjectURL(url), 120000));
@@ -5917,7 +5872,7 @@ function acCompartilhar() {
   navigator.share({ files: [_acArq], title: _acArq.name.replace(/\.pdf$/, ''), text: UI.acMsg || '' }).then(() => toast('PDF enviado.'), er => { if (er && er.name !== 'AbortError') navigator.share({ files: [_acArq] }).catch(() => {}); });
 }
 function acBaixarArq() { if (!_acArq) return; const l = document.createElement('a'); l.href = URL.createObjectURL(_acArq); l.download = _acArq.name; document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 4000); }
-function acWhats() { acBaixarArq(); window.open('https://wa.me/?text=' + encodeURIComponent(UI.acMsg || ''), '_blank'); toast('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 4500); }
+function acWhats() { acBaixarArq(); window.open('https://wa.me/' + (UI.acTel && UI.acTel.arq === _acArq ? UI.acTel.num : '') + '?text=' + encodeURIComponent(UI.acMsg || ''), '_blank'); toast('PDF baixado. Anexe o arquivo na conversa do WhatsApp.', 4500); }
 function acEmail() {
   const u = unidade(_acUid), rev = (_acArq && (_acArq.name.match(/rev (\d+)/) || [])[1]) || '';
   acBaixarArq(); location.href = `mailto:?subject=${encodeURIComponent(_acAss || `Lista de acesso de funcionários - ${u ? u.nome : ''} - Rev ${rev} - Brio Engenharia`)}&body=${encodeURIComponent((UI.acMsg || '').replace(/\*/g, ''))}`;
