@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.37.0';
+const APP_VERSAO = '3.37.1';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -2116,6 +2116,29 @@ async function limparAparelho() {
   await DB.tx('fotos', 'readwrite', s => s.clear()); await DB.put('state', S);
 }
 
+/* v3.37.1 (pedido do usuário, 28/12/2026): aprovar, recusar, marcar como pago e desfazer são SÓ do Danilo e do financeiro.
+   soAdm trava as funções; decAnular confere o que chega do celular da equipe: decisão tomada pela própria pessoa é anulada
+   (fica no histórico, marcada) e o pedido volta à última situação decidida pela administração, ou para aprovação. */
+function soAdm() { if (ehAdmin()) return true; toast('Só o Danilo e o financeiro aprovam ou marcam como pago.', 4000); return false; }
+function decAnular(r, a) {
+  const RE = /^(Aprovado|Recusado|Pago|Voltou para análise) por (.+?)(?: · motivo: ([\s\S]*))?$/, nomes = [a.nome, r.pessoaNome].filter(Boolean);
+  const hs = r.hist || [], ruins = hs.filter(h => { const m = RE.exec(h.txt || ''); return m && !h.anulado && nomes.includes(m[2].trim()); });
+  if (!ruins.length) return false;
+  ruins.forEach(h => { h.anulado = true; h.txt += ' (anulado)'; });
+  let st = 'pend', dec = null, motivo = '', pagoTs = 0;
+  hs.forEach(h => {
+    if (h.anulado) return; const m = RE.exec(h.txt || '');
+    if (!m) { if (/reenviad[oa] para aprovação/.test(h.txt || '')) { st = 'pend'; dec = null; motivo = ''; } return; }
+    const d = { por: m[2].trim(), porId: (agVivos(S.agPessoas).find(p => p.nome === m[2].trim()) || {}).id || 'danilo', ts: h.ts };
+    if (m[1] === 'Aprovado') { st = 'apr'; dec = d; } else if (m[1] === 'Recusado') { st = 'rec'; dec = d; motivo = m[3] || ''; }
+    else if (m[1] === 'Pago') { st = 'pago'; dec = dec || d; pagoTs = h.ts; } else { st = 'pend'; dec = null; motivo = ''; }
+  });
+  r.status = st; r.motivo = motivo; if (dec) r.decisao = dec; else delete r.decisao;
+  if (st === 'pago') { const d = new Date(pagoTs); r.pagoEm = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } else delete r.pagoEm;
+  if (st === 'pend') r.avisado = false; else r.avisoDec = rbChaveDec(r);
+  hs.push({ ts: agora(), txt: 'Decisão da equipe anulada: só o Danilo e o financeiro aprovam e pagam' }); tocar(r); log(`${r.num}: decisão feita por ${a.nome} anulada.`);
+  return true;
+}
 /* ---------- sincroniza o repositório de cada pessoa da equipe (só no app da administração) ---------- */
 let _eqInfo = {};
 async function syncAcomp(a) {
@@ -2129,7 +2152,7 @@ async function syncAcomp(a) {
         const m = mesclar({ unidades: S.unidades.filter(u => ids.has(u.id)), removidos: S.removidos || [], reembolsos: S.reembolsos || [], cpag: S.cpag || [], rdos: (S.rdos || []).filter(r => ids.has(r.uid)), dets: (S.dets || []).filter(r => ids.has(r.uid)), supr: (S.supr || []).filter(r => ids.has(r.uid)) },
           { unidades: (dados.unidades || []).filter(u => ids.has(u.id)), removidos: dados.removidos || [], reembolsos: (dados.reembolsos || []).filter(r => r.pessoaId === a.id), cpag: (dados.cpag || []).filter(r => r.pessoaId === a.id), rdos: (dados.rdos || []).filter(r => ids.has(r.uid)), dets: (dados.dets || []).filter(r => ids.has(r.uid)), supr: (dados.supr || []).filter(r => ids.has(r.uid)) });
         const mapa = new Map(m.unidades.map(u => [u.id, u]));
-        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; S.reembolsos = m.reembolsos; S.cpag = m.cpag; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.dets = [...(S.dets || []).filter(r => !ids.has(r.uid)), ...m.dets]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
+        S.unidades = S.unidades.map(u => mapa.get(u.id) || u); S.removidos = m.removidos; [m.reembolsos, m.cpag].forEach(l => (l || []).forEach(r => { if (r.pessoaId === a.id) decAnular(r, a); })); S.reembolsos = m.reembolsos; S.cpag = m.cpag; S.rdos = [...(S.rdos || []).filter(r => !ids.has(r.uid)), ...m.rdos]; S.dets = [...(S.dets || []).filter(r => !ids.has(r.uid)), ...m.dets]; S.supr = [...(S.supr || []).filter(r => !ids.has(r.uid)), ...m.supr];
         S.plan = mesclarLista(S.plan, (dados.plan || []).filter(x => ids.has(x.uid))); S.agenda = mesclarLista(S.agenda, (dados.agenda || []).filter(x => x.dono === a.id)); S.acesso = mesclarLista(S.acesso, (dados.acesso || []).filter(x => ids.has(x.uid))); S.cadFunc = mesclarLista(S.cadFunc, dados.cadFunc || []); // planejamento das obras dela e a agenda dela
         for (const f of dados.fotos || []) { // fotos e comprovantes que a pessoa enviou ficam no repositório dela
           const l = await DB.fotoGet(f.id);
@@ -2749,6 +2772,7 @@ function verReembolso(id) {
 }
 const ST_ACAO = { apr: 'Aprovado', rec: 'Recusado', pago: 'Pago', pend: 'Voltou para análise' };
 function rbDecidir(id, st, lote) {
+  if (!soAdm()) return;
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return;
   if (st === 'rec' && !lote && !r._motivoOk) return rbRecusarModal(id);
   if (ehAdmin() && !CFG.agEu && !lote) return quemAparelhoModal(() => rbDecidir(id, st, lote)); // precisa saber quem decide (mesmo token para Danilo e Financeiro)
@@ -2772,6 +2796,7 @@ function rbRecusarOk(id) {
   const r = (S.reembolsos || []).find(x => x.id === id); if (!r) return; r.motivo = m; r._motivoOk = true; fecharModal(); rbDecidir(id, 'rec');
 }
 function rbLote(ids, st, txt) {
+  if (!soAdm()) return;
   if (!ids.length) return;
   if (ehAdmin() && !CFG.agEu) return quemAparelhoModal(() => rbLote(ids, st, txt));
   if (!confirm(txt)) return;
@@ -6131,6 +6156,7 @@ async function cpFotoVer(id) {
 }
 /* tela de aprovar e pagar: código de barras e PIX separados, prontos para copiar */
 function cpVer(id) {
+  if (!ehAdmin()) return cpModal(id); // v3.37.1: esta tela (aprovar, recusar, pagar) é só da administração; a equipe volta para a conta dela
   const r = (S.cpag || []).find(x => x.id === id); if (!r) return; const bol = String(r.bol || '').replace(/\D/g, ''), b = bol ? lerBoleto(bol) : null;
   const pagar = r.status === 'pend' || r.status === 'apr';
   modal(`<div class="modal"><h3>${esc(r.num)} · ${brl(r.valor)}</h3><p>${cpTag(r)} <span class="muted">· ${CP_FORMAS[r.forma] || ''}${r.forma === 'faturado' && r.prazo ? ` ${r.prazo} dias` : ''} · ${cpVence(r)}</span></p>
@@ -6144,6 +6170,7 @@ function cpVer(id) {
       ${pagar ? `<button class="btn gold" onclick="cpDecidir('${r.id}','pago')">Marcar como pago</button>` : `<button class="btn lt" onclick="cpDecidir('${r.id}','${r.status === 'pago' ? 'apr' : 'pend'}')">Desfazer</button>`}</div></div>`);
 }
 function cpRecusar(id) {
+  if (!soAdm()) return;
   const r = (S.cpag || []).find(x => x.id === id); if (!r) return;
   modal(`<div class="modal"><h3>Recusar a conta ${esc(r.num)}</h3><p class="muted" style="margin:0 0 8px">${esc(r.pessoaNome || '')} · ${brl(r.valor)} · ${esc(r.forn || '')}</p>
     <label class="f">Motivo (vai no aviso para quem enviou ajustar)</label><textarea class="i" id="cp-mot" rows="4" maxlength="300" placeholder="Ex.: boleto vencido, peça outro · valor diferente da nota · obra errada"></textarea>
@@ -6151,6 +6178,7 @@ function cpRecusar(id) {
 }
 function cpRecusarOk(id) { const m = ($('#cp-mot').value || '').trim(); if (m.length < 3) return toast('Escreva o motivo.'); const r = (S.cpag || []).find(x => x.id === id); r.motivo = m; cpDecidir(id, 'rec'); }
 function cpDecidir(id, st) {
+  if (!soAdm()) return;
   const r = (S.cpag || []).find(x => x.id === id); if (!r) return;
   if (ehAdmin() && !CFG.agEu) return quemAparelhoModal(() => cpDecidir(id, st));
   const quem = agNome(agEuId());
