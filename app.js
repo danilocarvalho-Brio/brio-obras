@@ -4,7 +4,7 @@
    repositório PRIVADO no GitHub sempre que houver internet.
    ===================================================================== */
 'use strict';
-const APP_VERSAO = '3.37.1';
+const APP_VERSAO = '3.37.2';
 const GH_OWNER = 'danilocarvalho-Brio', GH_REPO = 'brio-obras-dados'; // conta e repositório fixos da Brio
 const JANELA = { ini: '2026-12-15', fim: '2027-01-22' };
 const CONTATO = '(21) 97413-8989  ·  financeiro@brioengenharia.com.br  ·  brioengenharia.com.br';
@@ -1608,7 +1608,7 @@ async function telaConfig(app) {
       <p class="muted">Com internet, o app envia sozinho dados e fotos ao repositório privado e recebe atualizações (ex.: unidades novas). Na rua, sem sinal, tudo fica salvo no ${NOME_AP} e sobe ao reconectar.</p>
       <div class="row2"><div><label class="f">Usuário do GitHub</label><input class="i" id="c-owner" value="${esc(GH_OWNER)}" readonly style="background:#f3f2ef"></div>
       <div><label class="f">Repositório de dados</label><input class="i" id="c-repo" value="${esc(CFG.repo)}" readonly style="background:#f3f2ef"></div></div>
-      <p style="margin:10px 0 0"><b>Perfil deste aparelho:</b> ${ehAdmin() ? 'Administração (vê tudo: obras, financeiro e equipe)' : `Equipe de campo · ${esc(eu().nome)} (só as obras dele e os próprios reembolsos)`}. <span class="muted">Definido automaticamente pelo token.</span></p>
+      <p style="margin:10px 0 0"><b>Perfil deste aparelho:</b> ${!CFG.token ? 'ainda sem código. Cole abaixo o código que você recebeu e toque em Sincronizar agora' : ehAdmin() ? 'Administração (vê tudo: obras, financeiro e equipe)' : `Equipe de campo · ${esc(eu().nome)} (só as obras dele e os próprios reembolsos)`}. <span class="muted">Definido automaticamente pelo token.</span></p>
       ${ehAdmin() ? `<label class="f">Seu nome (aparece nas aprovações de reembolso)</label><input class="i" id="c-nome" value="${esc(CFG.nome || '')}" placeholder="Ex.: Danilo Carvalho">` : ''}
       <label class="f">Token de acesso${CFG.token ? ` — o salvo termina em …${esc(CFG.token.slice(-4))}` : ' — nenhum salvo'}</label><input class="i" id="c-token" type="password" value="${esc(CFG.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="c-auto" ${CFG.auto ? 'checked' : ''} style="width:22px;height:22px"> Sincronizar automaticamente quando houver internet</label>
@@ -1617,7 +1617,7 @@ async function telaConfig(app) {
       <div class="log" id="synclog">${esc(_log.join('\n') || 'Sem eventos nesta sessão.')}</div>
       <div class="acts"><button class="btn lt sm" onclick="baixarTodasFotos()">Baixar fotos que estão só na nuvem</button></div>
     </div>
-    ${ehAdmin() ? `<div class="card"><h2 class="sec" style="margin-top:0">Financeiro · área protegida</h2>
+    ${ehAdmin() && CFG.token ? `<div class="card"><h2 class="sec" style="margin-top:0">Financeiro · área protegida</h2>
       <p class="muted">Os dados do financeiro são criptografados com a senha do financeiro antes de sair da tela e sincronizam com um repositório próprio, usando um token separado deste acima.</p>
       <label class="f">Token do financeiro${CFG.tokenFin ? ` — o salvo termina em …${esc(CFG.tokenFin.slice(-4))}` : ' — nenhum salvo: usa o token de acesso principal'}</label><input class="i" id="c-tokfin" type="password" value="${esc(CFG.tokenFin || '')}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
       <div class="acts"><button class="btn" onclick="salvarTokenFin()">Salvar token do financeiro</button>${finAberto() ? `<button class="btn lt" onclick="finTrocarSenha()">Trocar senha do financeiro</button><button class="btn lt" onclick="finBloquear('Financeiro bloqueado.')">Bloquear agora</button>` : ''}</div></div>` : ''}
@@ -1633,15 +1633,20 @@ async function telaConfig(app) {
     </div>
   </div>`;
 }
+/* v3.37.2 (29/12/2026): código colado do WhatsApp chega com crase, aspas, texto ou caractere invisível junto: aproveita só o código. */
+function tokenLimpo(v) {
+  const s = String(v || '').replace(/[^A-Za-z0-9_]+/g, ''), m = s.match(/github_pat_([A-Za-z0-9]{22}_[A-Za-z0-9]{59})/i) || s.match(/ghp_([A-Za-z0-9]{36})/i);
+  return m ? (/^ghp_/i.test(m[0]) ? 'ghp_' : 'github_pat_') + m[1] : '';
+}
+function tokenRuim(v) { const n = String(v).replace(/[^A-Za-z0-9_]+/g, '').length, m = `O código não está completo (chegaram ${n} caracteres, o certo são 93). Copie o código inteiro, começando por github_pat_.`; log('ERRO: ' + m); toast(m, 7000); }
 async function salvarCfg() {
-  CFG.owner = GH_OWNER; CFG.token = $('#c-token').value.replace(/\s+/g, ''); CFG.auto = $('#c-auto').checked; if ($('#c-nome')) CFG.nome = $('#c-nome').value.trim();
+  CFG.owner = GH_OWNER; const tkCampo = $('#c-token').value, tkNovo = tokenLimpo(tkCampo); if (tkCampo.trim() && !tkNovo) return tokenRuim(tkCampo); CFG.token = tkNovo; CFG.auto = $('#c-auto').checked; if ($('#c-nome')) CFG.nome = $('#c-nome').value.trim();
   if (!CFG.owner || !CFG.repo) return toast('Preencha o usuário do GitHub e o repositório de dados.');
   if (!CFG.token) return toast('Cole o token de acesso (começa com github_pat_).');
-  if (!/^(github_pat_|ghp_)\w+$/.test(CFG.token)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
   if (navigator.onLine) { // o token define o perfil: administração ou equipe de campo
     const antes = CFG.repo;
-    try { if (!await detectarPerfil()) return toast('Este token não abre nenhum repositório da Brio. Confira se copiou o token certo.', 4500); }
-    catch (e) { return toast('Falha: ' + e.message, 4500); }
+    try { if (!await detectarPerfil()) { log('ERRO: este código não abre nenhuma obra da Brio.'); return toast('Este token não abre nenhum repositório da Brio. Confira se copiou o token certo.', 7000); } }
+    catch (e) { log('ERRO: ' + e.message); return toast('Falha: ' + e.message, 7000); }
     if (CFG.repo !== antes && !ehAdmin()) await limparAparelho();
   }
   await DB.put('cfg', CFG); log(`Token salvo: termina em …${CFG.token.slice(-4)} · perfil: ${ehAdmin() ? 'administração' : 'equipe de campo'}`); toast('Configuração salva. Sincronizando…'); render(); syncAgora(true);
@@ -2922,8 +2927,8 @@ async function buscarAtualizacao() { // v3.17.1: busca a versão publicada; os d
   } catch (e) { toast('Não consegui buscar a atualização: ' + e.message, 4500); }
 }
 async function salvarTokenFin() {
-  const v = $('#c-tokfin').value.replace(/\s+/g, '');
-  if (v && !/^(github_pat_|ghp_)\w+$/.test(v)) return toast('O token parece incompleto: copie o código inteiro, começando por github_pat_.', 4500);
+  const cru = $('#c-tokfin').value.trim(), v = tokenLimpo(cru);
+  if (cru && !v) return tokenRuim(cru);
   CFG.tokenFin = v; await DB.put('cfg', CFG);
   if (!v) { toast('Token do financeiro removido: o financeiro passa a usar o token de acesso principal.'); return render(); }
   try { const r = await finLerNuvem(); toast(r.env ? 'Token OK: o cofre do financeiro já existe na nuvem.' : 'Token OK: o cofre será enviado à nuvem ao abrir o financeiro.', 4000); finSincronizar(false); }
